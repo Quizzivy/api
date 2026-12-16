@@ -58,14 +58,14 @@ func (s *Postgres) Duplicate(ctx context.Context, req domain.Request, classIDs [
 		        review_release, review_show_class_average, student_note,
 		        integrity_require_fullscreen, integrity_block_copy_paste,
 		        integrity_max_focus_loss, integrity_on_limit_exceeded, integrity_min_away_ms,
-		        created_by, published_at, mode)
+		        created_by, published_at, mode, gradebook_category, gradebook_weight)
 		SELECT o.test_id, o.test_version_id, $2::timestamptz, $2::timestamptz + (o.closes_at - o.opens_at), NULL,
 		       o.duration_minutes, o.max_attempts, o.shuffle_questions, o.shuffle_options,
 		       o.review_show_score, o.review_show_correct_answers, o.review_show_explanations,
 		       o.review_release, o.review_show_class_average, o.student_note,
 		       o.integrity_require_fullscreen, o.integrity_block_copy_paste,
 		       o.integrity_max_focus_loss, o.integrity_on_limit_exceeded, o.integrity_min_away_ms,
-		       $3::uuid, NULL, o.mode
+		       $3::uuid, NULL, o.mode, o.gradebook_category, o.gradebook_weight
 		  FROM app.assignments o
 		 WHERE o.id = $1::uuid AND ($4::boolean OR o.id IN `+visibility.AssignmentIDs(3)+`)
 		RETURNING id::text`,
