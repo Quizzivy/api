@@ -15,6 +15,16 @@ type Pool struct {
 
 // Open connects using the supplied DSN.
 func Open(ctx context.Context, dsn string) (*Pool, error) {
+	cfg, err := PoolConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+	return OpenConfig(ctx, cfg)
+}
+
+// PoolConfig is the pool configuration Open connects with for dsn: its
+// connection limits and lifetimes on top of what the DSN says.
+func PoolConfig(dsn string) (*pgxpool.Config, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("parse database dsn: %w", err)
@@ -22,7 +32,12 @@ func Open(ctx context.Context, dsn string) (*Pool, error) {
 	cfg.MaxConns = 10
 	cfg.MaxConnLifetime = time.Hour
 	cfg.MaxConnIdleTime = 15 * time.Minute
+	return cfg, nil
+}
 
+// OpenConfig connects with cfg, a PoolConfig a caller may have added to: the
+// query review (server/tests, build tag perf) attaches a pgx tracer there.
+func OpenConfig(ctx context.Context, cfg *pgxpool.Config) (*Pool, error) {
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("connect to database: %w", err)
