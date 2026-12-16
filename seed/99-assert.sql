@@ -711,7 +711,7 @@ DECLARE
   found int;
 BEGIN
   SELECT * INTO t FROM app.terms WHERE id = term;
-  IF t.id IS NULL OR t.name <> 'Term 3' THEN
+  IF t.id IS NULL OR t.name <> 'Học kỳ 3' THEN
     RAISE EXCEPTION 'seed: Term 3 (%) is missing', term;
   END IF;
   IF NOT (today BETWEEN t.starts_on AND t.ends_on) THEN
