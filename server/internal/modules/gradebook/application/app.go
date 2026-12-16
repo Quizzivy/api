@@ -1,5 +1,5 @@
 // Package application is the gradebook's use cases: reads only, the
-// gradebook (T-R9.2) and its export (T-R9.3).
+// gradebook (T-R9.2), its export (T-R9.3) and a student's grades (T-R9.5).
 package application
 
 import (
@@ -22,6 +22,8 @@ type Application struct {
 type Queries struct {
 	Gradebook cqrs.QueryHandler[query.Gradebook, domain.Gradebook]
 	Export    cqrs.QueryHandler[query.Export, query.Exported]
+	// StudentGrades is the student's own Grades page (T-R9.5).
+	StudentGrades cqrs.QueryHandler[query.StudentGrades, domain.StudentGrades]
 }
 
 // New builds the application over repo. Until WithZones every account is
@@ -30,8 +32,9 @@ func New(repo domain.Repository) *Application {
 	service := &support.Service{Repo: repo, Now: time.Now}
 	return &Application{
 		Queries: Queries{
-			Gradebook: query.GradebookHandler{Service: service},
-			Export:    query.ExportHandler{Service: service},
+			Gradebook:     query.GradebookHandler{Service: service},
+			Export:        query.ExportHandler{Service: service},
+			StudentGrades: query.StudentGradesHandler{Service: service},
 		},
 		service: service,
 	}

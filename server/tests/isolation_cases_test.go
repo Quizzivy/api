@@ -681,7 +681,7 @@ func isolationCases() map[string]isoCase {
 		"getGradebook":     {omit: []string{"termId"}},
 		"exportGradebook":  {omit: []string{"termId"}},
 		"getReports":       {pending: "T-R9.4"},
-		"getStudentGrades": {student: true, pending: "T-R9.5"},
+		"getStudentGrades": {student: true},
 
 		"listStaffThreads":          {query: map[string]string{"tab": "all"}},
 		"getStaffDirectThread":      {omit: []string{"after"}, excuse: paged, exempt: map[string]string{"path studentId": anyStudent}},
