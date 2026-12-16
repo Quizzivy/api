@@ -180,3 +180,5 @@ lint: ## Lint the server
 	# nesting, duplication, unused parameters), so a finding fails here before
 	# it reaches SonarLint or SonarCloud.
 	cd server && go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION) run --build-tags integration,e2e
+	# The query review (tests/perf_flow_test.go) builds only under tag perf.
+	cd server && go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION) run --build-tags perf ./tests/...
