@@ -108,8 +108,16 @@ func (s *Reviews) SetNote(ctx context.Context, scope access.Scope, attemptID str
 }
 
 func (s *Reviews) questions(ctx context.Context, versionID string) ([]domain.ReviewQuestion, error) {
+	byVersion, err := s.questionsOf(ctx, []string{versionID})
+	return byVersion[versionID], err
+}
+
+// questionsOf reads the frozen questions of every version in versionIDs, each
+// version's in paper order, in five statements whatever their number.
+func (s *Reviews) questionsOf(ctx context.Context, versionIDs []string) (map[string][]domain.ReviewQuestion, error) {
 	rows, err := s.Query(ctx, `
-		SELECT q.id::text, q.type::text, q.prompt, q.points,
+		SELECT s.test_version_id::text,
+		       q.id::text, q.type::text, q.prompt, q.points,
 		       q.media_asset_id::text, q.media_asset_kind::text, m.mime_type, m.original_filename,
 		       m.bytes, m.duration_ms, m.created_at,
 		       q.audio_max_plays, q.audio_allow_seek, q.audio_show_transcript_after, coalesce(q.audio_allow_pause, true),
@@ -119,38 +127,45 @@ func (s *Reviews) questions(ctx context.Context, versionID string) ([]domain.Rev
 		  JOIN app.test_version_sections s ON s.id = q.test_version_section_id
 		  LEFT JOIN app.media_assets m ON m.id = q.media_asset_id
 		  LEFT JOIN app.test_version_group_members gm ON gm.question_id = q.id
-		 WHERE s.test_version_id = $1::uuid
-		 ORDER BY s.ordinal, q.ordinal`, versionID)
+		 WHERE s.test_version_id = ANY($1::uuid[])
+		 ORDER BY s.test_version_id, s.ordinal, q.ordinal`, versionIDs)
 	if err != nil {
 		return nil, fmt.Errorf("review: read questions: %w", err)
 	}
 	defer rows.Close()
 
-	var out []domain.ReviewQuestion
+	var all []domain.ReviewQuestion
+	var versions []string
 	at := map[string]int{}
 	for rows.Next() {
-		q, err := scanReviewQuestion(rows)
+		version, q, err := scanReviewQuestion(rows)
 		if err != nil {
 			return nil, err
 		}
-		at[q.ID] = len(out)
-		out = append(out, q)
+		at[q.ID] = len(all)
+		all = append(all, q)
+		versions = append(versions, version)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("review: read questions: %w", err)
 	}
-	for _, attach := range []func(context.Context, string, []domain.ReviewQuestion, map[string]int) error{
+	for _, attach := range []func(context.Context, []string, []domain.ReviewQuestion, map[string]int) error{
 		s.attachOptions, s.attachBlanks, s.attachMatchItems, s.attachRubric,
 	} {
-		if err := attach(ctx, versionID, out, at); err != nil {
+		if err := attach(ctx, versionIDs, all, at); err != nil {
 			return nil, err
 		}
+	}
+	out := make(map[string][]domain.ReviewQuestion, len(versionIDs))
+	for i, q := range all {
+		out[versions[i]] = append(out[versions[i]], q)
 	}
 	return out, nil
 }
 
-func scanReviewQuestion(rows pgx.Rows) (domain.ReviewQuestion, error) {
+func scanReviewQuestion(rows pgx.Rows) (string, domain.ReviewQuestion, error) {
 	var (
+		version                                string
 		q                                      domain.ReviewQuestion
 		mediaID, mediaKind, mimeType, filename *string
 		mediaBytes, durationMs, maxPlays       *int
@@ -158,12 +173,12 @@ func scanReviewQuestion(rows pgx.Rows) (domain.ReviewQuestion, error) {
 		allowSeek, showTranscript              *bool
 		allowPause                             bool
 	)
-	if err := rows.Scan(&q.ID, &q.Type, &q.Prompt, &q.Points,
+	if err := rows.Scan(&version, &q.ID, &q.Type, &q.Prompt, &q.Points,
 		&mediaID, &mediaKind, &mimeType, &filename, &mediaBytes, &durationMs, &createdAt,
 		&maxPlays, &allowSeek, &showTranscript, &allowPause,
 		&q.Transcript, &q.Explanation, &q.SampleAnswer, &q.PromptContent, &q.ExplanationContent, &q.GroupID,
 		&q.SelectCount, &q.MaxWords, &q.MatchAllowReuse); err != nil {
-		return domain.ReviewQuestion{}, fmt.Errorf("review: scan question: %w", err)
+		return "", domain.ReviewQuestion{}, fmt.Errorf("review: scan question: %w", err)
 	}
 	if mediaID != nil {
 		q.Media = &domain.Media{
@@ -177,7 +192,7 @@ func scanReviewQuestion(rows pgx.Rows) (domain.ReviewQuestion, error) {
 			MaxPlays: maxPlays, AllowSeek: *allowSeek, ShowTranscriptAfterSubmit: *showTranscript, AllowPause: allowPause,
 		}
 	}
-	return q, nil
+	return version, q, nil
 }
 
 func orZero[T any](p *T) T {
@@ -188,15 +203,15 @@ func orZero[T any](p *T) T {
 	return *p
 }
 
-func (s *Reviews) attachOptions(ctx context.Context, versionID string, qs []domain.ReviewQuestion, at map[string]int) error {
+func (s *Reviews) attachOptions(ctx context.Context, versionIDs []string, qs []domain.ReviewQuestion, at map[string]int) error {
 	byQuestion, err := db.GroupBy(ctx, s.Conn(), `
 		SELECT o.test_version_question_id::text, o.id::text, o.ordinal, o.text, o.is_correct, o.content,
 		       q.type = 'matching'
 		  FROM app.test_version_options o
 		  JOIN app.test_version_questions q ON q.id = o.test_version_question_id
 		  JOIN app.test_version_sections s ON s.id = q.test_version_section_id
-		 WHERE s.test_version_id = $1::uuid
-		 ORDER BY o.ordinal`, []any{versionID},
+		 WHERE s.test_version_id = ANY($1::uuid[])
+		 ORDER BY o.ordinal`, []any{versionIDs},
 		func(rows pgx.Rows) (string, domain.ReviewOption, error) {
 			var questionID string
 			var o domain.ReviewOption
@@ -218,7 +233,7 @@ func (s *Reviews) attachOptions(ctx context.Context, versionID string, qs []doma
 	return nil
 }
 
-func (s *Reviews) attachBlanks(ctx context.Context, versionID string, qs []domain.ReviewQuestion, at map[string]int) error {
+func (s *Reviews) attachBlanks(ctx context.Context, versionIDs []string, qs []domain.ReviewQuestion, at map[string]int) error {
 	byQuestion, err := db.GroupBy(ctx, s.Conn(), `
 		SELECT b.test_version_question_id::text, b.id::text, b.ordinal, b.gap_id, b.case_sensitive,
 		       coalesce((SELECT array_agg(ba.answer ORDER BY ba.id)
@@ -227,8 +242,8 @@ func (s *Reviews) attachBlanks(ctx context.Context, versionID string, qs []domai
 		  FROM app.test_version_blanks b
 		  JOIN app.test_version_questions q ON q.id = b.test_version_question_id
 		  JOIN app.test_version_sections s ON s.id = q.test_version_section_id
-		 WHERE s.test_version_id = $1::uuid
-		 ORDER BY b.ordinal`, []any{versionID},
+		 WHERE s.test_version_id = ANY($1::uuid[])
+		 ORDER BY b.ordinal`, []any{versionIDs},
 		func(rows pgx.Rows) (string, domain.ReviewBlank, error) {
 			var questionID string
 			var b domain.ReviewBlank

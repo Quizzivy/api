@@ -10,14 +10,14 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (s *Reviews) attachMatchItems(ctx context.Context, versionID string, qs []domain.ReviewQuestion, at map[string]int) error {
+func (s *Reviews) attachMatchItems(ctx context.Context, versionIDs []string, qs []domain.ReviewQuestion, at map[string]int) error {
 	byQuestion, err := db.GroupBy(ctx, s.Conn(), `
 		SELECT i.test_version_question_id::text, i.id::text, i.ordinal, i.text, i.correct_option_id::text
 		  FROM app.test_version_match_items i
 		  JOIN app.test_version_questions q ON q.id = i.test_version_question_id
 		  JOIN app.test_version_sections s ON s.id = q.test_version_section_id
-		 WHERE s.test_version_id = $1::uuid
-		 ORDER BY i.ordinal`, []any{versionID},
+		 WHERE s.test_version_id = ANY($1::uuid[])
+		 ORDER BY i.ordinal`, []any{versionIDs},
 		func(rows pgx.Rows) (string, domain.ReviewMatchItem, error) {
 			var questionID string
 			var it domain.ReviewMatchItem
@@ -36,14 +36,14 @@ func (s *Reviews) attachMatchItems(ctx context.Context, versionID string, qs []d
 	return nil
 }
 
-func (s *Reviews) attachRubric(ctx context.Context, versionID string, qs []domain.ReviewQuestion, at map[string]int) error {
+func (s *Reviews) attachRubric(ctx context.Context, versionIDs []string, qs []domain.ReviewQuestion, at map[string]int) error {
 	byQuestion, err := db.GroupBy(ctx, s.Conn(), `
 		SELECT c.test_version_question_id::text, c.id::text, c.ordinal, c.label
 		  FROM app.test_version_rubric_criteria c
 		  JOIN app.test_version_questions q ON q.id = c.test_version_question_id
 		  JOIN app.test_version_sections s ON s.id = q.test_version_section_id
-		 WHERE s.test_version_id = $1::uuid
-		 ORDER BY c.ordinal`, []any{versionID},
+		 WHERE s.test_version_id = ANY($1::uuid[])
+		 ORDER BY c.ordinal`, []any{versionIDs},
 		func(rows pgx.Rows) (string, domain.RubricCriterion, error) {
 			var questionID string
 			var c domain.RubricCriterion

@@ -49,30 +49,49 @@ func (s *Reviews) GradingQueue(ctx context.Context, q domain.GradingQueueQuery) 
 	if err := json.Unmarshal(raw, &selected); err != nil {
 		return domain.GradingQueue{}, fmt.Errorf("grading queue: decode: %w", err)
 	}
-	questions := map[string]map[string]domain.ReviewQuestion{}
+	questions, err := s.queueQuestions(ctx, selected)
+	if err != nil {
+		return domain.GradingQueue{}, err
+	}
 	groups := map[string]bool{}
 	for _, row := range selected {
-		if err := s.appendQueueItem(ctx, q.Mode, &out, row, questions, groups); err != nil {
+		if err := s.appendQueueItem(q.Mode, &out, row, questions, groups); err != nil {
 			return domain.GradingQueue{}, err
 		}
 	}
 	return out, nil
 }
 
-func (s *Reviews) appendQueueItem(ctx context.Context, mode string, out *domain.GradingQueue, row queueSelection, cache map[string]map[string]domain.ReviewQuestion, groups map[string]bool) error {
-	questions, exists := cache[row.VersionID]
-	if !exists {
-		frozen, err := s.questions(ctx, row.VersionID)
-		if err != nil {
-			return err
+// queueQuestions reads the frozen questions of every paper the selection
+// names, keyed by version and question, at once: a queue spread over many papers costs no statement more
+// than one on a single paper (T-R9.11).
+func (s *Reviews) queueQuestions(ctx context.Context, selected []queueSelection) (map[string]domain.ReviewQuestion, error) {
+	var versions []string
+	seen := map[string]bool{}
+	for _, row := range selected {
+		if !seen[row.VersionID] {
+			seen[row.VersionID] = true
+			versions = append(versions, row.VersionID)
 		}
-		questions = make(map[string]domain.ReviewQuestion, len(frozen))
-		for _, question := range frozen {
-			questions[question.ID] = question
-		}
-		cache[row.VersionID] = questions
 	}
-	question, exists := questions[row.QuestionID]
+	out := map[string]domain.ReviewQuestion{}
+	if len(versions) == 0 {
+		return out, nil
+	}
+	byVersion, err := s.questionsOf(ctx, versions)
+	if err != nil {
+		return nil, err
+	}
+	for version, frozen := range byVersion {
+		for _, question := range frozen {
+			out[version+":"+question.ID] = question
+		}
+	}
+	return out, nil
+}
+
+func (s *Reviews) appendQueueItem(mode string, out *domain.GradingQueue, row queueSelection, questions map[string]domain.ReviewQuestion, groups map[string]bool) error {
+	question, exists := questions[row.VersionID+":"+row.QuestionID]
 	if !exists {
 		return domain.ErrQuestionNotOnPaper
 	}
