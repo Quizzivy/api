@@ -42,6 +42,7 @@ GET /app/assignments/{id} learning.take_tests
 GET /app/attempts/{id} learning.take_tests
 GET /app/attempts/{id}/result learning.take_tests
 GET /app/classes learning.take_tests
+GET /app/grades learning.take_tests
 GET /app/media/{assetId}/url learning.take_tests
 GET /app/messages/attachments/{id} learning.take_tests
 GET /app/messages/classes/{classId} learning.take_tests
@@ -72,6 +73,8 @@ GET /teacher/classes/{id}/join-code teaching.classes.write
 GET /teacher/classes/{id}/members people.students.read
 GET /teacher/dashboard workspace.teacher
 GET /teacher/directory/teachers content.share
+GET /teacher/gradebook teaching.grading
+GET /teacher/gradebook/export teaching.grading
 GET /teacher/grading/queue teaching.grading
 GET /teacher/imports content.tests.write
 GET /teacher/imports/capabilities content.tests.write
@@ -94,6 +97,7 @@ GET /teacher/question-sets content.questions.write
 GET /teacher/question-sets/{id} content.questions.write
 GET /teacher/questions workspace.teacher
 GET /teacher/questions/{id} workspace.teacher
+GET /teacher/reports people.students.read
 GET /teacher/sessions/{sessionId}/attendance teaching.attendance
 GET /teacher/shared-with-me workspace.teacher
 GET /teacher/shares content.share
