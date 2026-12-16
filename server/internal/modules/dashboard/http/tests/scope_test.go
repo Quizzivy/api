@@ -97,7 +97,9 @@ func TestTheAttemptListCarriesTheCallersScope(t *testing.T) {
 			if _, err := dashboardhttp.NewDashboard(app).ListAttempts(ctx, openapi.ListAttemptsRequestObject{}); err != nil {
 				t.Fatal(err)
 			}
-			if want := (access.Scope{UserID: principal.UserID, All: principal.Permissions.Has(access.ScopeAll)}); seen != want {
+			// The list holds the caller's own attempts, an Admin's too
+			// (Quizzivy/api#127).
+			if want := (access.Scope{UserID: principal.UserID}); seen != want {
 				t.Errorf("the list ran in %+v, want %+v", seen, want)
 			}
 		})

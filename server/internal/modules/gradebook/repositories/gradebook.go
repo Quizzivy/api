@@ -11,13 +11,15 @@ import (
 	"quizzivy/internal/shared/visibility"
 )
 
-// Classes reads the classes scope reaches by name, the archived ones only
-// when classID names one.
+// Classes reads, by name, the classes the caller teaches, and classID when
+// the scope reaches it: the teacher workspace lists only the caller's own
+// classes, the Admin's too, while a class named by id keeps the scope
+// (Quizzivy/api#127). Archived classes come only when classID names one.
 func (p *Postgres) Classes(ctx context.Context, scope access.Scope, classID string) ([]domain.Class, error) {
 	rows, err := p.Query(ctx, `
 		SELECT c.id::text, c.name, c.archived_at IS NOT NULL
 		  FROM app.classes c
-		 WHERE ($1::boolean OR c.id IN `+visibility.TaughtClassIDs(2)+`)
+		 WHERE (c.id IN `+visibility.TaughtClassIDs(2)+` OR ($1::boolean AND c.id = $3::uuid))
 		   AND (c.archived_at IS NULL OR c.id = $3::uuid)
 		 ORDER BY c.name, c.id`,
 		scope.All, opt.String(scope.UserID), opt.String(classID))

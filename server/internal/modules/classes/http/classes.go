@@ -126,7 +126,9 @@ func (h Classes) ListClasses(ctx context.Context, request openapi.ListClassesReq
 	if h.app == nil {
 		return nil, httpx.ErrNotImplemented
 	}
-	in := domain.ListInput{Scope: httpapi.ScopeFromContext(ctx)}
+	// The teacher workspace lists the caller's own classes, the Admin's too
+	// (Quizzivy/api#127); a read by id keeps the scope the request resolved.
+	in := domain.ListInput{Scope: httpapi.ScopeFromContext(ctx).Own()}
 	if request.Params.Q != nil {
 		in.Query = string(*request.Params.Q)
 	}

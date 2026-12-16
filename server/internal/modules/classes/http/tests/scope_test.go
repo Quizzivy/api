@@ -168,7 +168,14 @@ func TestEveryClassOperationCarriesTheCallersScope(t *testing.T) {
 				}
 				responses[op] = response
 			}
-			for _, op := range []string{"list", "facets", "get", "update", "members", "create", "archive", "delete", "add", "remove", "rotate", "revoke", "joinCode"} {
+			// The lists hold the caller's own rows, an Admin's too
+			// (Quizzivy/api#127); a read or a write by id keeps the scope.
+			for _, op := range []string{"list", "facets"} {
+				if s.scopes[op] != want.Own() {
+					t.Errorf("%s ran in %+v, want %+v", op, s.scopes[op], want.Own())
+				}
+			}
+			for _, op := range []string{"get", "update", "members", "create", "archive", "delete", "add", "remove", "rotate", "revoke", "joinCode"} {
 				if s.scopes[op] != want {
 					t.Errorf("%s ran in %+v, want %+v", op, s.scopes[op], want)
 				}

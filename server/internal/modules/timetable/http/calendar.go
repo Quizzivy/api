@@ -23,6 +23,10 @@ func (h Timetable) GetCalendar(ctx context.Context, request openapi.GetCalendarR
 	q := query.Calendar{Scope: who.Scope, ViewerID: who.ID, From: request.Params.From.Time, To: request.Params.To.Time}
 	if request.Params.ClassId != nil {
 		q.ClassID = request.Params.ClassId.String()
+	} else {
+		// The week across classes holds the caller's own, the Admin's too
+		// (Quizzivy/api#127); one class, named by id, keeps the scope.
+		q.Scope = q.Scope.Own()
 	}
 	view, err := h.app.Queries.Calendar.Handle(ctx, q)
 	var refused *validation.Error
