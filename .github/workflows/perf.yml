@@ -1,0 +1,102 @@
+name: Query review at volume
+
+# The query review of T-R9.11, nightly and on demand: the volume seed
+# (seed/volume/volume.sql, T-R9.10) loaded into a fresh Postgres 18, then
+# server/tests/perf_flow_test.go (build tag perf), which drives the real router
+# against it and fails when a screen's p95 passes its budget or its statement
+# count moves. Its EXPLAIN capture is kept as an artifact.
+#
+# The setup and environment are the ci.yml server job's, in the same order.
+# Everything runs against the service container below, which is thrown away
+# after the job: no secret is read and production is never reached.
+on:
+  schedule:
+    - cron: '17 19 * * *' # 02:17 in Asia/Ho_Chi_Minh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf
+  cancel-in-progress: false
+
+env:
+  GO_VERSION: "1.27"
+
+jobs:
+  query-review:
+    name: Query review at volume
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        # As in ci.yml's server job: 18 for uuidv7() and virtual generated
+        # columns, from Google's mirror of Docker Hub's official image.
+        image: mirror.gcr.io/library/postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      TEST_DATABASE_URL: postgres://quizzivy_migrate:migrate@localhost:5432/quizzivy?sslmode=disable
+      APP_DATABASE_URL: postgres://quizzivy_app:app@localhost:5432/quizzivy?sslmode=disable
+      TEST_MAINTENANCE_DATABASE_URL: postgres://quizzivy_maintenance:maintenance@localhost:5432/quizzivy?sslmode=disable
+      TEST_SUPERUSER_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: server/go.sum
+
+      # psql 18, to match the service, as the db-tools action installs it.
+      # goose is not installed here: the migrations step runs it through go.
+      - name: Install psql 18
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] \
+            https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-18
+
+      - name: Provision roles and database
+        run: ./scripts/provision-db.sh
+
+      # The runner has no goose on its PATH, so not `make migrate`.
+      - name: Apply migrations
+        run: go -C server run github.com/pressly/goose/v3/cmd/goose@v3.27.3 -dir ../migrations postgres "$TEST_DATABASE_URL" up
+
+      # One transaction, then ANALYZE of schema app (its last statement).
+      - name: Load the volume seed
+        run: psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f seed/volume/volume.sql
+
+      - name: Query review
+        working-directory: server
+        run: go test -tags perf ./tests/... -count=1 -v -args -explain
+
+      - name: Upload the EXPLAIN capture
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: query-review-explain
+          path: docs/perf/explain-*.md
+          if-no-files-found: ignore
+          retention-days: 30

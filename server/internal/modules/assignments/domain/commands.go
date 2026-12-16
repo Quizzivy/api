@@ -55,7 +55,12 @@ type WriteInput struct {
 	DurationMin   int
 	// Mode is the mode the request named, or empty: a create stores strict
 	// and an update keeps the stored mode.
-	Mode        Mode
+	Mode Mode
+	// Gradebook is the category and weight the request named, or nil: a
+	// create stores DefaultGradebook and an update keeps the stored values.
+	// It is outside the "Test & timing" lock (DG-65), so it is never refused
+	// for an open assignment.
+	Gradebook   *Gradebook
 	MaxAttempts int
 	ShuffleQ    bool
 	ShuffleO    bool
@@ -74,6 +79,20 @@ type WriteInput struct {
 	Now   time.Time
 }
 
+// validateGradebook adds the gradebook's fields to fields when the request
+// named a gradebook that is not valid (T-R9.1).
+func (in WriteInput) validateGradebook(fields *ValidationError) {
+	if in.Gradebook == nil {
+		return
+	}
+	if !in.Gradebook.Category.Valid() {
+		fields.AddIn("gradebook.category", "Loại bài trong Sổ điểm không hợp lệ.", "The gradebook category is not valid.")
+	}
+	if in.Gradebook.Weight < 0 || in.Gradebook.Weight > MaxGradebookWeight {
+		fields.AddIn("gradebook.weight", "Trọng số phải từ 0 đến 100.", "The weight must be between 0 and 100.")
+	}
+}
+
 func (in WriteInput) Validate() error {
 	fields := &ValidationError{}
 
@@ -88,6 +107,8 @@ func (in WriteInput) Validate() error {
 	if in.Mode != "" && !in.Mode.Valid() {
 		fields.AddIn("mode", "Chế độ bài giao không hợp lệ.", "The assignment mode is not valid.")
 	}
+
+	in.validateGradebook(fields)
 
 	if !in.Review.Release.Valid() {
 		fields.AddIn("review.release", "Thời điểm công bố kết quả không hợp lệ.", "The time results are released is not valid.")

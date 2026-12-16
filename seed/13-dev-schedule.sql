@@ -65,7 +65,7 @@ $$;
 
 -- -------------------------------------------------------------------- the term
 INSERT INTO app.terms (id, name, starts_on, ends_on, created_by)
-SELECT '01935000-0000-7000-8000-000000001301'::uuid, 'Term 3', w.monday - 56, w.monday - 56 + 125,
+SELECT '01935000-0000-7000-8000-000000001301'::uuid, 'Học kỳ 3', w.monday - 56, w.monday - 56 + 125,
        '01935000-0000-7000-8000-0000000000a1'::uuid
   FROM (SELECT date_trunc('week', (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)::date AS monday) AS w
 -- No target: an id that exists, or an admin's term that overlaps, leaves the row as it is.

@@ -13,6 +13,7 @@ import (
 	classeshttp "quizzivy/internal/modules/classes/http"
 	dashboardhttp "quizzivy/internal/modules/dashboard/http"
 	exportshttp "quizzivy/internal/modules/exports/http"
+	gradebookhttp "quizzivy/internal/modules/gradebook/http"
 	identitytoken "quizzivy/internal/modules/identity/application/token"
 	identityhttp "quizzivy/internal/modules/identity/http"
 	importshttp "quizzivy/internal/modules/imports/http"
@@ -52,6 +53,7 @@ type Server struct {
 	messaginghttp.Staff
 	messaginghttp.Student
 	timetablehttp.Timetable
+	gradebookhttp.Gradebook
 	EmailEvents
 	Deps Deps
 	// Logger is nil in tests; read it through logOf.

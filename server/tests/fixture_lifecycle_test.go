@@ -68,6 +68,7 @@ func TestMain(m *testing.M) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	err := fixtures.prepare(ctx)
 	cancel()
+	routeFixtures = fixtures.route
 	code := 1
 	if err == nil {
 		code = m.Run()

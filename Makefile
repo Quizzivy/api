@@ -24,7 +24,7 @@ MAINTENANCE_DSN ?= postgres://quizzivy_maintenance:$(or $(QUIZZIVY_MAINTENANCE_P
 SUPERUSER_DSN ?= postgres://postgres:$(or $(POSTGRES_SUPERUSER_PASSWORD),postgres)@localhost:5432/postgres?sslmode=disable
 
 .PHONY: help doctor up down reset db-shell migrate migrate-down migrate-redo \
-        seed gen gen-check contract verify-google verify-r2 verify-r2-imports dev dev-api test test-api \
+        seed seed-volume gen gen-check contract verify-google verify-r2 verify-r2-imports dev dev-api test test-api \
         test-api-unit test-api-integration test-api-e2e test-api-all lint
 
 help: ## Show this help
@@ -82,6 +82,27 @@ migrate-redo: ## up -> down -> up, proving every Down works (what CI runs)
 
 seed: ## Load seed/ (never in a migration -- spec §13.7)
 	@for f in seed/*.sql; do echo "  $$f"; psql -v ON_ERROR_STOP=1 "$(MIGRATE_DSN)" -f "$$f"; done
+
+# The volume seed (T-R9.10, seed/README.md) writes a centre's three years into a database that
+# has just been migrated. It is never part of `seed`, whose glob does not reach seed/volume/, and
+# it refuses any host but a local one or a CI service, so a DSN left pointing at a shared or
+# production database cannot receive it. The recipe is silent (@), so only the host is printed,
+# never the DSN and its password.
+SEED_VOLUME_HOSTS := localhost 127.0.0.1 ::1 postgres db
+
+seed-volume: ## Load seed/volume/volume.sql (a three-year centre) into a fresh, local, migrated database
+	@host=$$(printf '%s' "$(MIGRATE_DSN)" | sed -nE 's#^postgres(ql)?://([^@/?]*@)?(\[([^]]*)\]|([^:/?]*)).*$$#\4\5#p'); \
+	case " $(SEED_VOLUME_HOSTS) " in \
+	  *" $$host "*) ;; \
+	  *) echo "seed-volume: refused: MIGRATE_DSN's host is '$${host:-(none)}'. The volume seed loads only into a local database" >&2; \
+	     echo "seed-volume: or a CI service ($(SEED_VOLUME_HOSTS)), given as a postgres:// URL." >&2; \
+	     exit 1 ;; \
+	esac; \
+	if [ "$${QUIZZIVY_MANAGED:-}" = 1 ]; then \
+	  echo "seed-volume: refused: QUIZZIVY_MANAGED=1 says $$host is a tunnel to a managed database." >&2; exit 1; \
+	fi; \
+	echo "  seed/volume/volume.sql -> $$host"; \
+	psql -v ON_ERROR_STOP=1 "$(MIGRATE_DSN)" -f seed/volume/volume.sql
 
 contract: ## Write the pinned contract into api/ (api/sdk-version; CONTRACT=../sdk/api for a local sdk checkout)
 	scripts/contract/sync.sh
@@ -159,3 +180,5 @@ lint: ## Lint the server
 	# nesting, duplication, unused parameters), so a finding fails here before
 	# it reaches SonarLint or SonarCloud.
 	cd server && go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION) run --build-tags integration,e2e
+	# The query review (tests/perf_flow_test.go) builds only under tag perf.
+	cd server && go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION) run --build-tags perf ./tests/...

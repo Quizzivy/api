@@ -156,7 +156,8 @@ var queries = map[string]string{
 		       a.integrity_on_limit_exceeded::text AS integrity_on_limit_exceeded,
 		       a.integrity_min_away_ms::text AS integrity_min_away_ms, a.student_note AS student_note,
 		       a.created_by::text AS created_by, ` + at("a.created_at") + ` AS created_at,
-		       ` + at("a.updated_at") + ` AS updated_at, ` + at("a.published_at") + ` AS published_at
+		       ` + at("a.updated_at") + ` AS updated_at, ` + at("a.published_at") + ` AS published_at,
+		       a.gradebook_category AS gradebook_category, a.gradebook_weight::text AS gradebook_weight
 		  FROM app.assignments a
 		 ORDER BY a.id`,
 	domain.AttemptsFile: `
