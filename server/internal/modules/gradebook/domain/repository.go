@@ -7,9 +7,10 @@ import (
 )
 
 // Repository reads the gradebook in a fixed number of statements, whatever
-// the class's size, and a student's grades.
+// the class's size, a student's grades and Reports.
 type Repository interface {
 	GradesRepository
+	ReportsRepository
 
 	// Classes lists the classes scope reaches, by name: those not archived,
 	// and class classID when it is archived. One statement.
