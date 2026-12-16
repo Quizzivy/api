@@ -56,7 +56,7 @@ func (h ExportHandler) Handle(ctx context.Context, q Export) (Exported, error) {
 	if err != nil {
 		return out, err
 	}
-	if out.Term, err = pickTerm(terms, q.TermID, h.Today(zone)); err != nil {
+	if out.Term, err = pickTerm(terms, q.TermID, q.AllTerms, h.Today(zone)); err != nil {
 		return out, err
 	}
 	out.Books = make([]domain.Gradebook, 0, len(classes))

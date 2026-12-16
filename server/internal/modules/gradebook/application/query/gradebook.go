@@ -42,7 +42,7 @@ func (h GradebookHandler) Handle(ctx context.Context, q Gradebook) (domain.Grade
 	if out.Terms, err = h.Repo.Terms(ctx); err != nil {
 		return out, err
 	}
-	if out.Term, err = pickTerm(out.Terms, q.TermID, h.Today(zone)); err != nil {
+	if out.Term, err = pickTerm(out.Terms, q.TermID, q.AllTerms, h.Today(zone)); err != nil {
 		return out, err
 	}
 	if out.Class == nil {
@@ -83,9 +83,13 @@ func pickClass(reached []domain.Class, classID string) ([]domain.Class, *domain.
 	return tabs, shown
 }
 
-// pickTerm is term termID, else the term that holds today, else the latest
-// past one, else nil. terms are newest first.
-func pickTerm(terms []domain.Term, termID string, today time.Time) (*domain.Term, error) {
+// pickTerm is nil (every assignment) when all, else term termID, else the
+// term that holds today, else the latest past one, else nil. terms are
+// newest first.
+func pickTerm(terms []domain.Term, termID string, all bool, today time.Time) (*domain.Term, error) {
+	if all {
+		return nil, nil
+	}
 	if termID != "" {
 		for i := range terms {
 			if terms[i].ID == termID {
