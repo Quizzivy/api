@@ -6,10 +6,18 @@ import (
 	"time"
 
 	"quizzivy/internal/modules/gradebook/domain"
+	"quizzivy/internal/platform/db"
 	"quizzivy/internal/shared/schedule"
 	"quizzivy/internal/shared/visibility"
 )
 
+// Every CTE here is MATERIALIZED, so each is computed once whatever the
+// planner believes about its size. Left to inline a CTE it sees once, the
+// planner put the watch list's aggregates on the inner side of nested loops,
+// recomputed per pupil: with fresh or missing statistics (a restore, a bulk
+// load before autovacuum's ANALYZE) the statement ran for minutes instead of
+// 50 ms (T-R9.11, docs/perf).
+//
 // The report statements share their first parameters: $1 the classes, $2
 // the zone, $3 and $4 the range's days, $5 and $6 the previous period's days
 // (NULL without one), $7 now and $8 today. Each takes the first n it uses
@@ -21,14 +29,14 @@ import (
 // classes with each member of that class.
 func reportScope() string {
 	return `
-		WITH pupils AS (
+		WITH pupils AS MATERIALIZED (
 		  SELECT DISTINCT ON (u.id) u.id, u.full_name, u.last_sign_in_at, c.id AS class_id, c.name AS class_name
 		    FROM app.class_members m
 		    JOIN app.users u ON u.id = m.user_id
 		    JOIN app.classes c ON c.id = m.class_id
 		   WHERE m.class_id = ANY($1::uuid[]) AND u.disabled_at IS NULL AND ` + visibility.StudentLike("u") + `
 		   ORDER BY u.id, c.name, c.id
-		), pairs AS (
+		), pairs AS MATERIALIZED (
 		  SELECT DISTINCT m.user_id AS student_id, ac.assignment_id
 		    FROM app.assignment_classes ac
 		    JOIN app.assignments a ON a.id = ac.assignment_id AND a.published_at IS NOT NULL
@@ -46,7 +54,7 @@ func within(col, from, to string) string {
 // days from to to: the best graded per student and assignment, voided ones
 // never.
 func counted(name, from, to string) string {
-	return `, ` + name + ` AS (
+	return `, ` + name + ` AS MATERIALIZED (
 		  SELECT DISTINCT ON (at.student_id, at.assignment_id)
 		         at.student_id, at.assignment_id, at.id, at.test_version_id, at.submitted_at,
 		         100 * at.score_earned / nullif(at.score_total, 0) AS percent
@@ -61,7 +69,7 @@ func counted(name, from, to string) string {
 // override included) fell on the days from to to and has passed, each with
 // whether an attempt was handed in by then.
 func due(name, from, to string) string {
-	return `, ` + name + ` AS (
+	return `, ` + name + ` AS MATERIALIZED (
 		  SELECT p.student_id, p.assignment_id,
 		         EXISTS (SELECT 1 FROM app.attempts h
 		                  WHERE h.assignment_id = p.assignment_id AND h.student_id = p.student_id
@@ -75,22 +83,26 @@ func due(name, from, to string) string {
 }
 
 // roster is the attendance marks of pupils on the classes' sessions held on
-// the days from to to.
+// the days from to to. The pupils are an array the marks are filtered by,
+// not a join: without statistics the planner drove the join from each pupil
+// into every session's marks (T-R9.11).
 func roster(from, to string) string {
 	return `FROM app.attendance_marks am
 		  JOIN app.class_sessions s ON s.id = am.session_id
-		 WHERE s.class_id = ANY($1::uuid[]) AND s.cancelled_at IS NULL AND am.student_id IN (SELECT id FROM pupils)
+		 WHERE s.class_id = ANY($1::uuid[]) AND s.cancelled_at IS NULL AND am.student_id = ANY (ARRAY(SELECT id FROM pupils))
 		   AND ` + within("s.starts_at", from, to)
 }
 
-// reportArgs is the first n shared parameters, then more.
+// reportArgs is the first n shared parameters, then more, behind
+// db.CustomPlan: a generic plan of these statements, which cannot see how
+// many classes $1 holds, ran several times slower at volume (T-R9.11).
 func reportArgs(q domain.ReportQuery, n int, more ...any) []any {
 	var prevFrom, prevTo *time.Time
 	if q.Previous != nil {
 		prevFrom, prevTo = &q.Previous.From, &q.Previous.To
 	}
 	shared := []any{q.ClassIDs, q.Zone, q.Range.From, q.Range.To, prevFrom, prevTo, q.Now, q.Today}
-	return append(shared[:n:n], more...)
+	return append(append([]any{db.CustomPlan}, shared[:n]...), more...)
 }
 
 // Figures reads the four KPIs and what their deltas compare with.
@@ -177,23 +189,23 @@ func (p *Postgres) Skills(ctx context.Context, q domain.ReportQuery) ([]domain.R
 }
 
 // WatchList reads each pupil's most urgent reason, most urgent first, then
-// by value and name, capped.
+// by value and name, capped. dropped aggregates each period per student
+// before it joins them: joined first, the previous period's aggregate was
+// rescanned once per counted attempt.
 func (p *Postgres) WatchList(ctx context.Context, q domain.ReportQuery) ([]domain.Watch, error) {
 	rows, err := p.Query(ctx, reportScope()+counted("cur", "$3", "$4")+counted("prev", "$5", "$6")+due("due_cur", "$3", "$4")+`
-		, dropped AS (
-		  SELECT c.student_id, avg(pv.percent) - avg(c.percent) AS points
-		    FROM cur c
+		, dropped AS MATERIALIZED (
+		  SELECT c.student_id, pv.percent - c.percent AS points
+		    FROM (SELECT student_id, avg(percent) AS percent, count(*) AS n FROM cur GROUP BY student_id) c
 		    JOIN (SELECT student_id, avg(percent) AS percent, count(*) AS n FROM prev GROUP BY student_id) pv ON pv.student_id = c.student_id
-		   WHERE pv.n >= $8
-		   GROUP BY c.student_id
-		  HAVING count(*) >= $8 AND avg(pv.percent) - avg(c.percent) >= $9
-		), flagged AS (
+		   WHERE c.n >= $8 AND pv.n >= $8 AND pv.percent - c.percent >= $9
+		), flagged AS MATERIALIZED (
 		  SELECT at.student_id, count(*) AS n
 		    FROM app.attempts at
 		    JOIN pairs p ON p.student_id = at.student_id AND p.assignment_id = at.assignment_id
 		   WHERE at.flagged AND at.status <> 'voided' AND `+within("at.submitted_at", "$3", "$4")+`
 		   GROUP BY at.student_id HAVING count(*) >= $10
-		), missed AS (
+		), missed AS MATERIALIZED (
 		  SELECT student_id, count(*) AS n FROM due_cur WHERE NOT handed GROUP BY student_id HAVING count(*) >= $11
 		), reasons AS (
 		  SELECT x.id, x.full_name, x.class_id, x.class_name,

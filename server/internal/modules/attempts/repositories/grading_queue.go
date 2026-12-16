@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"quizzivy/internal/modules/attempts/domain"
+	"quizzivy/internal/platform/db"
 	"quizzivy/internal/shared/answered"
 	"quizzivy/internal/shared/opt"
 	"quizzivy/internal/shared/visibility"
@@ -37,7 +38,9 @@ func (s *Reviews) GradingQueue(ctx context.Context, q domain.GradingQueueQuery) 
 	out := domain.GradingQueue{Groups: []domain.GradingQueueGroup{}, Items: []domain.GradingQueueItem{}}
 	var raw []byte
 	var assignmentReached, studentReached bool
-	err := s.QueryRow(ctx, gradingQueueSQL(), q.Scope.All, opt.String(q.Scope.UserID), q.AssignmentID, q.StudentID, q.Mode).
+	// db.CustomPlan: the generic plan, which cannot see the scope or the
+	// filters, ran six times slower at volume (T-R9.11).
+	err := s.QueryRow(ctx, gradingQueueSQL(), db.CustomPlan, q.Scope.All, opt.String(q.Scope.UserID), q.AssignmentID, q.StudentID, q.Mode).
 		Scan(&assignmentReached, &studentReached, &out.AnswersRemaining, &out.StudentsWaiting, &raw)
 	if err != nil {
 		return domain.GradingQueue{}, fmt.Errorf("grading queue: select: %w", err)
