@@ -677,7 +677,11 @@ func isolationCases() map[string]isoCase {
 			{fresh: freshStartedOneOff, body: fixed(oneMark())},
 			{fresh: freshStartedOccurrence, as: map[string]string{"path sessionId": "occurrence"}, body: fixed(oneMark())},
 		}},
-		"getStudentWeek": {student: true, query: map[string]string{"start": scheduleDay(3)}},
+		"getStudentWeek":   {student: true, query: map[string]string{"start": scheduleDay(3)}},
+		"getGradebook":     {omit: []string{"termId"}},
+		"exportGradebook":  {pending: "T-R9.3"},
+		"getReports":       {pending: "T-R9.4"},
+		"getStudentGrades": {student: true, pending: "T-R9.5"},
 
 		"listStaffThreads":          {query: map[string]string{"tab": "all"}},
 		"getStaffDirectThread":      {omit: []string{"after"}, excuse: paged, exempt: map[string]string{"path studentId": anyStudent}},
