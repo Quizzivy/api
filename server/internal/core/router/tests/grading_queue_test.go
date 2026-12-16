@@ -88,7 +88,9 @@ func TestGradingQueueRouteValidatesAndRequiresGradingPermission(t *testing.T) {
 			}
 		})
 	}
-	if len(seen) != 3 || seen[0].Mode != "question" || seen[1].Mode != "student" || !seen[1].Scope.All {
+	// The Admin's queue across assignments holds their own classes
+	// (Quizzivy/api#127).
+	if len(seen) != 3 || seen[0].Mode != "question" || seen[1].Mode != "student" || seen[1].Scope.All || seen[1].Scope.UserID == "" {
 		t.Fatalf("authorized query/scope=%+v", seen)
 	}
 	principals.set(denied)
