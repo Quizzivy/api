@@ -112,8 +112,12 @@ func toAPIAssignment(a domain.Assignment) openapi.Assignment {
 				Name string       `json:"name"`
 			} `json:"students"`
 		}{Classes: classes, Students: students},
-		UpdatedAt:        a.UpdatedAt,
-		Mode:             openapi.AssignmentMode(a.Mode.OrStrict()),
+		UpdatedAt: a.UpdatedAt,
+		Mode:      openapi.AssignmentMode(a.Mode.OrStrict()),
+		Gradebook: openapi.GradebookSettings{
+			Category: openapi.GradebookSettingsCategory(a.Gradebook.Category),
+			Weight:   a.Gradebook.Weight,
+		},
 		DurationMinutes:  a.DurationMin,
 		MaxAttempts:      a.MaxAttempts,
 		ShuffleQuestions: a.ShuffleQ,
@@ -319,6 +323,12 @@ func toWriteInput(ctx context.Context, body openapi.AssignmentInput) (domain.Wri
 	}
 	if body.Mode != nil {
 		in.Mode = domain.Mode(*body.Mode)
+	}
+	if body.Gradebook != nil {
+		in.Gradebook = &domain.Gradebook{
+			Category: domain.GradebookCategory(body.Gradebook.Category),
+			Weight:   body.Gradebook.Weight,
+		}
 	}
 	if body.ShuffleQuestions != nil {
 		in.ShuffleQ = *body.ShuffleQuestions

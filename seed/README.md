@@ -66,6 +66,25 @@ What is here:
   and his thank-you, nothing unread on either side. And Hồ Ngọc Diệp, a student in no class,
   created by no one, tied to no one and in no thread, whom only F2's staff rule lets a teacher
   write to. It relies on 06, and adds no teacher.
+- `15-dev-insights.sql` — results for Insights (R9, T-R9.13), shaped like the Teacher deck's
+  `GB_COLS`, `GB_STUDENTS`, `REP_*` and `WATCH` and the Student deck's Grades. *IELTS 6.5
+  Evening*'s Gradebook in Term 3 has the deck's six columns with their weights (*Unit 1 Quiz*
+  test 10, *Unit 2 Listening* test 10, *Vocabulary Quiz: Travel* homework 20, *Writing Task 1
+  Practice* test 15, *Mid-term Reading Mock* test 25, *Present Perfect vs Past Simple* homework
+  20: tests 60 %, homework 40 %): two new tests, 08's tests 3 and 4 given to the class again,
+  and 08's Writing and Reading Mock assignments with their weights set. The deck's eight carry
+  `GB_STUDENTS`' marks in the four new columns; Lê Hoàng Nam's first Unit 1 Quiz is voided above
+  the retake that counts, Bùi Ngọc Mai's second Unit 2 Listening waits beside a graded first,
+  Present Perfect's scores are withheld until it closes. The other three classes get two
+  assignments and a test each, so Reports' "8 weeks" and the eight weeks before both hold
+  results everywhere and every KPI has a change (three pupils were in the app last week and not
+  this one: Active students −3). The watch list over 8 weeks is the four the
+  deck names, one reason each: Đặng Quốc Huy's average dropped, Lê Hoàng Nam has three flagged
+  attempts, Ngô Thanh Tùng missed two assignments, Hoàng Đức Minh has never signed in (his
+  assignments are extended to the term's end). Nguyễn Gia Bảo's Grades show seven scores
+  across his two classes, one being graded, one withheld and four skills. Dates are relative to
+  the day it runs; ids start `01935000-0000-7000-8000-00000150`. It relies on 06, 08 and 13, and
+  adds no account, class or member.
 - `99-assert.sql` — runs last and refuses the seed if the rows above break a
   rule `publish` would have enforced, or if a user, class or owned row lacks
   the column R2's access model reads. The seed writes frozen version rows
@@ -86,6 +105,14 @@ What is here:
   nothing unread in it, Diệp in no class and tied to no one, and that the Admin has never
   taught Bùi Ngọc Mai of Lan's IELTS 6.5 Evening, so the Admin's first post to her reads
   "Teacher at the centre" on her side.
+  Since R9 it checks 15's columns and weights, that each kind of cell is there and the eight's
+  marks in its columns, results in both periods of every class, the three away this week, that
+  each of the watch list's
+  four meets only their own reason, Đức Minh's extensions, Gia Bảo's Grades and that every
+  seeded score is the sum of its answers. It reads Reports' periods as they were in the week of
+  the seed, so it holds until the term ends and then fails the same way. Reports itself moves a
+  week every Monday: from the first after the seed Lê Hoàng Nam's average has dropped as well
+  and more students missed two assignments; a fresh seed puts the deck's list back.
 
 ## Logins
 
@@ -178,6 +205,41 @@ grep -o "decode('[^']*'" seed/14-dev-colleagues.sql | cut -d"'" -f2 | base64 -d 
 
 CI's live job seeds no object either, so a live spec that downloads a file uploads its own.
 
-Still planned: a volume seed (~50 students, 10k attempts, 500k integrity
-events) for the query review, which measures p95 latency at realistic volume
-rather than asserting plan shapes.
+## The volume seed
+
+`volume/volume.sql` (T-R9.10) is for the query review (T-R9.11), which measures p95 latency at
+realistic volume rather than asserting plan shapes. It is a multi-teacher centre after about
+three years, with rows in the tables R1 to R9 added:
+
+- 1 Admin, 7 Teachers, 400 Students (`admin@volume.quizzivy.test`, `hv001.…@volume.quizzivy.test`
+  …, password `quizzivy-dev`), eight of them new and never signed in, 35 disabled after their
+  classes ended;
+- 9 terms, three a year, the last holding today; 24 classes in six cohorts, the twelve whose
+  terms have ended archived; about 600 memberships, each tied to the class's teacher;
+- 600 bank questions with level and skill, 60 tests with 120 published versions;
+- 900 assignments, 70 % Test and 30 % Homework, mixed weights, half the homework flexible;
+- 24,000 attempts by members, one or two per student and assignment: 5 % waiting for grading,
+  1 % voided, 3 % flagged, a few in progress; their answers (scores are the sum of them) and
+  about 1,000,000 integrity events (the counted absences are `focus_loss_count`);
+- 3,000 class sessions with their registers, a year of activity days, 50,000 notifications and
+  20,000 messages in class, direct and colleague threads.
+
+Dates count from the day it runs, so every load has the same shape; ids are fixed or carry
+their row's time, and every random choice is a hash, so a load on a given day writes the same
+rows. It ends by asserting its counts within a band and the rules above, and analyses the
+tables. It takes about a minute and a half.
+
+`make seed` never loads it: that target globs `seed/*.sql`, and this file is in a subfolder. Load
+it into a database that has just been migrated and holds nothing else (it refuses one with an
+account or a term):
+
+```
+make seed-volume MIGRATE_DSN=postgres://quizzivy_migrate:migrate@localhost:5432/qz_vol?sslmode=disable
+```
+
+after creating the database as `scripts/provision-db.sh` does (`QUIZZIVY_DB_NAME=qz_vol`) and
+migrating it. The target refuses a `MIGRATE_DSN` whose host is not `localhost`, `127.0.0.1`,
+`::1` or a CI service (`postgres`, `db`), or any host when `QUIZZIVY_MANAGED=1`.
+
+The notifications go back about eighteen months. The API deletes those older than 180 days
+when it starts (the notifications retention), so measure against a copy, or seed again after.

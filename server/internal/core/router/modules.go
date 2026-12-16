@@ -10,6 +10,7 @@ import (
 	classeshttp "quizzivy/internal/modules/classes/http"
 	dashboardhttp "quizzivy/internal/modules/dashboard/http"
 	exportshttp "quizzivy/internal/modules/exports/http"
+	gradebookhttp "quizzivy/internal/modules/gradebook/http"
 	identityhttp "quizzivy/internal/modules/identity/http"
 	importshttp "quizzivy/internal/modules/imports/http"
 	leadshttp "quizzivy/internal/modules/leads/http"
@@ -45,6 +46,7 @@ type Modules struct {
 	Sharing       sharinghttp.Sharing
 	Messaging     messaginghttp.Staff
 	Timetable     timetablehttp.Timetable
+	Gradebook     gradebookhttp.Gradebook
 	// StudentMessaging is the student side of messaging, /app/messages.
 	StudentMessaging messaginghttp.Student
 }

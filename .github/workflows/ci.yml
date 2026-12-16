@@ -139,6 +139,15 @@ jobs:
           working-directory: server
           args: --build-tags integration,e2e
 
+      # The query review (tests/perf_flow_test.go, run by perf.yml) builds
+      # only under tag perf, which the run above leaves out.
+      - name: golangci-lint (query review)
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.14.0
+          working-directory: server
+          args: --build-tags perf ./tests/...
+
       - name: Check formatting
         working-directory: server
         run: |

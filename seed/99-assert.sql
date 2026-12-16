@@ -711,7 +711,7 @@ DECLARE
   found int;
 BEGIN
   SELECT * INTO t FROM app.terms WHERE id = term;
-  IF t.id IS NULL OR t.name <> 'Term 3' THEN
+  IF t.id IS NULL OR t.name <> 'Học kỳ 3' THEN
     RAISE EXCEPTION 'seed: Term 3 (%) is missing', term;
   END IF;
   IF NOT (today BETWEEN t.starts_on AND t.ends_on) THEN
@@ -955,4 +955,256 @@ BEGIN
   END IF;
 
   RAISE NOTICE 'seed: colleague thread holds';
+END $$;
+
+-- 15's results for Insights (R9, T-R9.13): IELTS 6.5 Evening's Gradebook in Term 3 is GB_COLS'
+-- six columns with their weights (tests 60%, homework 40%), with every kind of cell, the deck's
+-- eight at their values in 15's four columns, a voided attempt that would change a cell if it
+-- counted and a graded cell beside an attempt waiting; both of Reports' periods hold results in
+-- every class; the watch list gives each of its four students their own reason and no other;
+-- Gia Bảo's Grades show scores, one being graded, one withheld and four skills. The periods
+-- are Reports' "8 weeks" in the week 15 was seeded, the term's second Monday to today and the
+-- eight weeks before, so the check holds while the term does: Reports itself moves a week on
+-- each Monday (from the first, Lê Hoàng Nam's average has dropped too), and a fresh seed puts
+-- the deck's list back. After the term the check fails; reset the database and seed again.
+-- Every id 15 fixes starts 01935000-0000-7000-8000-00000150.
+DO $$
+DECLARE
+  term constant uuid := '01935000-0000-7000-8000-000000001301';
+  lan constant uuid := '01935000-0000-7000-8000-000000000601';
+  evening constant uuid := '01935000-0000-7000-8000-000000800301';
+  bao constant uuid := '01935000-0000-7000-8000-000000800104';
+  mine constant text := '01935000-0000-7000-8000-00000150%';
+  zone constant text := 'Asia/Ho_Chi_Minh';
+  today constant date := (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date;
+  range_from date;
+  t app.terms;
+  bad text;
+  found int;
+BEGIN
+  SELECT * INTO t FROM app.terms WHERE id = term;
+  range_from := t.starts_on + 7;
+  IF today > t.ends_on THEN
+    RAISE EXCEPTION 'seed: Term 3 ended on %, so 15''s results are of a past term: reset the database and seed again', t.ends_on;
+  END IF;
+
+  -- GB_COLS: the seeded assignments given to the class that close in Term 3, in close order.
+  SELECT string_agg(x.title || ' ' || x.gradebook_category || ' ' || x.gradebook_weight, ', ' ORDER BY x.closes_at, x.id) INTO bad
+    FROM (SELECT a.id, s.title, a.gradebook_category, a.gradebook_weight, a.closes_at
+            FROM app.assignments a
+            JOIN app.assignment_classes ac ON ac.assignment_id = a.id AND ac.class_id = evening
+            JOIN app.tests s ON s.id = a.test_id
+           WHERE a.id::text LIKE '01935000-%' AND a.published_at IS NOT NULL
+             AND (a.closes_at AT TIME ZONE zone)::date BETWEEN t.starts_on AND t.ends_on) AS x;
+  IF bad IS DISTINCT FROM 'Unit 1 Quiz test 10, Unit 2 Listening test 10, Vocabulary Quiz: Travel homework 20, '
+                          'Writing Task 1 Practice test 15, Mid-term Reading Mock test 25, Present Perfect vs Past Simple homework 20' THEN
+    RAISE EXCEPTION 'seed: IELTS 6.5 Evening''s Term 3 columns are %, not GB_COLS''s six (tests 60%%, homework 40%%)', bad;
+  END IF;
+
+  SELECT string_agg(a.id::text, ', ') INTO bad
+    FROM app.assignments a
+   WHERE a.id::text LIKE mine
+     AND NOT (a.closes_at AT TIME ZONE zone)::date BETWEEN t.starts_on AND t.ends_on;
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'seed: 15''s assignment(s) closing outside Term 3: %', bad;
+  END IF;
+
+  -- The cells, as the Gradebook reads them from the seeded attempts: the best graded attempt
+  -- not voided, else pending while one waits for grading, else missing.
+  CREATE TEMP TABLE cells15 ON COMMIT DROP AS
+  SELECT m.user_id AS student_id, a.id AS assignment_id, a.id::text LIKE mine AS ours,
+         (SELECT max(100 * at.score_earned / at.score_total) FROM app.attempts at
+           WHERE at.assignment_id = a.id AND at.student_id = m.user_id AND at.id::text LIKE '01935000-%'
+             AND at.graded_at IS NOT NULL AND at.status <> 'voided') AS percent,
+         EXISTS (SELECT 1 FROM app.attempts at
+                  WHERE at.assignment_id = a.id AND at.student_id = m.user_id AND at.id::text LIKE '01935000-%'
+                    AND at.graded_at IS NULL AND at.status IN ('submitted', 'timed_out')) AS waiting,
+         (SELECT max(100 * at.score_earned / at.score_total) FROM app.attempts at
+           WHERE at.assignment_id = a.id AND at.student_id = m.user_id AND at.id::text LIKE '01935000-%'
+             AND at.status = 'voided') AS voided
+    FROM app.class_members m
+    JOIN app.assignment_classes ac ON ac.class_id = m.class_id
+    JOIN app.assignments a ON a.id = ac.assignment_id AND a.id::text LIKE '01935000-%' AND a.published_at IS NOT NULL
+                          AND (a.closes_at AT TIME ZONE zone)::date BETWEEN t.starts_on AND t.ends_on
+   WHERE m.class_id = evening;
+
+  SELECT string_agg(k.kind, ', ') INTO bad
+    FROM (VALUES ('80 and over'), ('under 60'), ('60 to 80'), ('pending'), ('missing'), ('graded beside a waiting attempt'),
+                 ('voided above the counted score')) AS k(kind)
+   WHERE NOT EXISTS (
+     SELECT 1 FROM cells15 c
+      WHERE CASE k.kind
+              WHEN '80 and over' THEN c.percent >= 80
+              WHEN 'under 60' THEN c.percent < 60
+              WHEN '60 to 80' THEN c.percent >= 60 AND c.percent < 80
+              WHEN 'pending' THEN c.percent IS NULL AND c.waiting
+              WHEN 'missing' THEN c.percent IS NULL AND NOT c.waiting
+              WHEN 'graded beside a waiting attempt' THEN c.percent IS NOT NULL AND c.waiting AND c.ours
+              ELSE c.voided > c.percent AND c.ours END);
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'seed: IELTS 6.5 Evening''s Gradebook has no cell %', bad;
+  END IF;
+
+  -- GB's eight in 15's four columns (Unit 1 Quiz, Unit 2 Listening, the vocabulary quiz,
+  -- Present Perfect), "P" pending, "-" missing.
+  SELECT string_agg(r.cells, ' | ' ORDER BY r.place) INTO bad
+    FROM (SELECT v.place, string_agg(coalesce(round(c.percent, 1)::text, CASE WHEN c.waiting THEN 'P' ELSE '-' END), ' '
+                                     ORDER BY a.closes_at) AS cells
+            FROM (VALUES (1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (6, 7), (7, 9), (8, 8)) AS v(place, n)
+            JOIN cells15 c ON c.student_id = ('01935000-0000-7000-8000-0000008001' || lpad(to_hex(v.n), 2, '0'))::uuid AND c.ours
+            JOIN app.assignments a ON a.id = c.assignment_id
+           GROUP BY v.place) AS r;
+  IF bad IS DISTINCT FROM '92.0 85.0 80.0 80.0 | 78.0 64.0 60.0 60.0 | 81.0 77.0 60.0 80.0 | 66.0 58.0 60.0 60.0 | '
+                          '88.0 90.0 80.0 80.0 | 70.0 66.0 40.0 - | 74.0 80.0 60.0 60.0 | 95.0 92.0 100.0 100.0' THEN
+    RAISE EXCEPTION 'seed: GB''s eight in 15''s columns read %', bad;
+  END IF;
+
+  -- Both periods of Reports' "8 weeks" in the week of the seed hold counted results and closed
+  -- assignments in every one of the four classes: from the term's second Monday, and the eight
+  -- weeks before.
+  SELECT string_agg(c.name || ' ' || p.period, ', ' ORDER BY c.name, p.period) INTO bad
+    FROM app.classes c
+    CROSS JOIN (VALUES ('previous', range_from - 56, range_from - 1), ('current', range_from, today)) AS p(period, from_day, to_day)
+   WHERE c.id::text LIKE '01935000-0000-7000-8000-00000080030_'
+     AND NOT (EXISTS (SELECT 1 FROM app.attempts at
+                        JOIN app.assignment_classes ac ON ac.assignment_id = at.assignment_id AND ac.class_id = c.id
+                        JOIN app.class_members m ON m.class_id = c.id AND m.user_id = at.student_id
+                       WHERE at.id::text LIKE mine AND at.graded_at IS NOT NULL AND at.status <> 'voided'
+                         AND (at.submitted_at AT TIME ZONE zone)::date BETWEEN p.from_day AND p.to_day)
+              AND EXISTS (SELECT 1 FROM app.assignments a
+                            JOIN app.assignment_classes ac ON ac.assignment_id = a.id AND ac.class_id = c.id
+                           WHERE a.id::text LIKE mine AND a.closes_at <= now()
+                             AND (a.closes_at AT TIME ZONE zone)::date BETWEEN p.from_day AND p.to_day));
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'seed: no results or closed assignment in % of "8 weeks" from %', bad, range_from;
+  END IF;
+
+  -- The watch list over those periods, by Reports' rules (T-R9.4): each of the four meets their
+  -- own reason and no other.
+  WITH pupils AS (
+    SELECT DISTINCT u.id, u.full_name, u.last_sign_in_at
+      FROM app.class_members m JOIN app.users u ON u.id = m.user_id JOIN app.classes c ON c.id = m.class_id
+     WHERE c.teacher_id = lan AND c.archived_at IS NULL AND u.disabled_at IS NULL
+       AND u.role_id IN (SELECT r.id FROM app.student_like_roles r)
+  ), pairs AS (
+    SELECT DISTINCT m.user_id AS student_id, a.id AS assignment_id
+      FROM app.assignment_classes ac
+      JOIN app.classes c ON c.id = ac.class_id AND c.teacher_id = lan AND c.archived_at IS NULL
+      JOIN app.assignments a ON a.id = ac.assignment_id AND a.published_at IS NOT NULL
+      JOIN app.class_members m ON m.class_id = ac.class_id
+     WHERE m.user_id IN (SELECT id FROM pupils)
+  ), counted AS (
+    SELECT DISTINCT ON (at.student_id, at.assignment_id, (at.submitted_at AT TIME ZONE zone)::date >= range_from) at.student_id,
+           ((at.submitted_at AT TIME ZONE zone)::date >= range_from) AS current,
+           100 * at.score_earned / nullif(at.score_total, 0) AS percent
+      FROM app.attempts at JOIN pairs p ON p.student_id = at.student_id AND p.assignment_id = at.assignment_id
+     WHERE at.graded_at IS NOT NULL AND at.status <> 'voided'
+       AND (at.submitted_at AT TIME ZONE zone)::date BETWEEN range_from - 56 AND today
+     ORDER BY at.student_id, at.assignment_id, ((at.submitted_at AT TIME ZONE zone)::date >= range_from),
+              at.score_earned / nullif(at.score_total, 0) DESC NULLS LAST
+  ), reasons AS (
+    SELECT x.full_name,
+           (SELECT count(*) FILTER (WHERE NOT c.current) >= 2 AND count(*) FILTER (WHERE c.current) >= 2
+                   AND avg(c.percent) FILTER (WHERE NOT c.current) - avg(c.percent) FILTER (WHERE c.current) >= 10
+              FROM counted c WHERE c.student_id = x.id) AS dropped,
+           (SELECT count(*) >= 2 FROM app.attempts at JOIN pairs p ON p.student_id = at.student_id AND p.assignment_id = at.assignment_id
+             WHERE at.student_id = x.id AND at.flagged AND at.status <> 'voided'
+               AND (at.submitted_at AT TIME ZONE zone)::date BETWEEN range_from AND today) AS flagged,
+           (SELECT count(*) >= 2
+              FROM pairs p
+              JOIN app.assignments a ON a.id = p.assignment_id
+              LEFT JOIN app.assignment_student_overrides o ON o.assignment_id = a.id AND o.student_id = p.student_id
+             WHERE p.student_id = x.id
+               AND greatest(least(a.closed_at, a.closes_at), o.closes_at) <= now()
+               AND (greatest(least(a.closed_at, a.closes_at), o.closes_at) AT TIME ZONE zone)::date BETWEEN range_from AND today
+               AND NOT EXISTS (SELECT 1 FROM app.attempts h
+                                WHERE h.assignment_id = a.id AND h.student_id = x.id AND h.status IN ('submitted', 'timed_out', 'graded')
+                                  AND h.submitted_at <= greatest(least(a.closed_at, a.closes_at), o.closes_at))) AS missed,
+           x.last_sign_in_at IS NULL AS never
+      FROM pupils x
+     WHERE x.id IN ('01935000-0000-7000-8000-000000800107', '01935000-0000-7000-8000-000000800102',
+                    '01935000-0000-7000-8000-00000080010a', '01935000-0000-7000-8000-000000800106')
+  )
+  SELECT string_agg(r.full_name || ':' || concat_ws('+', CASE WHEN r.dropped THEN 'dropped' END, CASE WHEN r.flagged THEN 'flagged' END,
+                                                    CASE WHEN r.missed THEN 'missed' END, CASE WHEN r.never THEN 'never' END),
+                    ', ' ORDER BY r.full_name) INTO bad
+    FROM reasons r;
+  IF bad IS DISTINCT FROM 'Đặng Quốc Huy:dropped, Hoàng Đức Minh:never, Lê Hoàng Nam:flagged, Ngô Thanh Tùng:missed' THEN
+    RAISE EXCEPTION 'seed: the watch list''s four read % over % to %, not one reason each', bad, range_from, today;
+  END IF;
+
+  -- repKpis' "Active students −3": Gia Sơn, Vũ Quang Uyên and Đỗ Quang Dương were in the app
+  -- nine days ago and not since.
+  SELECT string_agg(u.email, ', ') INTO bad
+    FROM app.users u
+   WHERE u.email IN ('hocvien.kids.51@quizzivy.com', 'hocvien.foundation.25@quizzivy.com', 'hocvien.toeic600.41@quizzivy.com')
+     AND (EXISTS (SELECT 1 FROM app.user_activity_days d WHERE d.user_id = u.id AND d.day > current_date - 9)
+          OR NOT EXISTS (SELECT 1 FROM app.user_activity_days d WHERE d.user_id = u.id AND d.day = current_date - 9));
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'seed: % active this week or not last week', bad;
+  END IF;
+
+  -- Đức Minh: never signed in, no activity, and every assignment of his classes in the term
+  -- waits for him until its last day.
+  SELECT count(*) INTO found
+    FROM app.assignments a
+    JOIN app.assignment_classes ac ON ac.assignment_id = a.id
+    JOIN app.class_members m ON m.class_id = ac.class_id AND m.user_id = '01935000-0000-7000-8000-000000800106'
+   WHERE a.id::text LIKE '01935000-%' AND a.published_at IS NOT NULL
+     AND (a.closes_at AT TIME ZONE zone)::date BETWEEN t.starts_on AND t.ends_on
+     AND NOT EXISTS (SELECT 1 FROM app.attempts at WHERE at.assignment_id = a.id AND at.student_id = m.user_id)
+     AND NOT EXISTS (SELECT 1 FROM app.assignment_student_overrides o
+                      WHERE o.assignment_id = a.id AND o.student_id = m.user_id
+                        AND (o.closes_at AT TIME ZONE zone)::date = t.ends_on);
+  IF found <> 0 OR EXISTS (SELECT 1 FROM app.user_activity_days WHERE user_id = '01935000-0000-7000-8000-000000800106') THEN
+    RAISE EXCEPTION 'seed: Hoàng Đức Minh has % assignment(s) without an extension to the term''s end, or activity', found;
+  END IF;
+
+  -- Gia Bảo's Grades, one item per assignment he handed in, as T-R9.5 picks them: scores shown
+  -- in both his classes, one being graded, one withheld, four skills over the shown ones.
+  WITH handed AS (
+    SELECT at.*, a.review_show_score AND (a.review_release = 'on_submit' OR now() >= least(a.closed_at, a.closes_at)) AS shows,
+           (SELECT ac.class_id FROM app.assignment_classes ac JOIN app.class_members m ON m.class_id = ac.class_id AND m.user_id = bao
+             WHERE ac.assignment_id = a.id LIMIT 1) AS class_id
+      FROM app.attempts at JOIN app.assignments a ON a.id = at.assignment_id
+     WHERE at.student_id = bao AND at.status IN ('submitted', 'timed_out', 'graded')
+  ), items AS (
+    SELECT h.assignment_id, h.class_id,
+           bool_or(h.shows AND h.graded_at IS NOT NULL) AS scored,
+           bool_or(NOT h.shows) AS withheld,
+           bool_or(h.graded_at IS NULL) AS waiting
+      FROM handed h GROUP BY h.assignment_id, h.class_id
+  )
+  SELECT concat_ws(', ',
+           'scored ' || count(*) FILTER (WHERE scored),
+           'classes ' || count(DISTINCT class_id) FILTER (WHERE scored),
+           'waiting ' || count(*) FILTER (WHERE NOT scored AND NOT withheld AND waiting),
+           'withheld ' || count(*) FILTER (WHERE NOT scored AND withheld),
+           'skills ' || (SELECT count(DISTINCT q.skill)
+                           FROM handed h
+                           JOIN app.test_version_sections s ON s.test_version_id = h.test_version_id
+                           JOIN app.test_version_questions q ON q.test_version_section_id = s.id
+                          WHERE h.shows AND h.graded_at IS NOT NULL AND q.skill IS NOT NULL))
+    INTO bad FROM items;
+  IF bad IS DISTINCT FROM 'scored 7, classes 2, waiting 1, withheld 1, skills 4' THEN
+    RAISE EXCEPTION 'seed: Gia Bảo''s Grades read %, not seven scores across his two classes, one being graded, one withheld and four skills', bad;
+  END IF;
+
+  -- 15's attempts as submit and grading leave them: the score is the sum of the answers, a
+  -- voided one has its reason, a waiting one a hand-marked answer not marked yet.
+  SELECT string_agg(a.id::text, ', ') INTO bad
+    FROM app.attempts a
+   WHERE a.id::text LIKE mine
+     AND (a.score_earned IS DISTINCT FROM (SELECT coalesce(sum(x.final_score), 0) FROM app.attempt_answers x WHERE x.attempt_id = a.id)
+          OR (a.status = 'graded') <> (a.graded_at IS NOT NULL AND a.status <> 'voided')
+          OR (a.status = 'submitted' AND NOT EXISTS (SELECT 1 FROM app.attempt_answers x
+                                                     WHERE x.attempt_id = a.id AND x.requires_manual AND x.manual_score IS NULL))
+          OR a.submitted_at > now() OR a.started_at >= a.submitted_at OR a.submitted_at > a.deadline_at
+          OR a.submitted_at < (SELECT s.opens_at FROM app.assignments s WHERE s.id = a.assignment_id)
+          OR a.submitted_at > (SELECT s.closes_at FROM app.assignments s WHERE s.id = a.assignment_id));
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'seed: 15''s attempt(s) not as submit and grading leave them: %', bad;
+  END IF;
+
+  RAISE NOTICE 'seed: insights hold';
 END $$;

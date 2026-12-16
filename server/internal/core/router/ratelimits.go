@@ -122,6 +122,7 @@ func PrincipalRateLimits() *ratelimit.Registry {
 	perActor("POST /auth/sessions/revoke-others", ratelimit.PerMinute(5), ratelimit.PerHour(30))
 	perActor("POST /auth/set-password/request", ratelimit.PerMinute(3), ratelimit.PerHour(10))
 	perActor("GET /teacher/assignments/results.csv", ratelimit.PerMinute(10), ratelimit.PerHour(60))
+	perActor("GET /teacher/gradebook/export", ratelimit.PerMinute(10))
 	perActor("PUT /me/avatar", ratelimit.PerHour(10))
 	perActor("POST /admin/settings/logo", ratelimit.PerHour(20))
 	perActor("POST /teacher/media/{id}/replace", ratelimit.PerMinute(10), ratelimit.PerHour(60))

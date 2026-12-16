@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -15,6 +16,16 @@ type Pool struct {
 
 // Open connects using the supplied DSN.
 func Open(ctx context.Context, dsn string) (*Pool, error) {
+	cfg, err := PoolConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+	return OpenConfig(ctx, cfg)
+}
+
+// PoolConfig is the pool configuration Open connects with for dsn: its
+// connection limits and lifetimes on top of what the DSN says.
+func PoolConfig(dsn string) (*pgxpool.Config, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("parse database dsn: %w", err)
@@ -22,7 +33,20 @@ func Open(ctx context.Context, dsn string) (*Pool, error) {
 	cfg.MaxConns = 10
 	cfg.MaxConnLifetime = time.Hour
 	cfg.MaxConnIdleTime = 15 * time.Minute
+	// No JIT unless the DSN asks for it. The application's statements are
+	// short; JIT pays off only past jit_above_cost, which a short statement
+	// reaches when its estimates are wrong, as they are on tables not yet
+	// analysed (after a restore or a bulk load): then the monitor spent half
+	// a second compiling a statement that ran in a millisecond (T-R9.11).
+	if _, set := cfg.ConnConfig.RuntimeParams["jit"]; !set {
+		cfg.ConnConfig.RuntimeParams["jit"] = "off"
+	}
+	return cfg, nil
+}
 
+// OpenConfig connects with cfg, a PoolConfig a caller may have added to: the
+// query review (server/tests, build tag perf) attaches a pgx tracer there.
+func OpenConfig(ctx context.Context, cfg *pgxpool.Config) (*Pool, error) {
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("connect to database: %w", err)
@@ -61,3 +85,14 @@ func (p *Pool) WaitReady(ctx context.Context, budget time.Duration) error {
 		}
 	}
 }
+
+// CustomPlan, passed as a statement's first argument, has Postgres plan the
+// statement for the values it is sent with, every time. By default pgx
+// prepares each statement once per connection, and after five runs Postgres
+// may switch it to a generic plan, made without the values: for a statement
+// whose best plan depends on them (an array of classes, a date range) that
+// plan can be many times slower. At volume the generic plans of Reports and
+// the grading queue ran three to six times slower than their custom plans
+// (T-R9.11, docs/perf). The description is still cached, so the statement
+// still takes one round trip.
+const CustomPlan = pgx.QueryExecModeCacheDescribe

@@ -68,6 +68,14 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts ...wi
 	if err != nil {
 		return nil, err
 	}
+	return NewOnPool(ctx, cfg, logger, pool, opts...)
+}
+
+// NewOnPool is New on a pool the caller opened from db.PoolConfig, so that a
+// test can watch every statement the application sends. It closes the pool
+// when it fails; otherwise the returned App owns it and the caller must Close
+// the App.
+func NewOnPool(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *db.Pool, opts ...wiring.Option) (*App, error) {
 	if err := pool.WaitReady(ctx, dbReadyBudget); err != nil {
 		pool.Close()
 		return nil, err
