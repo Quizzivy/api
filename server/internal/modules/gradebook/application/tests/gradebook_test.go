@@ -262,6 +262,36 @@ func TestAColumnBelongsToTheTermThatHoldsItsCloseInTheViewersZone(t *testing.T) 
 	}
 }
 
+// An Admin's teacher workspace lists only the classes the Admin teaches;
+// another teacher's class, named by id, still opens (Quizzivy/api#127).
+func TestAnAdminsTabsAreTheirOwnClassesWhileAnotherOpensById(t *testing.T) {
+	w := newWorld(t, true)
+	own := w.class(t, "Lớp Quản trị", w.admin, w.an)
+	tabs := func(b domain.Gradebook) []string {
+		ids := make([]string, len(b.Classes))
+		for i, c := range b.Classes {
+			ids[i] = c.ID
+		}
+		return ids
+	}
+	scope := access.Scope{UserID: w.admin, All: true}
+	book := w.must(t, "2091-03-15", domain.Query{Scope: scope})
+	if !equal(tabs(book), []string{own}) || book.Class == nil || book.Class.ID != own {
+		t.Errorf("tabs %v, shown %+v, want only the Admin's own class", tabs(book), book.Class)
+	}
+	other := w.must(t, "2091-03-15", domain.Query{Scope: scope, ClassID: w.classB})
+	if other.Class == nil || other.Class.ID != w.classB || !equal(tabs(other), []string{w.classB, own}) {
+		t.Errorf("Lớp B by id: shown %+v, tabs %v, want it shown beside the Admin's own", other.Class, tabs(other))
+	}
+	report, err := w.report(t, "2091-03-15", domain.ReportRequest{Scope: scope, Range: domain.Range8w})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Total != 1 {
+		t.Errorf("the report across classes counts %d students, want the one of the Admin's class", report.Total)
+	}
+}
+
 func TestWithoutTermsEveryPublishedAssignmentIsAColumn(t *testing.T) {
 	w := newWorld(t, false)
 	book := w.must(t, "2091-03-15", domain.Query{Scope: access.Scope{UserID: w.a}})

@@ -24,6 +24,11 @@ func (h Attempts) ListGradingQueue(ctx context.Context, request openapi.ListGrad
 	if request.Params.AssignmentId != nil {
 		value := request.Params.AssignmentId.String()
 		q.AssignmentID = &value
+	} else {
+		// The queue across assignments holds the caller's own classes, the
+		// Admin's too (Quizzivy/api#127); one assignment, named by id, keeps
+		// the scope the request resolved.
+		q.Scope = q.Scope.Own()
 	}
 	if request.Params.StudentId != nil {
 		value := request.Params.StudentId.String()

@@ -180,7 +180,14 @@ func TestTheClassCardsShowEveryCodeFromOneCallAndTheListNeverShowsMoreThanReadin
 			row, present := rows[classID]
 			switch status {
 			case http.StatusOK:
-				if !present || codeOf(row) != read["code"] {
+				// An Admin reads another teacher's class by id, but the
+				// teacher workspace lists only the Admin's own classes
+				// (Quizzivy/api#127).
+				if who == "an Admin" {
+					if present {
+						t.Errorf("%s: the list shows class %s, another teacher's", who, classID)
+					}
+				} else if !present || codeOf(row) != read["code"] {
 					t.Errorf("%s: reading class %s answers the code %v, and the list shows %v", who, classID, read["code"], codeOf(row))
 				}
 			case http.StatusForbidden:

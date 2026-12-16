@@ -36,6 +36,11 @@ func (h Identity) ListStudents(ctx context.Context, request openapi.ListStudents
 	}
 
 	in := domain.StudentQuery{Scope: httpapi.ScopeFromContext(ctx)}
+	if request.Params.ClassId == nil {
+		// The teacher workspace lists the caller's own classes, the Admin's too
+		// (Quizzivy/api#127); a read by id keeps the scope the request resolved.
+		in.Scope = in.Scope.Own()
+	}
 	if request.Params.Q != nil {
 		in.Query = string(*request.Params.Q)
 	}
