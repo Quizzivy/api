@@ -89,6 +89,10 @@ func (h Timetable) ListAttendanceSessions(ctx context.Context, request openapi.L
 	if p.ClassId != nil {
 		class := p.ClassId.String()
 		q.ClassID = &class
+	} else {
+		// Attendance across classes holds the caller's own, the Admin's too
+		// (Quizzivy/api#127); one class, named by id, keeps the scope.
+		q.Scope = q.Scope.Own()
 	}
 	page, err := h.app.Queries.AttendanceSessions.Handle(ctx, q)
 	switch {

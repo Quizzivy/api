@@ -172,7 +172,9 @@ func (h Staff) ListStaffThreads(ctx context.Context, request openapi.ListStaffTh
 	if h.app == nil || !ok {
 		return nil, httpx.ErrNotImplemented
 	}
-	q := query.StaffThreads{ActorID: who.ID, All: who.Scope.All}
+	// The thread list holds the channels of the caller's own classes, the
+	// Admin's too (Quizzivy/api#127); a channel opened by id keeps the scope.
+	q := query.StaffThreads{ActorID: who.ID}
 	if request.Params.Tab != nil {
 		q.Tab = domain.Tab(*request.Params.Tab)
 	}
@@ -440,7 +442,9 @@ func (h Staff) ListMessageRecipients(ctx context.Context, request openapi.ListMe
 	}
 	p := request.Params
 	f := domain.RecipientFilter{
-		Audience: domain.Audience(p.Audience), ActorID: who.ID, All: who.Scope.All,
+		// "Students in my classes" are the caller's own, the Admin's too
+		// (Quizzivy/api#127); one class, named by id, keeps the scope.
+		Audience: domain.Audience(p.Audience), ActorID: who.ID, All: who.Scope.All && p.ClassId != nil,
 		Mine: p.Mine != nil && *p.Mine, InNoClass: p.InNoClass != nil && *p.InNoClass,
 	}
 	if p.ClassId != nil {
