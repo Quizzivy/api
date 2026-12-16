@@ -12130,6 +12130,29 @@
           }
         }
       },
+      "GradebookSettings": {
+        "type": "object",
+        "required": [
+          "category",
+          "weight"
+        ],
+        "additionalProperties": false,
+        "description": "How the assignment counts in the gradebook (R9, T-R9.1, DG-93). The\nweight is the source of truth; a category's share of a term is derived\nfrom the weights of the term's assignments, never stored. A weight of 0\nkeeps the column visible and out of the Final. Every assignment made\nbefore R9 reads `test`, 10.\n",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "test",
+              "homework"
+            ]
+          },
+          "weight": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        }
+      },
       "Assignment": {
         "type": "object",
         "required": [
@@ -12150,7 +12173,8 @@
           "review",
           "integrity",
           "studentNote",
-          "status"
+          "status",
+          "gradebook"
         ],
         "additionalProperties": false,
         "properties": {
@@ -12268,6 +12292,9 @@
           },
           "mode": {
             "$ref": "#/components/schemas/AssignmentMode"
+          },
+          "gradebook": {
+            "$ref": "#/components/schemas/GradebookSettings"
           },
           "maxAttempts": {
             "type": "integer",
@@ -17714,6 +17741,14 @@
               }
             ],
             "description": "Omitted, a create is `strict` and a PATCH keeps the stored mode.\nChanging it answers `409 ASSIGNMENT_LOCKED` while the assignment is\nopen or once any attempt exists, as the time limit does.\n"
+          },
+          "gradebook": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GradebookSettings"
+              }
+            ],
+            "description": "Omitted, a create counts as `test` with weight 10 and a PATCH keeps\nthe stored values. Editable at any time, also while the assignment\nis open or has attempts: it is not part of the \"Test \u0026 timing\" lock\n(DG-65).\n"
           },
           "maxAttempts": {
             "type": "integer",

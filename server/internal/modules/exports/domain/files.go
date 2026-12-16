@@ -149,6 +149,8 @@ var catalogue = []File{
 		col("created_at", "Lúc tạo", "When it was created"),
 		col("updated_at", "Lần sửa gần nhất", "Latest change"),
 		col("published_at", "Lúc phát hành; trống nếu chưa phát hành", "When it was published; empty if it was not"),
+		col("gradebook_category", "Loại bài trong Sổ điểm (test hoặc homework)", "Gradebook category (test or homework)"),
+		col("gradebook_weight", "Trọng số trong Sổ điểm, từ 0 đến 100", "Gradebook weight, from 0 to 100"),
 	}},
 	{AttemptsFile, "Các lượt làm bài. Không có phiên làm bài hay mã bí mật nào.", "The attempts. No session and no secret is in it.", []Column{
 		col("id", "Mã lượt làm bài", "Attempt ID"),

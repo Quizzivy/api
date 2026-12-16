@@ -24,6 +24,7 @@ type Assignment struct {
 	PublishedAt         *time.Time
 	UpdatedAt           time.Time
 	Mode                Mode
+	Gradebook           Gradebook
 	DurationMin         int
 	MaxAttempts         int
 	ShuffleQ            bool
@@ -38,6 +39,35 @@ type Assignment struct {
 	PendingGradingCount int
 	PendingManualCount  int
 }
+
+// GradebookCategory is the column group an assignment counts in (R9).
+type GradebookCategory string
+
+const (
+	GradebookTest     GradebookCategory = "test"
+	GradebookHomework GradebookCategory = "homework"
+)
+
+// Valid reports whether c names a category.
+func (c GradebookCategory) Valid() bool {
+	return c == GradebookTest || c == GradebookHomework
+}
+
+// MaxGradebookWeight is the largest weight an assignment may carry.
+const MaxGradebookWeight = 100
+
+// Gradebook is how an assignment counts in the gradebook (T-R9.1, DG-93): its
+// category and its weight. The weight is the source of truth; a category's
+// share of a term is derived from the term's weights, never stored. A weight
+// of 0 keeps the column visible and out of the Final.
+type Gradebook struct {
+	Category GradebookCategory
+	Weight   int
+}
+
+// DefaultGradebook is what a create without one stores, and what every
+// assignment made before R9 reads: equal weights give the plain average.
+var DefaultGradebook = Gradebook{Category: GradebookTest, Weight: 10}
 
 // Mode is how the assignment times an attempt (schedule.Mode, F1).
 type Mode = schedule.Mode

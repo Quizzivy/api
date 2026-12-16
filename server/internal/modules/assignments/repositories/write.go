@@ -55,10 +55,10 @@ func (s *Postgres) Create(ctx context.Context, req domain.Request, in domain.Wri
 		        review_release, review_show_class_average, student_note,
 		        integrity_require_fullscreen, integrity_block_copy_paste,
 		        integrity_max_focus_loss, integrity_on_limit_exceeded, integrity_min_away_ms,
-		        created_by, published_at, mode)
+		        created_by, published_at, mode, gradebook_category, gradebook_weight)
 		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11,
 		        $12, $13, $14, $15, $16, $17, $18::app.integrity_action, $19, $20::uuid, $21,
-		        $22::app.assignment_mode)
+		        $22::app.assignment_mode, $23, $24)
 		RETURNING id::text`,
 		testID, in.TestVersionID, in.OpensAt, in.ClosesAt,
 		in.DurationMin, in.MaxAttempts, in.ShuffleQ, in.ShuffleO,
@@ -66,7 +66,8 @@ func (s *Postgres) Create(ctx context.Context, req domain.Request, in domain.Wri
 		string(in.Review.Release), in.Review.ShowClassAverage, in.StudentNote,
 		in.Integrity.RequireFullscreen, in.Integrity.BlockCopyPaste,
 		in.Integrity.MaxFocusLoss, in.Integrity.OnLimitExceeded, in.Integrity.MinAwayMs,
-		req.ActorID, domain.Schedule.PublishedAtOf(in), string(in.Mode.OrStrict())).Scan(&id); err != nil {
+		req.ActorID, domain.Schedule.PublishedAtOf(in), string(in.Mode.OrStrict()),
+		string(gradebookOf(in).Category), gradebookOf(in).Weight).Scan(&id); err != nil {
 		return domain.Assignment{}, fmt.Errorf("assignments: insert: %w", err)
 	}
 
@@ -152,7 +153,9 @@ func (s *Postgres) Update(ctx context.Context, req domain.Request, in domain.Wri
 		       integrity_on_limit_exceeded = $17::app.integrity_action,
 		       integrity_min_away_ms = $18,
 		       published_at = $19,
-		       mode = $26::app.assignment_mode
+		       mode = $26::app.assignment_mode,
+		       gradebook_category = coalesce($27::text, gradebook_category),
+		       gradebook_weight = coalesce($28::smallint, gradebook_weight)
 		 WHERE id = $1::uuid`,
 		req.ID, testID, in.TestVersionID, in.OpensAt, in.ClosesAt, next,
 		in.DurationMin, in.MaxAttempts, in.ShuffleQ, in.ShuffleO,
@@ -161,7 +164,8 @@ func (s *Postgres) Update(ctx context.Context, req domain.Request, in domain.Wri
 		in.Integrity.MaxFocusLoss, in.Integrity.OnLimitExceeded,
 		in.Integrity.MinAwayMs, domain.Schedule.NextPublishedAt(current.publishedAt, in),
 		in.ReleaseSet, string(in.Review.Release), in.ClassAverageSet, in.Review.ShowClassAverage,
-		in.StudentNoteSet, in.StudentNote, string(modeAfter(current, in))); err != nil {
+		in.StudentNoteSet, in.StudentNote, string(modeAfter(current, in)),
+		gradebookCategoryArg(in), gradebookWeightArg(in)); err != nil {
 		return domain.Assignment{}, fmt.Errorf("assignments: update: %w", err)
 	}
 	if err := replaceTargets(ctx, tx, req.Scope(), req.ID, in); err != nil {
@@ -203,6 +207,34 @@ type lockedRow struct {
 	// started is whether any attempt exists on the assignment, read once the
 	// row is locked (lockForUpdate).
 	started bool
+}
+
+// gradebookOf is the gradebook a create stores: the one it names, or
+// DefaultGradebook.
+func gradebookOf(in domain.WriteInput) domain.Gradebook {
+	if in.Gradebook == nil {
+		return domain.DefaultGradebook
+	}
+	return *in.Gradebook
+}
+
+// gradebookCategoryArg and gradebookWeightArg are an update's parameters: nil
+// keeps the stored value, so a client that names no gradebook (a v0.15.x tab
+// during the deploy) cannot reset a weight.
+func gradebookCategoryArg(in domain.WriteInput) *string {
+	if in.Gradebook == nil {
+		return nil
+	}
+	c := string(in.Gradebook.Category)
+	return &c
+}
+
+func gradebookWeightArg(in domain.WriteInput) *int {
+	if in.Gradebook == nil {
+		return nil
+	}
+	w := in.Gradebook.Weight
+	return &w
 }
 
 // modeAfter is the mode an update leaves: the one it names, or the stored one.
