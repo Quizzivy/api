@@ -679,7 +679,7 @@ func isolationCases() map[string]isoCase {
 		}},
 		"getStudentWeek":   {student: true, query: map[string]string{"start": scheduleDay(3)}},
 		"getGradebook":     {omit: []string{"termId"}},
-		"exportGradebook":  {pending: "T-R9.3"},
+		"exportGradebook":  {omit: []string{"termId"}},
 		"getReports":       {pending: "T-R9.4"},
 		"getStudentGrades": {student: true, pending: "T-R9.5"},
 

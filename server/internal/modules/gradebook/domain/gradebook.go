@@ -24,6 +24,18 @@ const (
 // class and an unknown term alike.
 var ErrNotFound = errors.New("gradebook: no such class or term")
 
+// ErrExportTooLarge answers an export past one of its caps.
+var ErrExportTooLarge = errors.New("gradebook: the export is too large")
+
+// ExportCaps bound one export (T-R9.3): classes in it, columns in a class and
+// cells (students times columns) in a class.
+type ExportCaps struct {
+	Classes, Columns, Cells int
+}
+
+// DefaultExportCaps are the caps the API enforces.
+var DefaultExportCaps = ExportCaps{Classes: 40, Columns: 200, Cells: 20_000}
+
 // Category is an assignment's gradebook category (T-R9.1).
 type Category string
 
@@ -85,12 +97,15 @@ type Cell struct {
 	Score, Max      float64
 	Ratio           *float64
 	AwaitingGrading bool
+	// Note is the attempt's teacher note, for the export's comments.
+	Note string
 }
 
 // Row is one student and their cells, in the columns' order.
 type Row struct {
 	StudentID string
 	FullName  string
+	Email     string
 	Cells     []Cell
 }
 

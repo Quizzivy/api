@@ -56,6 +56,7 @@ var thePerActorLimits = map[string][]ratelimit.Rule{
 	"GET /admin/data-exports/{id}":               {{Burst: 60, Window: time.Minute}, {Burst: 600, Window: time.Hour}},
 	"POST /admin/data-exports/{id}/download":     {{Burst: 10, Window: time.Hour}},
 	"GET /teacher/assignments/results.csv":       {{Burst: 10, Window: time.Minute}, {Burst: 60, Window: time.Hour}},
+	"GET /teacher/gradebook/export":              {{Burst: 10, Window: time.Minute}},
 	"PUT /me/avatar":                             {{Burst: 10, Window: time.Hour}},
 	"POST /teacher/media/{id}/replace":           {{Burst: 10, Window: time.Minute}, {Burst: 60, Window: time.Hour}},
 	"DELETE /auth/sessions/{familyId}":           {{Burst: 10, Window: time.Minute}, {Burst: 60, Window: time.Hour}},
