@@ -137,7 +137,12 @@ func newWorld(t *testing.T, terms bool) *world {
 
 	test := w.id(t, `INSERT INTO app.tests (title, status, current_version, created_by, owner_id) VALUES ('Unit 1', 'published', 1, $1, $1) RETURNING id::text`, w.a)
 	w.version = w.id(t, `INSERT INTO app.test_versions (test_id, version, total_points, published_by) VALUES ($1, 1, 10, $2) RETURNING id::text`, test, w.a)
-	if terms {
+	if !terms {
+		// Terms are organisation-wide: this transaction, rolled back, holds none.
+		if _, err := w.tx.Exec(context.Background(), `DELETE FROM app.terms`); err != nil {
+			t.Fatal(err)
+		}
+	} else {
 		w.hk1 = w.id(t, `INSERT INTO app.terms (name, starts_on, ends_on, created_by) VALUES ('HK1 2091', DATE '2091-01-01', DATE '2091-05-31', $1) RETURNING id::text`, w.admin)
 		w.hk2 = w.id(t, `INSERT INTO app.terms (name, starts_on, ends_on, created_by) VALUES ('HK2 2091', DATE '2091-06-01', DATE '2091-12-31', $1) RETURNING id::text`, w.admin)
 	}
@@ -260,10 +265,7 @@ func TestAColumnBelongsToTheTermThatHoldsItsCloseInTheViewersZone(t *testing.T) 
 func TestWithoutTermsEveryPublishedAssignmentIsAColumn(t *testing.T) {
 	w := newWorld(t, false)
 	book := w.must(t, "2091-03-15", domain.Query{Scope: access.Scope{UserID: w.a}})
-	if len(book.Terms) != 0 {
-		t.Skipf("the database holds %d committed terms", len(book.Terms))
-	}
-	if book.Term != nil || !equal(columnIDs(book), []string{w.a1, w.a2, w.a5, w.a3}) {
+	if len(book.Terms) != 0 || book.Term != nil || !equal(columnIDs(book), []string{w.a1, w.a2, w.a5, w.a3}) {
 		t.Errorf("term %+v, columns %v, want none and every published one by close", book.Term, columnIDs(book))
 	}
 }
