@@ -156,14 +156,16 @@ func (g Gradebook) Final(r Row) *float64 {
 }
 
 // Query asks for a gradebook as Scope reaches it: class ClassID, else the
-// first class by name; term TermID, else the term that holds today in Zone,
-// else the latest past term, else every assignment.
+// first class by name; every assignment when AllTerms, else term TermID,
+// else the term that holds today in Zone, else the latest past term, else
+// every assignment.
 type Query struct {
-	Scope   access.Scope
-	ClassID string
-	TermID  string
-	Page    int
-	Limit   int
+	Scope    access.Scope
+	ClassID  string
+	TermID   string
+	AllTerms bool
+	Page     int
+	Limit    int
 }
 
 // ColumnsQuery asks for the published assignments targeting ClassID whose

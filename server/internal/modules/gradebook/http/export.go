@@ -38,6 +38,9 @@ func (h Gradebook) ExportGradebook(ctx context.Context, request openapi.ExportGr
 	if p.TermId != nil {
 		q.TermID = p.TermId.String()
 	}
+	if p.AllTerms != nil {
+		q.AllTerms = *p.AllTerms
+	}
 	exported, err := h.app.Queries.Export.Handle(ctx, q)
 	switch {
 	case errors.Is(err, domain.ErrNotFound):

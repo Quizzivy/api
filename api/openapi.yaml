@@ -305,6 +305,16 @@ components:
         `teacher` or `admin`) is given one.
 
   parameters:
+    GradebookAllTerms:
+      name: allTerms
+      in: query
+      required: false
+      description: |
+        Every published assignment that targets the class is a column,
+        whatever term holds its close ("Tất cả học kỳ"); `termId` is then
+        ignored and `term` is null. The Final is renormalised over all of
+        them.
+      schema: { type: boolean, default: false }
     Page:
       name: page
       in: query
@@ -18866,8 +18876,10 @@ paths:
 
         Without `classId`, the first class of `classes` is used, by name. Without
         `termId`, the term that holds today, else the latest past term, else
-        every assignment (`term` null, "Tất cả học kỳ"). An archived class
-        still answers, read-only, though `classes` lists it no more.
+        every assignment (`term` null, "Tất cả học kỳ"). With `allTerms`,
+        every assignment whatever the terms, and the Final is renormalised
+        over all of them. An archived class still answers, read-only, though
+        `classes` lists it no more.
       parameters:
         - name: classId
           in: query
@@ -18879,6 +18891,7 @@ paths:
           required: false
           description: One term. An unknown term answers 404.
           schema: { $ref: '#/components/schemas/Uuid' }
+        - $ref: '#/components/parameters/GradebookAllTerms'
         - $ref: '#/components/parameters/Page'
         - name: limit
           in: query
@@ -18947,6 +18960,7 @@ paths:
           required: false
           description: One term, chosen as `getGradebook` chooses it when absent.
           schema: { $ref: '#/components/schemas/Uuid' }
+        - $ref: '#/components/parameters/GradebookAllTerms'
         - name: comments
           in: query
           required: false

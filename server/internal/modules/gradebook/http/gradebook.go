@@ -44,6 +44,9 @@ func (h Gradebook) GetGradebook(ctx context.Context, request openapi.GetGradeboo
 	if p.TermId != nil {
 		q.TermID = p.TermId.String()
 	}
+	if p.AllTerms != nil {
+		q.AllTerms = *p.AllTerms
+	}
 	if p.Page != nil {
 		q.Page = *p.Page
 	}

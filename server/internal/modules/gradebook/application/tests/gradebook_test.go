@@ -270,6 +270,21 @@ func TestWithoutTermsEveryPublishedAssignmentIsAColumn(t *testing.T) {
 	}
 }
 
+func TestAllTermsMakesEveryPublishedAssignmentAColumnWhileTermsExist(t *testing.T) {
+	w := newWorld(t, true)
+	book := w.must(t, "2091-03-15", domain.Query{Scope: access.Scope{UserID: w.a}, TermID: w.hk1, AllTerms: true})
+	if len(book.Terms) != 2 || book.Term != nil || !equal(columnIDs(book), []string{w.a1, w.a2, w.a5, w.a3}) {
+		t.Errorf("term %+v, columns %v, want none and every published one by close, HK1's termId ignored", book.Term, columnIDs(book))
+	}
+	got, err := w.export(t, domain.DefaultExportCaps, query.Export{Query: domain.Query{Scope: access.Scope{UserID: w.a}, AllTerms: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Term != nil || len(got.Books) != 1 || len(got.Books[0].Columns) != 4 {
+		t.Errorf("export term %+v with %d books, want none and Lớp A's four columns", got.Term, len(got.Books))
+	}
+}
+
 func TestTheClassAndTermAreReadOnlyWithinTheCallersScope(t *testing.T) {
 	w := newWorld(t, true)
 	if _, err := w.read(t, "2091-03-15", domain.Query{Scope: access.Scope{UserID: w.b}, ClassID: w.classA}); !errors.Is(err, domain.ErrNotFound) {

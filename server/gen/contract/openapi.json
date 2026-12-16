@@ -178,6 +178,16 @@
       }
     },
     "parameters": {
+      "GradebookAllTerms": {
+        "name": "allTerms",
+        "in": "query",
+        "required": false,
+        "description": "Every published assignment that targets the class is a column,\nwhatever term holds its close (\"Tất cả học kỳ\"); `termId` is then\nignored and `term` is null. The Final is renormalised over all of\nthem.\n",
+        "schema": {
+          "type": "boolean",
+          "default": false
+        }
+      },
       "Page": {
         "name": "page",
         "in": "query",
@@ -32987,7 +32997,7 @@
           "teacher-gradebook"
         ],
         "summary": "A class's gradebook for a term",
-        "description": "The weighted grades of one class for one term (R9, T-R9.2): its\ncolumns are the published assignments that target the class and whose\n`closesAt` falls in the term, ordered by `closesAt`; its rows are the\nclass's current, enabled members (`items`), a page at a time. Reading writes\nnothing, and nothing here polls.\n\nA cell holds the student's counted attempt: the best graded one\n(`score_earned / score_total`, voided attempts never count). It is\n`pending` when nothing is graded yet and a handed-in attempt waits for\ngrading, and `missing` when nothing is handed in. A row's `final` is\nthe weighted mean of its graded cells, renormalised over their\nweights and rounded to one decimal; missing and pending cells are left\nout (O-R9.1), and it is null when no graded cell has a weight above 0.\n\nWithout `classId`, the first class of `classes` is used, by name. Without\n`termId`, the term that holds today, else the latest past term, else\nevery assignment (`term` null, \"Tất cả học kỳ\"). An archived class\nstill answers, read-only, though `classes` lists it no more.\n",
+        "description": "The weighted grades of one class for one term (R9, T-R9.2): its\ncolumns are the published assignments that target the class and whose\n`closesAt` falls in the term, ordered by `closesAt`; its rows are the\nclass's current, enabled members (`items`), a page at a time. Reading writes\nnothing, and nothing here polls.\n\nA cell holds the student's counted attempt: the best graded one\n(`score_earned / score_total`, voided attempts never count). It is\n`pending` when nothing is graded yet and a handed-in attempt waits for\ngrading, and `missing` when nothing is handed in. A row's `final` is\nthe weighted mean of its graded cells, renormalised over their\nweights and rounded to one decimal; missing and pending cells are left\nout (O-R9.1), and it is null when no graded cell has a weight above 0.\n\nWithout `classId`, the first class of `classes` is used, by name. Without\n`termId`, the term that holds today, else the latest past term, else\nevery assignment (`term` null, \"Tất cả học kỳ\"). With `allTerms`,\nevery assignment whatever the terms, and the Final is renormalised\nover all of them. An archived class still answers, read-only, though\n`classes` lists it no more.\n",
         "parameters": [
           {
             "name": "classId",
@@ -33006,6 +33016,9 @@
             "schema": {
               "$ref": "#/components/schemas/Uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/GradebookAllTerms"
           },
           {
             "$ref": "#/components/parameters/Page"
@@ -33115,6 +33128,9 @@
             "schema": {
               "$ref": "#/components/schemas/Uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/GradebookAllTerms"
           },
           {
             "name": "comments",
