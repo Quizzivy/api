@@ -205,6 +205,41 @@ grep -o "decode('[^']*'" seed/14-dev-colleagues.sql | cut -d"'" -f2 | base64 -d 
 
 CI's live job seeds no object either, so a live spec that downloads a file uploads its own.
 
-Still planned: a volume seed (~50 students, 10k attempts, 500k integrity
-events) for the query review, which measures p95 latency at realistic volume
-rather than asserting plan shapes.
+## The volume seed
+
+`volume/volume.sql` (T-R9.10) is for the query review (T-R9.11), which measures p95 latency at
+realistic volume rather than asserting plan shapes. It is a multi-teacher centre after about
+three years, with rows in the tables R1 to R9 added:
+
+- 1 Admin, 7 Teachers, 400 Students (`admin@volume.quizzivy.test`, `hv001.…@volume.quizzivy.test`
+  …, password `quizzivy-dev`), eight of them new and never signed in, 35 disabled after their
+  classes ended;
+- 9 terms, three a year, the last holding today; 24 classes in six cohorts, the twelve whose
+  terms have ended archived; about 600 memberships, each tied to the class's teacher;
+- 600 bank questions with level and skill, 60 tests with 120 published versions;
+- 900 assignments, 70 % Test and 30 % Homework, mixed weights, half the homework flexible;
+- 24,000 attempts by members, one or two per student and assignment: 5 % waiting for grading,
+  1 % voided, 3 % flagged, a few in progress; their answers (scores are the sum of them) and
+  about 1,000,000 integrity events (the counted absences are `focus_loss_count`);
+- 3,000 class sessions with their registers, a year of activity days, 50,000 notifications and
+  20,000 messages in class, direct and colleague threads.
+
+Dates count from the day it runs, so every load has the same shape; ids are fixed or carry
+their row's time, and every random choice is a hash, so a load on a given day writes the same
+rows. It ends by asserting its counts within a band and the rules above, and analyses the
+tables. It takes about a minute and a half.
+
+`make seed` never loads it: that target globs `seed/*.sql`, and this file is in a subfolder. Load
+it into a database that has just been migrated and holds nothing else (it refuses one with an
+account or a term):
+
+```
+make seed-volume MIGRATE_DSN=postgres://quizzivy_migrate:migrate@localhost:5432/qz_vol?sslmode=disable
+```
+
+after creating the database as `scripts/provision-db.sh` does (`QUIZZIVY_DB_NAME=qz_vol`) and
+migrating it. The target refuses a `MIGRATE_DSN` whose host is not `localhost`, `127.0.0.1`,
+`::1` or a CI service (`postgres`, `db`), or any host when `QUIZZIVY_MANAGED=1`.
+
+The notifications go back about eighteen months. The API deletes those older than 180 days
+when it starts (the notifications retention), so measure against a copy, or seed again after.
