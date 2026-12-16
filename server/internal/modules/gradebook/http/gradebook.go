@@ -1,6 +1,6 @@
 // Package http is the gradebook's transport: GET /teacher/gradebook
-// (T-R9.2) and its export (T-R9.3). Reports and Grades answer 501 until
-// T-R9.4 and T-R9.5 build them.
+// (T-R9.2), its export (T-R9.3) and a student's GET /app/grades (T-R9.5).
+// Reports answer 501 until T-R9.4 builds them.
 package http
 
 import (
@@ -154,10 +154,5 @@ func float32Ptr(v *float64) *float32 {
 
 // GetReports answers 501 until T-R9.4.
 func (h Gradebook) GetReports(context.Context, openapi.GetReportsRequestObject) (openapi.GetReportsResponseObject, error) {
-	return nil, httpx.ErrNotImplemented
-}
-
-// GetStudentGrades answers 501 until T-R9.5.
-func (h Gradebook) GetStudentGrades(context.Context, openapi.GetStudentGradesRequestObject) (openapi.GetStudentGradesResponseObject, error) {
 	return nil, httpx.ErrNotImplemented
 }

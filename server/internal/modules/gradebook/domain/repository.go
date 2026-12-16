@@ -7,8 +7,10 @@ import (
 )
 
 // Repository reads the gradebook in a fixed number of statements, whatever
-// the class's size.
+// the class's size, and a student's grades.
 type Repository interface {
+	GradesRepository
+
 	// Classes lists the classes scope reaches, by name: those not archived,
 	// and class classID when it is archived. One statement.
 	Classes(ctx context.Context, scope access.Scope, classID string) ([]Class, error)
