@@ -1,4 +1,5 @@
-// Package application is the gradebook's use cases: reads only (T-R9.2).
+// Package application is the gradebook's use cases: reads only, the
+// gradebook (T-R9.2) and its export (T-R9.3).
 package application
 
 import (
@@ -20,6 +21,7 @@ type Application struct {
 // Queries are the module's reads.
 type Queries struct {
 	Gradebook cqrs.QueryHandler[query.Gradebook, domain.Gradebook]
+	Export    cqrs.QueryHandler[query.Export, query.Exported]
 }
 
 // New builds the application over repo. Until WithZones every account is
@@ -27,7 +29,10 @@ type Queries struct {
 func New(repo domain.Repository) *Application {
 	service := &support.Service{Repo: repo, Now: time.Now}
 	return &Application{
-		Queries: Queries{Gradebook: query.GradebookHandler{Service: service}},
+		Queries: Queries{
+			Gradebook: query.GradebookHandler{Service: service},
+			Export:    query.ExportHandler{Service: service},
+		},
 		service: service,
 	}
 }
@@ -35,6 +40,12 @@ func New(repo domain.Repository) *Application {
 // WithZones reads each caller's dates in their profile's zone.
 func (a *Application) WithZones(z ports.Zones) *Application {
 	a.service.Zones = z
+	return a
+}
+
+// WithExportCaps replaces the export's caps, for tests.
+func (a *Application) WithExportCaps(caps domain.ExportCaps) *Application {
+	a.service.ExportCaps = caps
 	return a
 }
 

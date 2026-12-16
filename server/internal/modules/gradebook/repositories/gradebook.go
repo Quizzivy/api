@@ -100,14 +100,14 @@ const students = `
 func (p *Postgres) Rows(ctx context.Context, q domain.RowsQuery) ([]domain.Row, error) {
 	rows, err := p.Query(ctx, `
 		WITH page AS (
-		  SELECT u.id, u.full_name`+students+visibility.StudentLike("u")+`
+		  SELECT u.id, u.full_name, u.email`+students+visibility.StudentLike("u")+`
 		   ORDER BY u.full_name, u.id
 		   LIMIT $3 OFFSET $4
 		), cols AS (
 		  SELECT c.id, c.n FROM unnest($2::uuid[]) WITH ORDINALITY AS c(id, n)
 		), graded AS (
 		  SELECT DISTINCT ON (at.student_id, at.assignment_id)
-		         at.student_id, at.assignment_id, at.id, at.submitted_at, at.score_earned, at.score_total
+		         at.student_id, at.assignment_id, at.id, at.submitted_at, at.score_earned, at.score_total, at.teacher_note
 		    FROM app.attempts at
 		   WHERE at.student_id IN (SELECT id FROM page) AND at.assignment_id = ANY($2::uuid[])
 		     AND at.graded_at IS NOT NULL AND at.status <> 'voided'
@@ -115,15 +115,15 @@ func (p *Postgres) Rows(ctx context.Context, q domain.RowsQuery) ([]domain.Row, 
 		            at.score_earned / nullif(at.score_total, 0) DESC NULLS LAST, at.submitted_at DESC, at.id
 		), waiting AS (
 		  SELECT DISTINCT ON (at.student_id, at.assignment_id)
-		         at.student_id, at.assignment_id, at.id, at.submitted_at
+		         at.student_id, at.assignment_id, at.id, at.submitted_at, at.teacher_note
 		    FROM app.attempts at
 		   WHERE at.student_id IN (SELECT id FROM page) AND at.assignment_id = ANY($2::uuid[])
 		     AND at.graded_at IS NULL AND at.status IN ('submitted', 'timed_out')
 		   ORDER BY at.student_id, at.assignment_id, at.submitted_at DESC, at.id
 		)
-		SELECT p.id::text, p.full_name, c.id::text,
-		       g.id::text, g.submitted_at, g.score_earned::float8, g.score_total::float8,
-		       w.id::text, w.submitted_at
+		SELECT p.id::text, p.full_name, p.email, c.id::text,
+		       g.id::text, g.submitted_at, g.score_earned::float8, g.score_total::float8, g.teacher_note,
+		       w.id::text, w.submitted_at, w.teacher_note
 		  FROM page p
 		  LEFT JOIN cols c ON true
 		  LEFT JOIN graded g ON g.student_id = p.id AND g.assignment_id = c.id
@@ -136,41 +136,57 @@ func (p *Postgres) Rows(ctx context.Context, q domain.RowsQuery) ([]domain.Row, 
 	defer rows.Close()
 	out := []domain.Row{}
 	for rows.Next() {
-		var studentID, name string
-		var assignmentID, gradedID, waitingID *string
-		var gradedAt, waitingAt *time.Time
-		var earned, total *float64
-		if err := rows.Scan(&studentID, &name, &assignmentID, &gradedID, &gradedAt, &earned, &total, &waitingID, &waitingAt); err != nil {
+		var studentID, name, email string
+		var assignmentID *string
+		var r read
+		if err := rows.Scan(&studentID, &name, &email, &assignmentID,
+			&r.gradedID, &r.gradedAt, &r.earned, &r.total, &r.gradedNote, &r.waitingID, &r.waitingAt, &r.waitingNote); err != nil {
 			return nil, fmt.Errorf("gradebook: rows: %w", err)
 		}
 		if len(out) == 0 || out[len(out)-1].StudentID != studentID {
-			out = append(out, domain.Row{StudentID: studentID, FullName: name, Cells: []domain.Cell{}})
+			out = append(out, domain.Row{StudentID: studentID, FullName: name, Email: email, Cells: []domain.Cell{}})
 		}
 		if assignmentID == nil {
 			continue
 		}
 		last := &out[len(out)-1]
-		last.Cells = append(last.Cells, cell(*assignmentID, gradedID, gradedAt, earned, total, waitingID, waitingAt))
+		last.Cells = append(last.Cells, r.cell(*assignmentID))
 	}
 	return out, rows.Err()
 }
 
-func cell(assignmentID string, gradedID *string, gradedAt *time.Time, earned, total *float64, waitingID *string, waitingAt *time.Time) domain.Cell {
-	c := domain.Cell{AssignmentID: assignmentID, State: domain.Missing, AwaitingGrading: waitingID != nil}
+// read is one row's counted attempt and waiting attempt, as scanned.
+type read struct {
+	gradedID, waitingID     *string
+	gradedAt, waitingAt     *time.Time
+	earned, total           *float64
+	gradedNote, waitingNote *string
+}
+
+func (r read) cell(assignmentID string) domain.Cell {
+	c := domain.Cell{AssignmentID: assignmentID, State: domain.Missing, AwaitingGrading: r.waitingID != nil}
 	switch {
-	case gradedID != nil:
-		c.State, c.AttemptID, c.SubmittedAt = domain.Graded, *gradedID, gradedAt
-		if earned != nil && total != nil {
-			c.Score, c.Max = *earned, *total
-			if *total > 0 {
-				ratio := *earned / *total
+	case r.gradedID != nil:
+		c.State, c.AttemptID, c.SubmittedAt = domain.Graded, *r.gradedID, r.gradedAt
+		c.Note = deref(r.gradedNote)
+		if r.earned != nil && r.total != nil {
+			c.Score, c.Max = *r.earned, *r.total
+			if *r.total > 0 {
+				ratio := *r.earned / *r.total
 				c.Ratio = &ratio
 			}
 		}
-	case waitingID != nil:
-		c.State, c.AttemptID, c.SubmittedAt = domain.Pending, *waitingID, waitingAt
+	case r.waitingID != nil:
+		c.State, c.AttemptID, c.SubmittedAt, c.Note = domain.Pending, *r.waitingID, r.waitingAt, deref(r.waitingNote)
 	}
 	return c
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 // Students counts the class's rows over all pages.

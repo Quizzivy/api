@@ -15,6 +15,16 @@ type Service struct {
 	Repo  domain.Repository
 	Now   func() time.Time
 	Zones ports.Zones
+	// ExportCaps bound an export; zero means domain.DefaultExportCaps.
+	ExportCaps domain.ExportCaps
+}
+
+// Caps are the export's caps.
+func (s *Service) Caps() domain.ExportCaps {
+	if s.ExportCaps == (domain.ExportCaps{}) {
+		return domain.DefaultExportCaps
+	}
+	return s.ExportCaps
 }
 
 // ZoneOf is the zone userID's dates are read in, a valid location's name.
