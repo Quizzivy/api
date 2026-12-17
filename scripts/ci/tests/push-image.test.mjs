@@ -46,7 +46,9 @@ test('the builder takes Docker Hub images from the mirror', () => {
   assert.match(script, /mirror\.gcr\.io\/moby\/buildkit:/);
 });
 
-test('a change to the script publishes MinIO again', () => {
+test('a change to the script publishes MinIO again, from a push and never a pull request', () => {
   const workflow = readFileSync('.github/workflows/minio-image.yml', 'utf8');
-  assert.equal(workflow.split('- scripts/ci/push-image.sh').length - 1, 2);
+  assert.equal(workflow.split('- scripts/ci/push-image.sh').length - 1, 1);
+  // A pull request's run must not hold packages: write (Quizzivy/infra#31).
+  assert.doesNotMatch(workflow, /^\s*pull_request(_target)?:/m);
 });
