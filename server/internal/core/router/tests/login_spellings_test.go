@@ -98,20 +98,35 @@ func TestOneAccountWrittenManyWaysSpendsOneBudgetPerAddress(t *testing.T) {
 	}
 }
 
+// The hourly budget counts failed sign-ins (login_failures_test.go), so these
+// fail theirs against a store where none of these accounts has a password. A
+// spelling the request validation refuses never reaches the password check and
+// spends nothing; every one that reaches it spends the one budget.
 func TestOneAccountWrittenManyWaysSpendsOneHourlyBudgetFromEveryAddress(t *testing.T) {
 	const hourly = 20
 	for _, account := range spelledAccounts {
 		t.Run(account.bare, func(t *testing.T) {
-			h := newTestRouter(t, fakeDB{})
-			spellings := account.spelledAtLeast(hourly + 1)
-			for i, email := range spellings[:hourly] {
+			h := signInRouter(t, accountOf(ownerEmail))
+			failed, refused := 0, 0
+			for i, email := range account.spelledAtLeast(3 * hourly) {
+				if failed == hourly {
+					break
+				}
 				address := fmt.Sprintf("198.51.100.%d", i+1)
-				if got := loginAs(t, h, address, email); got == http.StatusTooManyRequests {
-					t.Fatalf("spelling %d (%q) from its own address was limited within the twenty an hour", i+1, email)
+				switch got := loginAs(t, h, address, email); got {
+				case http.StatusUnauthorized:
+					failed++
+				case http.StatusBadRequest:
+					refused++
+				default:
+					t.Fatalf("spelling %d (%q) from its own address: %d, want 401, or 400 for one the validation refuses, within the twenty an hour", i+1, email, got)
 				}
 			}
-			if got := loginAs(t, h, "198.51.100.200", spellings[hourly]); got != http.StatusTooManyRequests {
-				t.Errorf("the 21st spelling of one account from a 21st address: %d, want 429", got)
+			if failed < hourly {
+				t.Fatalf("only %d spellings reached the password check (%d refused before it); the test cannot spend the budget", failed, refused)
+			}
+			if got := loginAs(t, h, "198.51.100.200", account.bare); got != http.StatusTooManyRequests {
+				t.Errorf("the account after %d spellings failed the password: %d, want 429", hourly, got)
 			}
 			if got := loginAs(t, h, "198.51.100.201", "binh@example.com"); got == http.StatusTooManyRequests {
 				t.Error("another account's first login was limited by the first account's hourly budget")

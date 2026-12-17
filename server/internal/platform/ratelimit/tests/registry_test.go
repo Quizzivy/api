@@ -61,3 +61,35 @@ func TestKeyedBucketsKeepTheirOrderAndRules(t *testing.T) {
 		t.Errorf("per-address rules %+v", got)
 	}
 }
+
+func TestNetworkKeysIPv6ByItsSlash64AndKeepsTheRest(t *testing.T) {
+	for address, want := range map[string]string{
+		"203.0.113.7":          "203.0.113.7",
+		"::ffff:203.0.113.7":   "203.0.113.7",
+		"2001:db8:1:2:3:4:5:6": "2001:db8:1:2::/64",
+		"2001:db8:1:2::9":      "2001:db8:1:2::/64",
+		"2001:DB8:1:2:ffff::1": "2001:db8:1:2::/64",
+		"fe80::1%eth0":         "fe80::/64",
+		"not an address":       "not an address",
+		"":                     "",
+		"2001:db8:1:3::1":      "2001:db8:1:3::/64",
+	} {
+		if got := ratelimit.Network(address); got != want {
+			t.Errorf("Network(%q) = %q, want %q", address, got, want)
+		}
+	}
+}
+
+func TestAFailureBucketKeepsItsRulesAndIsMarked(t *testing.T) {
+	reg := ratelimit.NewRegistry()
+	reg.Add("POST /auth/login", 100, ratelimit.PerMinute(120)).
+		WithKey("perAddressAndEmail", ratelimit.Address, 100, ratelimit.PerMinute(10)).
+		WithFailureKey("perEmail", ratelimit.Address, 100, ratelimit.PerHour(20))
+	route, _ := reg.Lookup("POST /auth/login")
+	if len(route.Keyed) != 2 || route.Keyed[0].Failures || !route.Keyed[1].Failures {
+		t.Fatalf("keyed buckets %+v, want perAddressAndEmail spent per request and perEmail marked as failures only", route.Keyed)
+	}
+	if rules := route.Keyed[1].Limiter.Rules(); len(rules) != 1 || rules[0] != ratelimit.PerHour(20) {
+		t.Errorf("perEmail rules = %v, want 20 an hour", rules)
+	}
+}

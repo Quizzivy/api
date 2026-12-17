@@ -212,6 +212,28 @@ func TestPublicDocsAreRefusedInProduction(t *testing.T) {
 	}
 }
 
+// Behind the proxy every request comes from the proxy itself: production
+// without the header that carries the client's address would put every
+// client in one rate-limit bucket and log no client at all.
+func TestProductionWithoutTheClientAddressHeaderIsRefused(t *testing.T) {
+	for _, value := range []string{"", "  "} {
+		env := productionEnv(t)
+		env["CLIENT_IP_HEADER"] = value
+		apply(t, env, productionSecrets)
+
+		_, err := config.Load()
+		if err == nil || !strings.Contains(err.Error(), "CLIENT_IP_HEADER is required in production") {
+			t.Errorf("CLIENT_IP_HEADER=%q in production: err = %v, want it refused by name", value, err)
+		}
+	}
+
+	env := productionEnv(t)
+	apply(t, env, productionSecrets, map[string]string{"APP_ENV": "development", "CLIENT_IP_HEADER": ""})
+	if _, err := config.Load(); err != nil && strings.Contains(err.Error(), "CLIENT_IP_HEADER") {
+		t.Errorf("outside production the header stays optional: %v", err)
+	}
+}
+
 // Proves the test above bites. Drop the one value that was missing and Load must
 // refuse, rather than starting with Google half configured.
 func TestRemovingTheClientIdIsRefusedRatherThanIgnored(t *testing.T) {
@@ -293,5 +315,72 @@ func TestTheVPSDeployJobPushesBeforeItDeploysAndChecksTheHostKey(t *testing.T) {
 	sdk := text[end:]
 	if !strings.Contains(sdk, "needs: [resolve, api]") || !strings.Contains(sdk, "needs.api.result == 'success'") {
 		t.Fatal("the sdk job no longer waits for a successful api job: it could promote the SDK before the API that serves it is live")
+	}
+}
+
+// workflowJobs splits a workflow into its jobs, by name, each the text from its
+// name to the next job's.
+func workflowJobs(t *testing.T, text string) map[string]string {
+	t.Helper()
+	_, body, found := strings.Cut(text, "\njobs:\n")
+	if !found {
+		t.Fatal("the workflow has no jobs; this test is not reading what it thinks it is")
+	}
+	jobName := regexp.MustCompile(`(?m)^  ([a-z][a-z0-9_-]*):\s*$`)
+	starts := jobName.FindAllStringSubmatchIndex(body, -1)
+	jobs := map[string]string{}
+	for i, m := range starts {
+		end := len(body)
+		if i+1 < len(starts) {
+			end = starts[i+1][0]
+		}
+		jobs[body[m[2]:m[3]]] = body[m[0]:end]
+	}
+	return jobs
+}
+
+// One stolen token that can run a workflow must not be enough to deploy code
+// that is not on main, nor to read the deploy's secrets from another branch
+// (Quizzivy/infra#31).
+func TestTheDeployRunsMainOnlyAndKeepsItsSecretsInProduction(t *testing.T) {
+	text := repoFile(t, ".github/workflows/deploy.yml")
+	jobs := workflowJobs(t, text)
+
+	resolve, ok := jobs["resolve"]
+	if !ok {
+		t.Fatal("deploy.yml has no resolve job")
+	}
+	_, dispatch, found := strings.Cut(resolve, "workflow_dispatch)")
+	if !found {
+		t.Fatal("resolve has no branch for a dispatch")
+	}
+	dispatch, _, _ = strings.Cut(dispatch, ";;")
+	for _, want := range []string{`"$DISPATCHED_FROM" != refs/heads/main`, `sha="$tip"`, "status=success"} {
+		if !strings.Contains(dispatch, want) {
+			t.Errorf("a dispatch does not check %s: it must refuse any ref but main and deploy main's tip once CI has passed on it", want)
+		}
+	}
+
+	withSecrets := 0
+	for name, job := range jobs {
+		if !strings.Contains(job, "secrets.") {
+			continue
+		}
+		withSecrets++
+		if !regexp.MustCompile(`(?m)^    environment: production\s*$`).MatchString(job) {
+			t.Errorf("job %s reads secrets outside the production environment", name)
+		}
+	}
+	if withSecrets < 2 {
+		t.Errorf("%d jobs read secrets, want the api and sdk jobs at least: the test is not reading what it thinks it is", withSecrets)
+	}
+
+	// An expression inside a script is pasted into it before the shell reads
+	// it; through env: it is only ever a value.
+	for i, line := range strings.Split(text, "\n") {
+		if strings.Contains(line, "head_sha") && strings.Contains(line, "${{") &&
+			!regexp.MustCompile(`^\s+[A-Z][A-Z0-9_]*: \$\{\{`).MatchString(line) {
+			t.Errorf("deploy.yml line %d puts the run's head_sha into a script, not through env: %s", i+1, strings.TrimSpace(line))
+		}
 	}
 }

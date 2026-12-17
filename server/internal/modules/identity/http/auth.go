@@ -9,8 +9,10 @@ import (
 	"quizzivy/internal/modules/identity/domain"
 	"quizzivy/internal/platform/httpapi"
 	"quizzivy/internal/platform/httpx"
+	"quizzivy/internal/platform/ratelimit"
 	"quizzivy/internal/shared/access"
 	"strings"
+	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
@@ -31,18 +33,10 @@ func (h Identity) Login(ctx context.Context, request openapi.LoginRequestObject)
 		UserAgent: meta.UserAgent,
 		IP:        meta.IP,
 		GeoLabel:  GeoLabelFromContext(ctx),
+		Attempts:  loginAttempts(ctx, meta.IP),
 	})
 	if err != nil {
-		if errors.Is(err, domain.ErrInvalidCredentials) {
-			return openapi.Login401JSONResponse(invalidCredentials(ctx)), nil
-		}
-		if errors.Is(err, domain.ErrPasswordSignInDisabled) {
-			return openapi.Login403JSONResponse(passwordSignInOff(ctx)), nil
-		}
-		if errors.Is(err, domain.ErrWrongHost) {
-			return openapi.Login403JSONResponse(h.wrongHost(ctx)), nil
-		}
-		return nil, err
+		return h.loginRefused(ctx, err)
 	}
 
 	return openapi.Login200JSONResponse{
@@ -55,6 +49,61 @@ func (h Identity) Login(ctx context.Context, request openapi.LoginRequestObject)
 			SetCookie: httpapi.Ptr(refreshCookie(audienceFromContext(ctx), session.RefreshToken, h.refreshTTL, h.cookieSecure).String()),
 		},
 	}, nil
+}
+
+// loginRefused answers a sign-in that failed with err: the refusal it names,
+// or err itself when it is a fault.
+func (h Identity) loginRefused(ctx context.Context, err error) (openapi.LoginResponseObject, error) {
+	if errors.Is(err, domain.ErrInvalidCredentials) {
+		return openapi.Login401JSONResponse(invalidCredentials(ctx)), nil
+	}
+	if throttled, ok := errors.AsType[*domain.SignInThrottledError](err); ok {
+		return loginThrottled(ctx, throttled.RetryAfter), nil
+	}
+	if errors.Is(err, domain.ErrPasswordSignInDisabled) {
+		return openapi.Login403JSONResponse(passwordSignInOff(ctx)), nil
+	}
+	if errors.Is(err, domain.ErrWrongHost) {
+		return openapi.Login403JSONResponse(h.wrongHost(ctx)), nil
+	}
+	return nil, err
+}
+
+// loginAttempts hands the sign-in the budget of failed sign-ins the rate
+// limiter recorded for the request (router.RateLimits, perEmail), and none
+// when it recorded none.
+func loginAttempts(ctx context.Context, ip string) command.Attempts {
+	budget, ok := ratelimit.FailureBudgetFrom(ctx, loginFailureBucket)
+	if !ok {
+		return command.Attempts{}
+	}
+	attempts := command.Attempts{Account: budget, Network: ratelimit.Network(ip)}
+	if atAddress := budget.AtAddress(); atAddress.Valid() {
+		attempts.AtAddress = atAddress
+	}
+	return attempts
+}
+
+// loginFailureBucket is the name of login's bucket of failed sign-ins, in the
+// router's registry and in the contract's x-rate-limit block.
+const loginFailureBucket = "perEmail"
+
+// loginThrottled is the 429 of a sign-in whose budget of failed attempts is
+// spent: the answer and Retry-After the rate limiter gives, and on the request
+// log line the bucket that refused it.
+func loginThrottled(ctx context.Context, retry time.Duration) openapi.Login429JSONResponse {
+	seconds := int(retry.Seconds())
+	if seconds < 1 {
+		seconds = 1
+	}
+	httpx.AddLogFields(ctx, "limited_by", loginFailureBucket)
+	if budget, ok := ratelimit.FailureBudgetFrom(ctx, loginFailureBucket); ok {
+		httpx.AddLogFields(ctx, "limit_key", httpx.KeyDigest(budget.Key()))
+	}
+	return openapi.Login429JSONResponse{TooManyRequestsJSONResponse: openapi.TooManyRequestsJSONResponse{
+		Body:    httpapi.Error(ctx, openapi.RATELIMITED, httpx.Text(ctx, "Bạn thao tác quá nhanh. Vui lòng thử lại sau.", "You are going too fast. Please try again later.")),
+		Headers: openapi.TooManyRequestsResponseHeaders{RetryAfter: seconds},
+	}}
 }
 
 func (h Identity) wrongHost(ctx context.Context) openapi.ErrorResponse {

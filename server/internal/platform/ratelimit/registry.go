@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 )
@@ -23,11 +24,14 @@ type Route struct {
 
 // Keyed is one keyed bucket. Name identifies it, and is its name in the
 // contract's x-rate-limit block where the operation declares one; a Key that
-// yields "" skips the bucket for that request.
+// yields "" skips the bucket for that request. A bucket with Failures set is
+// spent only by the handler, for a request that failed a check, and never
+// refuses a request by itself: see WithFailureKey.
 type Keyed struct {
-	Name    string
-	Key     KeyFunc
-	Limiter *Limiter
+	Name     string
+	Key      KeyFunc
+	Limiter  *Limiter
+	Failures bool
 }
 
 // Registry maps a Go 1.22 mux pattern ("POST /join/preview") to its policy.
@@ -64,6 +68,18 @@ func (reg *Registry) Share(pattern string, route *Route) *Route {
 // WithKey adds a keyed bucket after those already on the route.
 func (r *Route) WithKey(name string, key KeyFunc, capacity int, rules ...Rule) *Route {
 	r.Keyed = append(r.Keyed, Keyed{Name: name, Key: key, Limiter: New(capacity, rules...)})
+	return r
+}
+
+// WithFailureKey adds a keyed bucket that only failed attempts spend, such as a
+// sign-in with a wrong password, after those already on the route. The
+// middleware neither spends from it nor refuses on its behalf: it hands the
+// handler the request's FailureBudget, which the handler checks before the
+// attempt and spends from when the attempt fails. So a request that never
+// reaches the check, or passes it, costs nothing, and what to do with a spent
+// budget is the handler's to decide.
+func (r *Route) WithFailureKey(name string, key KeyFunc, capacity int, rules ...Rule) *Route {
+	r.Keyed = append(r.Keyed, Keyed{Name: name, Key: key, Limiter: New(capacity, rules...), Failures: true})
 	return r
 }
 
@@ -114,8 +130,9 @@ func normalize(pattern string) string {
 	return strings.Join(strings.Fields(pattern), " ")
 }
 
-// ClientIP derives the per-IP bucket key from one named header, falling back to
-// RemoteAddr.
+// ClientIP derives the client address from one named header, falling back to
+// RemoteAddr. It is the address as the client has it; the rate limiter keys on
+// its Network.
 func ClientIP(header string) KeyFunc {
 	header = strings.TrimSpace(header)
 	return func(r *http.Request) string {
@@ -130,6 +147,22 @@ func ClientIP(header string) KeyFunc {
 		}
 		return host
 	}
+}
+
+// Network is the key the rate limiter gives a client address: an IPv4 address
+// as it is, and an IPv6 address as its /64, the block one subscriber is given,
+// so a client cannot reset its budget by moving to another address of its own.
+// A value that is not an address is kept as it is.
+func Network(address string) string {
+	ip, err := netip.ParseAddr(address)
+	if err != nil {
+		return address
+	}
+	ip = ip.Unmap()
+	if ip.Is4() {
+		return ip.String()
+	}
+	return netip.PrefixFrom(ip.WithZone(""), 64).Masked().String()
 }
 
 // Common windows from §6.5.
