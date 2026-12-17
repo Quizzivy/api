@@ -38,6 +38,8 @@ type files struct {
 	signed  []signature
 	failDel map[string]bool
 	lists   int
+	// failOpen makes every Open fail as a store that is down does.
+	failOpen bool
 }
 
 type stored struct {
@@ -65,6 +67,19 @@ func (f *files) Put(_ context.Context, key, contentType string, body io.Reader, 
 	defer f.mu.Unlock()
 	f.objects[key] = stored{data: data, mime: contentType, writtenAt: time.Now()}
 	return nil
+}
+
+func (f *files) Open(_ context.Context, key string) (io.ReadCloser, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failOpen {
+		return nil, errors.New("files: the store is down")
+	}
+	object, ok := f.objects[key]
+	if !ok {
+		return nil, domain.ErrObjectMissing
+	}
+	return io.NopCloser(bytes.NewReader(object.data)), nil
 }
 
 func (f *files) Delete(_ context.Context, key string) error {

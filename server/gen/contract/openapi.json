@@ -210,6 +210,20 @@
           "maxLength": 200
         }
       },
+      "AttachmentVariant": {
+        "name": "variant",
+        "in": "query",
+        "required": false,
+        "description": "`original` is the file as it was sent. `preview` is a picture's\npreview (`MessageAttachment.preview`); a file that has none answers\n404, as for a missing id.\n",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "original",
+            "preview"
+          ],
+          "default": "original"
+        }
+      },
       "IdPath": {
         "name": "id",
         "in": "path",
@@ -16152,7 +16166,8 @@
           "id",
           "filename",
           "bytes",
-          "mimeType"
+          "mimeType",
+          "preview"
         ],
         "additionalProperties": false,
         "properties": {
@@ -16169,6 +16184,17 @@
             "minimum": 1,
             "maximum": 20971520
           },
+          "preview": {
+            "description": "The smaller copy of a picture that a thread shows in its bubble,\nfetched with `variant=preview`. Null for a file that is not a\npicture, for a picture the server could not decode safely, and\nfor a picture sent before previews existed until the backfill\nreaches it; the client then shows the file as a chip.\n",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AttachmentPreview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "mimeType": {
             "type": "string",
             "enum": [
@@ -16183,6 +16209,27 @@
           }
         }
       },
+      "AttachmentPreview": {
+        "type": "object",
+        "description": "A picture's preview: a JPEG of at most 640 pixels on its long side,\nnever larger than the picture, turned upright from its EXIF\norientation, in the picture's proportions, with nothing kept but the\npixels. Its size lets a thread reserve the bubble's box before the\npicture loads.\n",
+        "required": [
+          "width",
+          "height"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 640
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 640
+          }
+        }
+      },
       "AttachmentUrl": {
         "type": "object",
         "required": [
@@ -16193,7 +16240,7 @@
         "properties": {
           "url": {
             "type": "string",
-            "description": "A presigned GET valid five minutes that downloads the file as an attachment under its filename, with its sniffed type."
+            "description": "A presigned GET valid five minutes that downloads the file as an attachment under its filename, with its sniffed type; a preview is `image/jpeg`, under the filename with `-preview.jpg` in place of its extension."
           },
           "expiresAt": {
             "$ref": "#/components/schemas/Timestamp"
@@ -24530,7 +24577,7 @@
           "teacher-messages"
         ],
         "summary": "Upload a file to send in a message",
-        "description": "The file waits, unsent, until a post names it, in a direct thread, a\nclass channel or a colleague thread (`postColleagueMessage`, where\neither colleague may attach); one left unsent for 24 hours is\nremoved. The type comes from sniffing the content, never\nfrom the part's `Content-Type` or the extension: PDF, Word (DOCX or\nDOC), PNG, JPEG, MP3 or M4A. WebP is refused. An image's header must\ndeclare at most 10000 × 10000 pixels; nothing is decoded further, and\nthe file is kept as it came. A Word file is never opened or\nconverted on the server, and one that carries macros is refused.\n`filename` is the part's name with any path dropped, at most 200\ncharacters, and ending in an extension of the sniffed type:\n`report` that holds a PDF is stored as `report.pdf`, and\n`bai-tap.exe` as `bai-tap.exe.pdf`, so a downloaded file opens as\nwhat it is.\n\nLimited to 20 an hour per staff member.\n",
+        "description": "The file waits, unsent, until a post names it, in a direct thread, a\nclass channel or a colleague thread (`postColleagueMessage`, where\neither colleague may attach); one left unsent for 24 hours is\nremoved. The type comes from sniffing the content, never\nfrom the part's `Content-Type` or the extension: PDF, Word (DOCX or\nDOC), PNG, JPEG, MP3 or M4A. WebP is refused. An image's header must\ndeclare at most 10000 × 10000 pixels, and the file is kept as it\ncame. A PNG or JPEG is also decoded once, safely, to make its\n`preview`; one that cannot be decoded within the server's limits is\nstill accepted, with `preview` null. A Word file is never opened or\nconverted on the server, and one that carries macros is refused.\n`filename` is the part's name with any path dropped, at most 200\ncharacters, and ending in an extension of the sniffed type:\n`report` that holds a PDF is stored as `report.pdf`, and\n`bai-tap.exe` as `bai-tap.exe.pdf`, so a downloaded file opens as\nwhat it is.\n\nLimited to 20 an hour per staff member.\n",
         "x-max-body-bytes": 21037056,
         "requestBody": {
           "required": true,
@@ -24615,6 +24662,11 @@
         ],
         "summary": "Mint the download URL of a message's file",
         "description": "For the participants of the thread whose message holds the file (a\ndirect thread's staff member and student, a colleague thread's two\nstaff members, and a class channel's readers: staff whose class\nscope reaches the class, and its current members), and its uploader\nbefore it is sent. Anyone else gets 404, as for a missing id: an\nadmin on a direct or colleague message's file included, whom\n`scope.all` does not let into the thread. The URL is a credential,\nso the answer is not stored.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AttachmentVariant"
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -35623,6 +35675,11 @@
         ],
         "summary": "Mint the download URL of a message's file",
         "description": "For the participants of the thread whose message holds the file (a\ndirect thread's staff member and student, and a class channel's\nreaders: staff whose class scope reaches the class, and its\ncurrent members), and its uploader before it is sent. Anyone\nelse gets 404, as for a missing id: an admin on a direct\nmessage's file included, whom `scope.all` does not let into the\nthread. The URL is a credential, so the answer is not stored.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AttachmentVariant"
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",

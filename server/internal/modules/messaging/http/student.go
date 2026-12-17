@@ -35,9 +35,8 @@ func studentMessageOf(m domain.StudentMessage) openapi.StudentMessage {
 		Sender: senderOf(m.Sender),
 	}
 	if a := m.Attachment; a != nil {
-		out.Attachment = &openapi.MessageAttachment{
-			Id: httpapi.ParseUUID(a.ID), Filename: a.Filename, Bytes: a.Bytes, MimeType: openapi.MessageAttachmentMimeType(a.MimeType),
-		}
+		attachment := attachmentOf(*a)
+		out.Attachment = &attachment
 	}
 	return out
 }

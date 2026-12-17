@@ -1940,6 +1940,30 @@ func TestAnAttachmentIsOneOfTheSevenTypesUpToTwentyMebibytes(t *testing.T) {
 	})
 }
 
+func TestAPicturesPreviewIsAKeyAndASizeWithinSixHundredFortyOrNothing(t *testing.T) {
+	row := func(key, width, height, tried string) string {
+		return `INSERT INTO app.message_attachments (uploaded_by, storage_key, mime_type, bytes, original_filename, checksum_sha256,
+		                                           preview_key, preview_width, preview_height, preview_tried)
+			SELECT $1, 'messages/' || uuidv7() || '.jpg', 'image/jpeg', 1024, 'anh.jpg', sha256('x'), ` + key + `, ` + width + `, ` + height + `, ` + tried + `
+			 WHERE $2::uuid IS NOT NULL AND $3::uuid IS NOT NULL AND $4::uuid IS NOT NULL`
+	}
+	const key = `'messages/' || uuidv7() || '-preview.jpg'`
+	refusesEachMessagingRow(t, []messagingRefusal{
+		{"message_attachments_preview_check", row(key, `NULL`, `480`, `true`)},
+		{"message_attachments_preview_check", row(key, `640`, `NULL`, `true`)},
+		{"message_attachments_preview_check", row(`NULL`, `640`, `480`, `true`)},
+		{"message_attachments_preview_check", row(key, `640`, `480`, `false`)},
+		{"message_attachments_preview_check", row(key, `641`, `480`, `true`)},
+		{"message_attachments_preview_check", row(key, `640`, `0`, `true`)},
+	})
+	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+		mustExec(t, tx, row(`'messages/a-preview.jpg'`, `640`, `1`, `true`), f.adminID, f.adminID, f.adminID, f.adminID)
+		mustExec(t, tx, row(`NULL`, `NULL`, `NULL`, `true`), f.adminID, f.adminID, f.adminID, f.adminID)
+		mustExec(t, tx, row(`NULL`, `NULL`, `NULL`, `false`), f.adminID, f.adminID, f.adminID, f.adminID)
+		rejectsWith(t, tx, "message_attachments_preview_key_key", row(`'messages/a-preview.jpg'`, `320`, `240`, `true`), f.adminID, f.adminID, f.adminID, f.adminID)
+	})
+}
+
 func TestAConversationIsAClassChannelOrADirectThreadAndNothingBetween(t *testing.T) {
 	refusesEachMessagingRow(t, []messagingRefusal{
 		{"conversations_kind_check", `INSERT INTO app.conversations (kind, class_id, last_message_at)
