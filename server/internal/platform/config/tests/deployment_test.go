@@ -212,6 +212,28 @@ func TestPublicDocsAreRefusedInProduction(t *testing.T) {
 	}
 }
 
+// Behind the proxy every request comes from the proxy itself: production
+// without the header that carries the client's address would put every
+// client in one rate-limit bucket and log no client at all.
+func TestProductionWithoutTheClientAddressHeaderIsRefused(t *testing.T) {
+	for _, value := range []string{"", "  "} {
+		env := productionEnv(t)
+		env["CLIENT_IP_HEADER"] = value
+		apply(t, env, productionSecrets)
+
+		_, err := config.Load()
+		if err == nil || !strings.Contains(err.Error(), "CLIENT_IP_HEADER is required in production") {
+			t.Errorf("CLIENT_IP_HEADER=%q in production: err = %v, want it refused by name", value, err)
+		}
+	}
+
+	env := productionEnv(t)
+	apply(t, env, productionSecrets, map[string]string{"APP_ENV": "development", "CLIENT_IP_HEADER": ""})
+	if _, err := config.Load(); err != nil && strings.Contains(err.Error(), "CLIENT_IP_HEADER") {
+		t.Errorf("outside production the header stays optional: %v", err)
+	}
+}
+
 // Proves the test above bites. Drop the one value that was missing and Load must
 // refuse, rather than starting with Google half configured.
 func TestRemovingTheClientIdIsRefusedRatherThanIgnored(t *testing.T) {

@@ -84,6 +84,25 @@ const (
 	schemeHTTPS   = "https"
 )
 
+// checkClientIPHeader refuses a header a client can write into, and, in
+// production, no header at all.
+func checkClientIPHeader(cfg Config) error {
+	if strings.EqualFold(cfg.ClientIPHeader, "X-Forwarded-For") {
+		return fmt.Errorf(
+			"CLIENT_IP_HEADER must not be X-Forwarded-For: proxies append to it, so a " +
+				"client can prepend a value and choose its own rate-limit bucket (§6.5)",
+		)
+	}
+	if cfg.Env == productionEnv && strings.TrimSpace(cfg.ClientIPHeader) == "" {
+		return fmt.Errorf(
+			"CLIENT_IP_HEADER is required in production: behind the proxy every request " +
+				"comes from the proxy's own address, so without the header that carries the " +
+				"client's, every client shares one rate-limit bucket and the logs name none (§6.5)",
+		)
+	}
+	return nil
+}
+
 // Load reads the environment and fails loudly on anything missing.
 func Load() (Config, error) {
 	cfg := Config{
@@ -93,11 +112,8 @@ func Load() (Config, error) {
 		ClientIPHeader: os.Getenv("CLIENT_IP_HEADER"),
 	}
 
-	if strings.EqualFold(cfg.ClientIPHeader, "X-Forwarded-For") {
-		return cfg, fmt.Errorf(
-			"CLIENT_IP_HEADER must not be X-Forwarded-For: proxies append to it, so a " +
-				"client can prepend a value and choose its own rate-limit bucket (§6.5)",
-		)
+	if err := checkClientIPHeader(cfg); err != nil {
+		return cfg, err
 	}
 
 	if cfg.DatabaseURL == "" {

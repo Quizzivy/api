@@ -1,6 +1,7 @@
 package ratelimit_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -118,5 +119,87 @@ func TestMemoryIsBounded(t *testing.T) {
 	}
 	if l.Len() > 50 {
 		t.Errorf("tracking %d keys, capacity is 50", l.Len())
+	}
+}
+
+// A flood of new keys must not forget a key that has spent its budget: that
+// would hand whoever sends the flood a fresh budget for someone else's account.
+func TestAFloodOfNewKeysCannotResetASpentOne(t *testing.T) {
+	l := ratelimit.New(50, ratelimit.PerHour(20))
+	now := time.Now()
+	l.SetClock(func() time.Time { return now })
+
+	for range 20 {
+		l.Spend("victim")
+	}
+	for i := range 5000 {
+		l.Allow(fmt.Sprintf("junk-%d", i))
+		now = now.Add(time.Millisecond)
+	}
+	if ok, _ := l.Peek("victim"); ok {
+		t.Fatal("5000 new keys made room by forgetting the spent key, which now has its whole budget back")
+	}
+	if l.Len() > 50 {
+		t.Errorf("tracking %d keys, capacity is 50", l.Len())
+	}
+}
+
+// A key every rule of which has refilled answers as a key never seen, so those
+// are the ones that make room, all at once.
+func TestRefilledKeysMakeRoomFirst(t *testing.T) {
+	l := ratelimit.New(3, ratelimit.PerMinute(10))
+	now := time.Now()
+	l.SetClock(func() time.Time { return now })
+
+	l.Allow("a")
+	l.Allow("b")
+	now = now.Add(time.Minute)
+	for range 10 {
+		l.Spend("spent")
+	}
+	l.Allow("c")
+
+	if l.Len() != 2 {
+		t.Errorf("tracking %d keys, want 2: a and b had refilled and went together; spent and c stay", l.Len())
+	}
+	if ok, _ := l.Peek("spent"); ok {
+		t.Error("the spent key was forgotten while two refilled ones could make room")
+	}
+}
+
+func TestPeekConsumesNothingAndTracksNoNewKey(t *testing.T) {
+	l := ratelimit.New(10, ratelimit.PerMinute(2))
+	for range 5 {
+		if ok, _ := l.Peek("ip"); !ok {
+			t.Fatal("a key never seen must peek as allowed")
+		}
+	}
+	if l.Len() != 0 {
+		t.Errorf("peeking tracked %d keys, want none", l.Len())
+	}
+	l.Allow("ip")
+	l.Allow("ip")
+	ok, retry := l.Peek("ip")
+	if ok || retry <= 0 {
+		t.Errorf("Peek after the budget is spent = %v, %v; want refused with a wait", ok, retry)
+	}
+}
+
+func TestSpendRecordsEvenPastTheBudgetAndNeverBelowNothing(t *testing.T) {
+	l := ratelimit.New(10, ratelimit.PerMinute(2))
+	now := time.Now()
+	l.SetClock(func() time.Time { return now })
+
+	for range 50 {
+		l.Spend("account")
+	}
+	if ok, _ := l.Peek("account"); ok {
+		t.Fatal("fifty failures left the budget open")
+	}
+	// Half the window refills one of two tokens: a budget spent fifty times
+	// over is back as soon as one spent twice, not twenty-five windows later.
+	now = now.Add(30 * time.Second)
+	if ok, _ := l.Peek("account"); !ok {
+		t.Error("half a window after the budget was spent, one attempt should be back")
 	}
 }

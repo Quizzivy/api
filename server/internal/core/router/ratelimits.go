@@ -12,7 +12,10 @@ import (
 // join, keyed by client address or by a field of the body. It is applied
 // before authentication. The login buckets key on the lower-cased bare address
 // the sign-in looks up, not on the string as written, so N <a@x.co>, "a"@x.co
-// and a@x.co share one budget.
+// and a@x.co share one budget. Of those, perEmail counts failed sign-ins only:
+// the sign-in spends it when the password check fails and decides what a spent
+// one refuses (command.LoginHandler), so nobody can spend an account's budget
+// with requests that never reach the check.
 func RateLimits() *ratelimit.Registry {
 	reg := ratelimit.NewRegistry()
 	const capacity = 10_000
@@ -26,7 +29,7 @@ func RateLimits() *ratelimit.Registry {
 		WithKey("perCode", joinCode, capacity, ratelimit.PerHour(200))
 	reg.Add("POST /auth/login", capacity, ratelimit.PerMinute(120), ratelimit.PerHour(600)).
 		WithKey("perAddressAndEmail", ratelimit.Compose(ratelimit.Address, email), capacity, ratelimit.PerMinute(10)).
-		WithKey("perEmail", email, capacity, ratelimit.PerHour(20))
+		WithFailureKey("perEmail", email, capacity, ratelimit.PerHour(20))
 	reg.Add("POST /auth/set-password/check", capacity, ratelimit.PerMinute(120), ratelimit.PerHour(1000)).
 		WithKey("perToken", linkToken, capacity, ratelimit.PerHour(20))
 	reg.Add("POST /auth/set-password", capacity, ratelimit.PerMinute(60), ratelimit.PerHour(600)).
@@ -80,7 +83,9 @@ var aiConsoleWrites = []string{
 // perActor, keyed by ratelimit.PrincipalKey. They are applied after the
 // permission gate, so an entry may name only an operation that requires a
 // token; New refuses any other. The authenticated operations that mint a
-// credential are here, so are the uploads that store a file per call, and so
+// credential are here, so is a password change, which hashes a password or two
+// on the pool sign-in hashes on and would otherwise let a stolen session guess
+// the current password, so are the uploads that store a file per call, and so
 // are the share dialog's directory of colleagues and its grants, and so are a
 // staff member's messages, whose direct messages and announcements spend one
 // budget, and the New message picker, which lists every student and every
@@ -121,6 +126,7 @@ func PrincipalRateLimits() *ratelimit.Registry {
 	perActor("DELETE /auth/sessions/{familyId}", ratelimit.PerMinute(10), ratelimit.PerHour(60))
 	perActor("POST /auth/sessions/revoke-others", ratelimit.PerMinute(5), ratelimit.PerHour(30))
 	perActor("POST /auth/set-password/request", ratelimit.PerMinute(3), ratelimit.PerHour(10))
+	perActor("POST /auth/change-password", ratelimit.PerMinute(10), ratelimit.PerHour(30))
 	perActor("GET /teacher/assignments/results.csv", ratelimit.PerMinute(10), ratelimit.PerHour(60))
 	perActor("GET /teacher/gradebook/export", ratelimit.PerMinute(10))
 	perActor("PUT /me/avatar", ratelimit.PerHour(10))
