@@ -26,6 +26,11 @@ const (
 	AttachmentPrefix = "messages/"
 	// MaxFilename is the most characters a stored filename keeps.
 	MaxFilename = 200
+	// PreviewSide is the most pixels a picture's preview has on its long
+	// side (DG-234).
+	PreviewSide = 640
+	// MimePreview is a preview's type: always a JPEG.
+	MimePreview = "image/jpeg"
 )
 
 var (
@@ -45,6 +50,11 @@ var (
 	// ErrInvalidFilename is a filename that cannot be stored: one holding
 	// U+0000.
 	ErrInvalidFilename = errors.New("messaging: invalid filename")
+	// ErrNoPreview is a picture the server cannot make a preview of within
+	// its limits: it is kept, and shown as a chip (DG-234).
+	ErrNoPreview = errors.New("messaging: no preview of this picture")
+	// ErrObjectMissing is a file whose object the store does not hold.
+	ErrObjectMissing = errors.New("messaging: the file's object is missing")
 )
 
 // The types a message's file may be, as app.message_attachments allows them.
@@ -84,6 +94,54 @@ func Extension(mime string) string {
 func StorageKey(id, mime string) string {
 	return AttachmentPrefix + id + Extension(mime)
 }
+
+// PreviewKey is where the preview of file id is stored, beside the file:
+// messages/{id}-preview.jpg.
+func PreviewKey(id string) string {
+	return AttachmentPrefix + id + "-preview.jpg"
+}
+
+// PreviewFilename is the name a preview of filename downloads under: the
+// name without its extension, then -preview.jpg.
+func PreviewFilename(filename string) string {
+	return strings.TrimSuffix(filename, path.Ext(filename)) + "-preview.jpg"
+}
+
+// Previewable reports whether a file of type mime is a picture the server
+// makes a preview of: a PNG or a JPEG.
+func Previewable(mime string) bool {
+	return mime == MimePNG || mime == MimeJPEG
+}
+
+// ImagePreview is the size of a picture's preview, at most PreviewSide a
+// side.
+type ImagePreview struct {
+	Width  int
+	Height int
+}
+
+// MadePreview is what trying a picture's preview made: Key and Preview when
+// it made one, both empty when it could not.
+type MadePreview struct {
+	Key     string
+	Preview *ImagePreview
+}
+
+// PreviewSource is a picture whose preview was never tried, and where it is
+// stored.
+type PreviewSource struct {
+	ID         string
+	StorageKey string
+}
+
+// Variant is which of a file's objects a download URL reaches: the file as
+// it was sent, or its preview.
+type Variant string
+
+const (
+	VariantOriginal Variant = "original"
+	VariantPreview  Variant = "preview"
+)
 
 // CheckFilename refuses a filename AttachmentFilename cannot make storable:
 // one holding U+0000.
@@ -128,6 +186,9 @@ type NewAttachment struct {
 	Bytes      int64
 	Filename   string
 	Checksum   []byte
+	// Preview is what trying its preview made; nil for a file that is not a
+	// picture, which is never tried.
+	Preview *MadePreview
 }
 
 // StoredAttachment is a file as the download reads it: where it is stored,
@@ -136,6 +197,7 @@ type NewAttachment struct {
 type StoredAttachment struct {
 	Attachment
 	StorageKey string
+	PreviewKey string
 	UploadedBy string
 	Thread     *AttachmentThread
 }

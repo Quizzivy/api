@@ -478,6 +478,16 @@ func TestTheMessagingTablesHoldWhatT_R7_9Grants(t *testing.T) {
 	if updatable != "last_message_at" {
 		t.Errorf("%s may UPDATE app.conversations(%s), want last_message_at alone", appRole, updatable)
 	}
+	// A file is never rewritten; the backfill records a picture's preview once
+	// (DG-234, 00182).
+	if err := conn.QueryRow(`SELECT string_agg(a.attname, ',' ORDER BY a.attname) FROM pg_attribute a
+		 WHERE a.attrelid = 'app.message_attachments'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+		   AND has_column_privilege($1, a.attrelid, a.attnum, 'UPDATE')`, appRole).Scan(&updatable); err != nil {
+		t.Fatal(err)
+	}
+	if updatable != "preview_height,preview_key,preview_tried,preview_width" {
+		t.Errorf("%s may UPDATE app.message_attachments(%s), want the four preview columns alone", appRole, updatable)
+	}
 
 	for _, table := range []string{"app.message_attachments", "app.conversations", "app.messages", "app.conversation_reads", "app.messaging_ties"} {
 		if !hasTablePrivilege(t, conn, maintenanceRole, table, "DELETE") {

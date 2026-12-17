@@ -1,8 +1,8 @@
 // Package ports is what the messaging context needs from outside it: the
 // signed URL of a profile photo, for the students and staff its threads name,
 // the flagged attempts a staff member's direct thread shows beside its
-// messages, the object store that holds messages' files, the audio probe
-// that tells an MP3 or an M4A, and the bell that holds each reader's in-app
+// messages, the object store that holds messages' files, the maker of a
+// picture's preview, the audio probe that tells an MP3 or an M4A, and the bell that holds each reader's in-app
 // item for a thread.
 package ports
 
@@ -33,6 +33,9 @@ type ContextEvents interface {
 // private bucket.
 type AttachmentStore interface {
 	Put(ctx context.Context, key, contentType string, body io.Reader, size int64) error
+	// Open reads the object at key, failing with domain.ErrObjectMissing
+	// when there is none.
+	Open(ctx context.Context, key string) (io.ReadCloser, error)
 	Delete(ctx context.Context, key string) error
 	// SignedAttachmentURL mints a GET valid for ttl that downloads the
 	// object as an attachment named filename, with contentType as its type.
@@ -46,6 +49,15 @@ type AttachmentStore interface {
 type StoredObject struct {
 	Key       string
 	WrittenAt time.Time
+}
+
+// Previews makes a picture's preview (DG-234): the whole picture as a JPEG
+// within domain.PreviewSide on its long side, upright, with nothing but its
+// pixels, and its size. A picture it cannot decode within its limits fails
+// with domain.ErrNoPreview; it bounds how many it decodes at once, waiting
+// for a turn until ctx ends.
+type Previews interface {
+	Preview(ctx context.Context, picture io.Reader) ([]byte, domain.ImagePreview, error)
 }
 
 // AudioProbe tells an MP3 or an M4A by its content and reads its duration,

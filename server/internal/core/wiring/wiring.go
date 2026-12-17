@@ -157,7 +157,7 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *db
 	sharingApp, sharingTransport := sharing(dbx, sharingModules{
 		tests: testsApp, questions: questionsApp, identity: identityApp, notifier: notificationsApp.Commands.Notify,
 	}, logger)
-	messagingApp, messagingTransport, studentMessagingTransport := messaging(logger, dbx, objects, identityApp, attemptsApp, notificationsApp)
+	messagingApp, messagingTransport, studentMessagingTransport := messaging(logger, dbx, objects, images, identityApp, attemptsApp, notificationsApp)
 	timetableApp, timetableTransport := timetable(dbx, identityApp, organizationApp)
 	attachClassSchedules(classesApp, timetableApp)
 	auditApp, auditTransport := audit(dbx, identityApp, logger)

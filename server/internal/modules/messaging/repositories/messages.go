@@ -21,7 +21,7 @@ import (
 var messageColumns = `
 	SELECT m.id::text, m.conversation_id::text, m.sender_id::text, ` + nameOf("s") + `, s.avatar_key,
 	       CASE WHEN m.sender_id = v.student_id THEN 'student' ELSE 'staff' END,
-	       m.body, a.id::text, a.original_filename, a.bytes, a.mime_type, m.created_at`
+	       m.body, a.id::text, a.original_filename, a.bytes, a.mime_type, a.preview_width, a.preview_height, m.created_at`
 
 const messageFrom = `
 	  FROM app.messages m
@@ -42,15 +42,16 @@ func scanMessage(row pgx.Row, extra ...any) (domain.Message, error) {
 	var m domain.Message
 	var side string
 	var attachmentID, filename, mimeType *string
-	var bytes *int
+	var bytes, previewWidth, previewHeight *int
 	dest := append([]any{&m.ID, &m.ConversationID, &m.SenderID, &m.SenderName, &m.SenderAvatarKey, &side,
-		&m.Body, &attachmentID, &filename, &bytes, &mimeType, &m.CreatedAt}, extra...)
+		&m.Body, &attachmentID, &filename, &bytes, &mimeType, &previewWidth, &previewHeight, &m.CreatedAt}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return domain.Message{}, err
 	}
 	m.Side = domain.Side(side)
 	if attachmentID != nil {
-		m.Attachment = &domain.Attachment{ID: *attachmentID, Filename: deref(filename), Bytes: derefInt(bytes), MimeType: deref(mimeType)}
+		m.Attachment = &domain.Attachment{ID: *attachmentID, Filename: deref(filename), Bytes: derefInt(bytes), MimeType: deref(mimeType),
+			Preview: previewOf(previewWidth, previewHeight)}
 	}
 	return m, nil
 }

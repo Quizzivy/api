@@ -22,8 +22,10 @@ import (
 // domain.ErrUnsupportedType, an image whose header declares more than
 // domain.MaxImageSide pixels a side domain.ErrImageDimensions, a Word file
 // with macros domain.ErrHasMacros, and a file over domain.MaxAttachmentBytes
-// domain.ErrTooLarge. The bytes are stored as they came. No audit row is
-// written (D17).
+// domain.ErrTooLarge. The bytes are stored as they came. A PNG or a JPEG
+// also gets its preview, made and stored beside it before its row is written
+// (DG-234); one the server cannot decode is still accepted, with none. No
+// audit row is written (D17).
 type UploadAttachment struct {
 	UploaderID string
 	Filename   string
@@ -71,15 +73,40 @@ func (h UploadAttachmentHandler) Handle(ctx context.Context, cmd UploadAttachmen
 	if err := h.Files.Put(ctx, key, mime, tmp, size); err != nil {
 		return domain.Attachment{}, err
 	}
-	stored, err := h.Repo.InsertAttachment(ctx, domain.NewAttachment{
-		ID: id.String(), UploadedBy: cmd.UploaderID, StorageKey: key, MimeType: mime, Bytes: size,
-		Filename: domain.AttachmentFilename(cmd.Filename, mime), Checksum: hasher.Sum(nil),
-	})
+	preview, err := h.preview(ctx, id.String(), mime, tmp)
 	if err != nil {
 		_ = h.Files.Delete(ctx, key)
 		return domain.Attachment{}, err
 	}
+	stored, err := h.Repo.InsertAttachment(ctx, domain.NewAttachment{
+		ID: id.String(), UploadedBy: cmd.UploaderID, StorageKey: key, MimeType: mime, Bytes: size,
+		Filename: domain.AttachmentFilename(cmd.Filename, mime), Checksum: hasher.Sum(nil), Preview: preview,
+	})
+	if err != nil {
+		_ = h.Files.Delete(ctx, key)
+		if preview != nil && preview.Key != "" {
+			_ = h.Files.Delete(ctx, preview.Key)
+		}
+		return domain.Attachment{}, err
+	}
 	return stored, nil
+}
+
+// preview makes a picture's preview from the stored copy in tmp: nil, never
+// tried, for a file that is not a picture or when no Previews is wired, which
+// leaves a picture to the housekeeping's backfill.
+func (h UploadAttachmentHandler) preview(ctx context.Context, id, mime string, tmp io.ReadSeeker) (*domain.MadePreview, error) {
+	if !domain.Previewable(mime) || h.Previews == nil {
+		return nil, nil
+	}
+	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+		return nil, fmt.Errorf("messaging: rewind: %w", err)
+	}
+	made, err := h.MakePreview(ctx, id, tmp)
+	if err != nil {
+		return nil, err
+	}
+	return &made, nil
 }
 
 // boundedCopy copies at most limit+1 bytes through one small buffer, so a

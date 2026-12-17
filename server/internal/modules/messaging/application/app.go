@@ -45,6 +45,8 @@ type Commands struct {
 	// The housekeeping steps, nil until WithAttachments.
 	SweepUnsentAttachments cqrs.CommandHandler[command.SweepUnsentAttachments, int]
 	SweepAttachmentObjects cqrs.CommandHandler[command.SweepAttachmentObjects, int]
+	// The backfill of pictures' previews, nil until WithPreviews.
+	MakePreviews cqrs.CommandHandler[command.MakePreviews, int]
 }
 
 // Queries are the module's reads.
@@ -129,6 +131,16 @@ func (a *Application) WithAttachments(files ports.AttachmentStore, audio ports.A
 	a.service.Files, a.service.Audio = files, audio
 	a.Commands.SweepUnsentAttachments = command.SweepUnsentAttachmentsHandler{Service: a.service}
 	a.Commands.SweepAttachmentObjects = command.SweepAttachmentObjectsHandler{Service: a.service, Cursor: &command.SweepCursor{}}
+	return a
+}
+
+// WithPreviews makes the preview of each picture an upload stores, and makes
+// the housekeeping's backfill of the pictures uploaded before previews
+// available (DG-234). It needs WithAttachments's store. Without it a picture
+// is stored with no preview, and the backfill tries it once Previews is wired.
+func (a *Application) WithPreviews(previews ports.Previews) *Application {
+	a.service.Previews = previews
+	a.Commands.MakePreviews = command.MakePreviewsHandler{Service: a.service}
 	return a
 }
 

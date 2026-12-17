@@ -69,6 +69,16 @@ func (a MessagingAttachments) Delete(ctx context.Context, key string) error {
 	return a.Objects.Delete(ctx, key)
 }
 
+// Open reads the object at key, answering messaging's ErrObjectMissing when
+// there is none.
+func (a MessagingAttachments) Open(ctx context.Context, key string) (io.ReadCloser, error) {
+	body, _, err := a.Objects.Open(ctx, key)
+	if errors.Is(err, storage.ErrNotFound) {
+		return nil, errors.Join(messagingdomain.ErrObjectMissing, err)
+	}
+	return body, err
+}
+
 // SignedAttachmentURL signs a GET that downloads the object as an attachment
 // named filename, of type contentType.
 func (a MessagingAttachments) SignedAttachmentURL(ctx context.Context, key, filename, contentType string, ttl time.Duration) (string, error) {

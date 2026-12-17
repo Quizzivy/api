@@ -13,11 +13,13 @@ import (
 // one they uploaded and have not sent, or one a message holds in their direct
 // thread, in a colleague thread they are one of the pair of, or in a class
 // channel their scope reaches. Anyone else, an admin outside the thread
-// included, gets domain.ErrAttachmentNotFound, as for a missing id.
+// included, gets domain.ErrAttachmentNotFound, as for a missing id. Variant
+// picks the file as it was sent or its preview (DG-234).
 type StaffAttachmentURL struct {
 	ReaderID string
 	Scope    access.Scope
 	ID       string
+	Variant  domain.Variant
 }
 
 // StudentAttachmentURL mints the download URL of file ID for a student: one a
@@ -27,6 +29,7 @@ type StaffAttachmentURL struct {
 type StudentAttachmentURL struct {
 	StudentID string
 	ID        string
+	Variant   domain.Variant
 }
 
 type StaffAttachmentURLHandler struct {
@@ -34,7 +37,7 @@ type StaffAttachmentURLHandler struct {
 }
 
 func (s StaffAttachmentURLHandler) Handle(ctx context.Context, q StaffAttachmentURL) (domain.AttachmentURL, error) {
-	return attachmentURL(ctx, s.Service, q.ReaderID, q.ID, func(t domain.AttachmentThread) (bool, error) {
+	return attachmentURL(ctx, s.Service, q.ReaderID, q.ID, q.Variant, func(t domain.AttachmentThread) (bool, error) {
 		switch t.Kind {
 		case domain.KindDirect:
 			return t.StaffID == q.ReaderID, nil
@@ -52,7 +55,7 @@ type StudentAttachmentURLHandler struct {
 }
 
 func (s StudentAttachmentURLHandler) Handle(ctx context.Context, q StudentAttachmentURL) (domain.AttachmentURL, error) {
-	return attachmentURL(ctx, s.Service, q.StudentID, q.ID, func(t domain.AttachmentThread) (bool, error) {
+	return attachmentURL(ctx, s.Service, q.StudentID, q.ID, q.Variant, func(t domain.AttachmentThread) (bool, error) {
 		switch t.Kind {
 		case domain.KindDirect:
 			return t.StudentID == q.StudentID, nil
@@ -78,8 +81,11 @@ func found[T any](_ T, err error) (bool, error) {
 // attachmentURL reads file id, asks the rules whether reader may download
 // it, participant deciding whether the reader takes part in the thread of
 // the message that holds it, and signs a GET valid domain.AttachmentURLTTL
-// that downloads it as an attachment under its name and its sniffed type.
-func attachmentURL(ctx context.Context, s *support.Service, reader, id string, participant func(domain.AttachmentThread) (bool, error)) (domain.AttachmentURL, error) {
+// that downloads it as an attachment under its name and its sniffed type. The
+// preview variant signs the preview instead, a JPEG under the name with
+// -preview.jpg, and a file that has none answers domain.ErrAttachmentNotFound
+// like a missing id.
+func attachmentURL(ctx context.Context, s *support.Service, reader, id string, variant domain.Variant, participant func(domain.AttachmentThread) (bool, error)) (domain.AttachmentURL, error) {
 	if s.Files == nil {
 		return domain.AttachmentURL{}, domain.ErrStorageOff
 	}
@@ -96,7 +102,14 @@ func attachmentURL(ctx context.Context, s *support.Service, reader, id string, p
 	if err := s.Rules.Download(facts); err != nil {
 		return domain.AttachmentURL{}, err
 	}
-	url, err := s.Files.SignedAttachmentURL(ctx, file.StorageKey, file.Filename, file.MimeType, domain.AttachmentURLTTL)
+	key, filename, mime := file.StorageKey, file.Filename, file.MimeType
+	if variant == domain.VariantPreview {
+		if file.PreviewKey == "" {
+			return domain.AttachmentURL{}, domain.ErrAttachmentNotFound
+		}
+		key, filename, mime = file.PreviewKey, domain.PreviewFilename(file.Filename), domain.MimePreview
+	}
+	url, err := s.Files.SignedAttachmentURL(ctx, key, filename, mime, domain.AttachmentURLTTL)
 	if err != nil {
 		return domain.AttachmentURL{}, err
 	}

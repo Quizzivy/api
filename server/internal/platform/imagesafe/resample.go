@@ -14,33 +14,45 @@ func overlap(a0, a1, b0, b1 int) int {
 	return max(0, min(a1, b1)-max(a0, b0))
 }
 
-func spansOf(m, side int) []span {
-	spans := make([]span, side)
+// spansOf maps n source pixels onto out output pixels: output i covers source
+// pixels [i*n/out, (i+1)*n/out), each weighted by how much of it falls inside,
+// in units of 1/out of a source pixel.
+func spansOf(n, out int) []span {
+	spans := make([]span, out)
 	for i := range spans {
-		lo, hi := i*m, (i+1)*m
-		first, last := lo/side, (hi-1)/side
+		lo, hi := i*n, (i+1)*n
+		first, last := lo/out, (hi-1)/out
 		weights := make([]uint64, last-first+1)
 		for k := first; k <= last; k++ {
-			weights[k-first] = uint64(overlap(lo, hi, k*side, (k+1)*side))
+			weights[k-first] = uint64(overlap(lo, hi, k*out, (k+1)*out))
 		}
 		spans[i] = span{first: first, weights: weights}
 	}
 	return spans
 }
 
+// boxSquare resamples the centred square of src to side × side.
 func boxSquare(src image.Image, side int) *image.NRGBA {
 	bounds := src.Bounds()
 	m := min(bounds.Dx(), bounds.Dy())
 	x0 := bounds.Min.X + (bounds.Dx()-m)/2
 	y0 := bounds.Min.Y + (bounds.Dy()-m)/2
-	columns := spansOf(m, side)
+	return boxResample(src, image.Rect(x0, y0, x0+m, y0+m), side, side)
+}
+
+// boxResample resamples the part area of src to outW × outH with an exact box
+// filter: each output pixel is the mean of the source pixels its footprint
+// covers, weighted by how much of each it covers, in premultiplied alpha.
+func boxResample(src image.Image, area image.Rectangle, outW, outH int) *image.NRGBA {
+	w, h := area.Dx(), area.Dy()
+	columns := spansOf(w, outW)
 	read := rowReader(src)
 
-	row := make([]uint32, 4*m)
-	across := make([]uint64, 4*side)
-	sums := make([]uint64, 4*side*side)
-	for y := range m {
-		read(row, x0, y0+y)
+	row := make([]uint32, 4*w)
+	across := make([]uint64, 4*outW)
+	sums := make([]uint64, 4*outW*outH)
+	for y := range h {
+		read(row, area.Min.X, area.Min.Y+y)
 		clear(across)
 		for i, c := range columns {
 			for k, weight := range c.weights {
@@ -51,21 +63,21 @@ func boxSquare(src image.Image, side int) *image.NRGBA {
 				across[4*i+3] += weight * uint64(px[3])
 			}
 		}
-		lo, hi := y*side, (y+1)*side
-		for j := lo / m; j <= (hi-1)/m; j++ {
-			weight := uint64(overlap(lo, hi, j*m, (j+1)*m))
-			line := sums[4*side*j : 4*side*(j+1)]
+		lo, hi := y*outH, (y+1)*outH
+		for j := lo / h; j <= (hi-1)/h; j++ {
+			weight := uint64(overlap(lo, hi, j*h, (j+1)*h))
+			line := sums[4*outW*j : 4*outW*(j+1)]
 			for n, v := range across {
 				line[n] += weight * v
 			}
 		}
 	}
-	return straighten(sums, side, uint64(m)*uint64(m))
+	return straighten(sums, outW, outH, uint64(w)*uint64(h))
 }
 
-func straighten(sums []uint64, side int, total uint64) *image.NRGBA {
-	out := image.NewNRGBA(image.Rect(0, 0, side, side))
-	for i := range side * side {
+func straighten(sums []uint64, outW, outH int, total uint64) *image.NRGBA {
+	out := image.NewNRGBA(image.Rect(0, 0, outW, outH))
+	for i := range outW * outH {
 		r, g, b, a := mean(sums[4*i], total), mean(sums[4*i+1], total), mean(sums[4*i+2], total), mean(sums[4*i+3], total)
 		if a == 0 {
 			continue
@@ -154,36 +166,44 @@ func anyRows(src image.Image) func(dst []uint32, x0, y int) {
 	}
 }
 
+// orient turns img upright by its EXIF orientation: 2 to 4 mirror or turn it
+// half round, 5 to 8 also swap its sides.
 func orient(img *image.NRGBA, orientation int) *image.NRGBA {
 	if orientation < 2 || orientation > 8 {
 		return img
 	}
-	n := img.Bounds().Dx()
-	out := image.NewNRGBA(img.Bounds())
-	for y := range n {
-		for x := range n {
-			sx, sy := sourceOf(orientation, x, y, n)
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	outW, outH := w, h
+	if orientation >= 5 {
+		outW, outH = h, w
+	}
+	out := image.NewNRGBA(image.Rect(0, 0, outW, outH))
+	for y := range outH {
+		for x := range outW {
+			sx, sy := sourceOf(orientation, x, y, w, h)
 			copy(out.Pix[out.PixOffset(x, y):out.PixOffset(x, y)+4], img.Pix[img.PixOffset(sx, sy):img.PixOffset(sx, sy)+4])
 		}
 	}
 	return out
 }
 
-func sourceOf(orientation, x, y, n int) (int, int) {
+// sourceOf is the pixel of a w × h image that lands at (x, y) once it is
+// turned upright by orientation.
+func sourceOf(orientation, x, y, w, h int) (int, int) {
 	switch orientation {
 	case 2:
-		return n - 1 - x, y
+		return w - 1 - x, y
 	case 3:
-		return n - 1 - x, n - 1 - y
+		return w - 1 - x, h - 1 - y
 	case 4:
-		return x, n - 1 - y
+		return x, h - 1 - y
 	case 5:
 		return y, x
 	case 6:
-		return y, n - 1 - x
+		return y, h - 1 - x
 	case 7:
-		return n - 1 - y, n - 1 - x
+		return w - 1 - y, h - 1 - x
 	default:
-		return n - 1 - y, x
+		return w - 1 - y, x
 	}
 }
