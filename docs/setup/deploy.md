@@ -32,6 +32,15 @@ as its head branch too, and through v0.8.0 its CI run deployed the same commit
 a second time. Re-running an older CI run of `main` to green completes it again;
 the tip check is what keeps that from putting an earlier release back.
 
+Nothing but `main` is deployed. A dispatch from any other ref is refused, and a
+dispatch from `main` deploys `main`'s tip, and only once CI has passed on it on
+a push. The `api` and `sdk` jobs, which hold the deploy's secrets, run in the
+GitHub environment `production`. GitHub creates it on the first run that names
+it; the owner then limits its deployment branches to `main` and moves
+`VPS_HOST`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS` and `SDK_DISPATCH_TOKEN` into it,
+so that a workflow pushed on another branch cannot read them
+(Quizzivy/infra#31).
+
 ## What it does
 
 | Job | Target | How |
@@ -138,7 +147,8 @@ it is absent. Do not remove that step.
 
 ## Running it by hand
 
-Actions → **Deploy** → *Run workflow*.
+Actions → **Deploy** → *Run workflow*, from `main`. It deploys `main`'s tip once
+CI has passed on it; from another branch it is refused.
 
 Two reasons this exists:
 

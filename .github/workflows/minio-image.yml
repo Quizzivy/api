@@ -3,17 +3,14 @@ name: MinIO image
 # CI's MinIO is built from source at pinned commits (docker/minio/README.md),
 # which takes about four minutes. This publishes that build once per version of
 # docker/minio, under a tag that is a hash of the directory, so CI pulls it in
-# seconds. A pull request that changes the build publishes its own tag; until
-# it has, .github/actions/minio builds from source.
+# seconds. A pull request that changes the build is published once it is
+# merged into develop; until then .github/actions/minio builds it from source.
+# Pull requests publish nothing: a run on one has no write access to the
+# organisation's packages, where the API's production image lives too
+# (Quizzivy/infra#31).
 on:
   push:
     branches: [main, develop, "work/**"]
-    paths:
-      - docker/minio/**
-      - scripts/ci/minio-image.sh
-      - scripts/ci/push-image.sh
-      - .github/workflows/minio-image.yml
-  pull_request:
     paths:
       - docker/minio/**
       - scripts/ci/minio-image.sh
@@ -31,9 +28,6 @@ permissions:
 jobs:
   publish:
     name: Publish
-    # A fork's token cannot write packages, so its pull request builds from
-    # source in CI instead.
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
