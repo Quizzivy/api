@@ -131,10 +131,16 @@ type Repository interface {
 	StoredAttachment(ctx context.Context, id string) (StoredAttachment, error)
 	// DeleteUnsentAttachments deletes at most limit files no message holds
 	// that were uploaded before before, oldest first, and returns their
-	// storage keys. A file a message names is kept by the RESTRICT key from
-	// app.messages.
+	// storage keys and their previews'. A file a message names is kept by the
+	// RESTRICT key from app.messages.
 	DeleteUnsentAttachments(ctx context.Context, before time.Time, limit int) ([]string, error)
-	// NamedKeys is the subset of keys some file's row stores its object
-	// under.
+	// NamedKeys is the subset of keys some file's row stores its object or
+	// its preview under.
 	NamedKeys(ctx context.Context, keys []string) (map[string]bool, error)
+	// PreviewsToMake reads at most limit pictures whose preview was never
+	// tried, oldest first: those uploaded before previews existed.
+	PreviewsToMake(ctx context.Context, limit int) ([]PreviewSource, error)
+	// SavePreview records what trying file id's preview made, a preview or
+	// none, once: false when the file is gone or was tried already.
+	SavePreview(ctx context.Context, id string, made MadePreview) (bool, error)
 }

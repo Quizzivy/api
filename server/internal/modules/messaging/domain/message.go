@@ -59,12 +59,14 @@ func NewContent(body, attachmentID *string) (Content, error) {
 	return c, nil
 }
 
-// Attachment is a file a message carries.
+// Attachment is a file a message carries, with the size of its preview when
+// it is a picture that has one (DG-234).
 type Attachment struct {
 	ID       string
 	Filename string
 	Bytes    int
 	MimeType string
+	Preview  *ImagePreview
 }
 
 // SeenBy is an announcement's "Seen by {Seen} of {Of}": Of counts the class's

@@ -111,9 +111,8 @@ func messageOf(m domain.Message) openapi.StaffMessage {
 		},
 	}
 	if a := m.Attachment; a != nil {
-		out.Attachment = &openapi.MessageAttachment{
-			Id: httpapi.ParseUUID(a.ID), Filename: a.Filename, Bytes: a.Bytes, MimeType: openapi.MessageAttachmentMimeType(a.MimeType),
-		}
+		attachment := attachmentOf(*a)
+		out.Attachment = &attachment
 	}
 	if m.SeenBy != nil {
 		out.SeenBy = &openapi.SeenBy{Seen: m.SeenBy.Seen, Of: m.SeenBy.Of}

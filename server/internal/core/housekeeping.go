@@ -65,6 +65,12 @@ func (a *App) housekeepingSteps() []jobs.HousekeepingStep {
 			return sweepObjects.Handle(ctx, messagingcommand.SweepAttachmentObjects{Limit: limit})
 		}})
 	}
+	if messaging := a.assembly.Messaging; messaging != nil && messaging.Commands.MakePreviews != nil {
+		makePreviews := messaging.Commands.MakePreviews
+		steps = append(steps, jobs.HousekeepingStep{Name: "message_attachment_previews", Batch: func(ctx context.Context, limit int) (int, error) {
+			return makePreviews.Handle(ctx, messagingcommand.MakePreviews{Limit: limit})
+		}})
+	}
 	return steps
 }
 

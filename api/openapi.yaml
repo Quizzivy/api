@@ -337,6 +337,15 @@ components:
       required: false
       description: Free-text search. Accent-insensitive (D-11) — `phat am` matches `phát âm`.
       schema: { type: string, maxLength: 200 }
+    AttachmentVariant:
+      name: variant
+      in: query
+      required: false
+      description: |
+        `original` is the file as it was sent. `preview` is a picture's
+        preview (`MessageAttachment.preview`); a file that has none answers
+        404, as for a missing id.
+      schema: { type: string, enum: [original, preview], default: original }
     IdPath:
       name: id
       in: path
@@ -8788,12 +8797,20 @@ components:
         JPEG, MP3 or M4A, at most 20 MiB, typed by sniffing its content. It is
         fetched through a five-minute signed URL that downloads it under
         `filename`.
-      required: [id, filename, bytes, mimeType]
+      required: [id, filename, bytes, mimeType, preview]
       additionalProperties: false
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
         filename: { type: string, minLength: 1, maxLength: 200 }
         bytes: { type: integer, minimum: 1, maximum: 20971520 }
+        preview:
+          description: |
+            The smaller copy of a picture that a thread shows in its bubble,
+            fetched with `variant=preview`. Null for a file that is not a
+            picture, for a picture the server could not decode safely, and
+            for a picture sent before previews existed until the backfill
+            reaches it; the client then shows the file as a chip.
+          oneOf: [{ $ref: '#/components/schemas/AttachmentPreview' }, { type: 'null' }]
         mimeType:
           type: string
           enum:
@@ -8805,6 +8822,20 @@ components:
             - audio/mpeg
             - audio/mp4
 
+    AttachmentPreview:
+      type: object
+      description: |
+        A picture's preview: a JPEG of at most 640 pixels on its long side,
+        never larger than the picture, turned upright from its EXIF
+        orientation, in the picture's proportions, with nothing kept but the
+        pixels. Its size lets a thread reserve the bubble's box before the
+        picture loads.
+      required: [width, height]
+      additionalProperties: false
+      properties:
+        width: { type: integer, minimum: 1, maximum: 640 }
+        height: { type: integer, minimum: 1, maximum: 640 }
+
     AttachmentUrl:
       type: object
       required: [url, expiresAt]
@@ -8812,7 +8843,7 @@ components:
       properties:
         url:
           type: string
-          description: A presigned GET valid five minutes that downloads the file as an attachment under its filename, with its sniffed type.
+          description: A presigned GET valid five minutes that downloads the file as an attachment under its filename, with its sniffed type; a preview is `image/jpeg`, under the filename with `-preview.jpg` in place of its extension.
         expiresAt: { $ref: '#/components/schemas/Timestamp' }
 
     MessagePreview:
@@ -13544,8 +13575,10 @@ paths:
         removed. The type comes from sniffing the content, never
         from the part's `Content-Type` or the extension: PDF, Word (DOCX or
         DOC), PNG, JPEG, MP3 or M4A. WebP is refused. An image's header must
-        declare at most 10000 × 10000 pixels; nothing is decoded further, and
-        the file is kept as it came. A Word file is never opened or
+        declare at most 10000 × 10000 pixels, and the file is kept as it
+        came. A PNG or JPEG is also decoded once, safely, to make its
+        `preview`; one that cannot be decoded within the server's limits is
+        still accepted, with `preview` null. A Word file is never opened or
         converted on the server, and one that carries macros is refused.
         `filename` is the part's name with any path dropped, at most 200
         characters, and ending in an extension of the sniffed type:
@@ -13608,6 +13641,7 @@ paths:
         admin on a direct or colleague message's file included, whom
         `scope.all` does not let into the thread. The URL is a credential,
         so the answer is not stored.
+      parameters: [{ $ref: '#/components/parameters/AttachmentVariant' }]
       responses:
         '200':
           description: OK
@@ -20444,6 +20478,7 @@ paths:
         else gets 404, as for a missing id: an admin on a direct
         message's file included, whom `scope.all` does not let into the
         thread. The URL is a credential, so the answer is not stored.
+      parameters: [{ $ref: '#/components/parameters/AttachmentVariant' }]
       responses:
         '200':
           description: OK

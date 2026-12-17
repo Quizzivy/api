@@ -1,7 +1,11 @@
 package support
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"time"
 
@@ -12,19 +16,40 @@ import (
 
 // Service carries what the handlers share: the conversations, the rules that
 // decide who reads and posts, the photo signer, the flagged attempts a staff
-// member's direct thread shows, the store and probe of messages' files, and
-// the bell that holds the readers' in-app items, with the logger its
-// failures go to.
+// member's direct thread shows, the store and probe of messages' files and
+// the maker of pictures' previews, and the bell that holds the readers'
+// in-app items, with the logger its failures go to.
 type Service struct {
-	Repo    domain.Repository
-	Rules   domain.Eligibility
-	Avatars ports.Avatars
-	Events  ports.ContextEvents
-	Files   ports.AttachmentStore
-	Audio   ports.AudioProbe
-	Bell    ports.Bell
-	Logger  *slog.Logger
-	Now     func() time.Time
+	Repo     domain.Repository
+	Rules    domain.Eligibility
+	Avatars  ports.Avatars
+	Events   ports.ContextEvents
+	Files    ports.AttachmentStore
+	Audio    ports.AudioProbe
+	Previews ports.Previews
+	Bell     ports.Bell
+	Logger   *slog.Logger
+	Now      func() time.Time
+}
+
+// MakePreview tries the preview of picture, file id, and stores it beside the
+// file under domain.PreviewKey (DG-234). A picture Previews cannot decode
+// makes no preview and no error: the file is kept and shown as a chip. Any
+// other failure, the store's or the context's, is the error, and nothing is
+// stored.
+func (s *Service) MakePreview(ctx context.Context, id string, picture io.Reader) (domain.MadePreview, error) {
+	data, size, err := s.Previews.Preview(ctx, picture)
+	switch {
+	case errors.Is(err, domain.ErrNoPreview):
+		return domain.MadePreview{}, nil
+	case err != nil:
+		return domain.MadePreview{}, fmt.Errorf("messaging: preview: %w", err)
+	}
+	key := domain.PreviewKey(id)
+	if err := s.Files.Put(ctx, key, domain.MimePreview, bytes.NewReader(data), int64(len(data))); err != nil {
+		return domain.MadePreview{}, err
+	}
+	return domain.MadePreview{Key: key, Preview: &size}, nil
 }
 
 // Ring tells the readers of a message just posted, once it has committed,

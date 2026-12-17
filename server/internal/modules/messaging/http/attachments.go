@@ -91,9 +91,31 @@ func (h Staff) UploadMessageAttachment(ctx context.Context, request openapi.Uplo
 }
 
 func attachmentOf(a domain.Attachment) openapi.MessageAttachment {
-	return openapi.MessageAttachment{
+	out := openapi.MessageAttachment{
 		Id: httpapi.ParseUUID(a.ID), Filename: a.Filename, Bytes: a.Bytes, MimeType: openapi.MessageAttachmentMimeType(a.MimeType),
 	}
+	if a.Preview != nil {
+		out.Preview = &openapi.AttachmentPreview{Width: a.Preview.Width, Height: a.Preview.Height}
+	}
+	return out
+}
+
+// variantOf is the variant a download URL asks for, the file as it was sent
+// when it names none, and false for a value the contract does not hold.
+func variantOf[V ~string](v *V) (domain.Variant, bool) {
+	if v == nil {
+		return domain.VariantOriginal, true
+	}
+	switch variant := domain.Variant(*v); variant {
+	case domain.VariantOriginal, domain.VariantPreview:
+		return variant, true
+	}
+	return "", false
+}
+
+func badVariant(ctx context.Context) openapi.BadRequestJSONResponse {
+	return openapi.BadRequestJSONResponse(httpapi.FieldError(ctx, "variant",
+		httpx.Text(ctx, "Biến thể phải là original hoặc preview.", "The variant must be original or preview.")))
 }
 
 func urlOf(u domain.AttachmentURL) openapi.AttachmentUrl {
@@ -106,7 +128,11 @@ func (h Staff) GetStaffMessageAttachmentUrl(ctx context.Context, request openapi
 	if h.app == nil || !ok {
 		return nil, httpx.ErrNotImplemented
 	}
-	signed, err := h.app.Queries.StaffAttachmentURL.Handle(ctx, query.StaffAttachmentURL{ReaderID: who.ID, Scope: who.Scope, ID: request.Id.String()})
+	variant, ok := variantOf(request.Params.Variant)
+	if !ok {
+		return openapi.GetStaffMessageAttachmentUrl400JSONResponse{BadRequestJSONResponse: badVariant(ctx)}, nil
+	}
+	signed, err := h.app.Queries.StaffAttachmentURL.Handle(ctx, query.StaffAttachmentURL{ReaderID: who.ID, Scope: who.Scope, ID: request.Id.String(), Variant: variant})
 	switch {
 	case errors.Is(err, domain.ErrStorageOff):
 		return nil, httpx.ErrNotImplemented
@@ -126,7 +152,11 @@ func (h Student) GetStudentMessageAttachmentUrl(ctx context.Context, request ope
 	if h.app == nil || !ok {
 		return nil, httpx.ErrNotImplemented
 	}
-	signed, err := h.app.Queries.StudentAttachmentURL.Handle(ctx, query.StudentAttachmentURL{StudentID: who.ID, ID: request.Id.String()})
+	variant, ok := variantOf(request.Params.Variant)
+	if !ok {
+		return openapi.GetStudentMessageAttachmentUrl400JSONResponse{BadRequestJSONResponse: badVariant(ctx)}, nil
+	}
+	signed, err := h.app.Queries.StudentAttachmentURL.Handle(ctx, query.StudentAttachmentURL{StudentID: who.ID, ID: request.Id.String(), Variant: variant})
 	switch {
 	case errors.Is(err, domain.ErrStorageOff):
 		return nil, httpx.ErrNotImplemented
