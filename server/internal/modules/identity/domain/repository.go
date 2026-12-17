@@ -11,6 +11,13 @@ import (
 // Users persists accounts, their provider identities and their refresh-token families.
 type Users interface {
 	FindUserByEmail(ctx context.Context, email string) (User, error)
+	// SignedInFrom reports whether the account email names holds a refresh
+	// token issued to a client at network, a ratelimit.Network: one IPv4
+	// address, or an IPv6 /64. Tokens are kept until their family expires, so
+	// it remembers the addresses of the sessions of the last refresh lifetime.
+	// It answers false for an email no account has and for a network that is
+	// not an address.
+	SignedInFrom(ctx context.Context, email, network string) (bool, error)
 	FindUserByID(ctx context.Context, id string) (User, error)
 	FindUserByProviderIdentity(ctx context.Context, provider, providerUserID string) (User, error)
 	CreateRefreshToken(ctx context.Context, in RefreshTokenRecord, basis SessionBasis) error

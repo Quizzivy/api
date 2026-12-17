@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"quizzivy/internal/modules/identity/domain"
 	"quizzivy/internal/platform/db"
 	"quizzivy/internal/shared/audit"
@@ -60,6 +61,43 @@ func (s *Users) FindUserByEmail(ctx context.Context, email string) (domain.User,
 		 WHERE lower(u.email) = lower($1)
 		 ` + userGrouping
 	return scanUser(s.QueryRow(ctx, q, email))
+}
+
+// SignedInFrom reports whether the account email names holds a refresh token
+// issued to a client inside network: one IPv4 address, or an IPv6 /64. The
+// email is matched as FindUserByEmail matches it, and a network that is not an
+// address answers false without a query.
+func (s *Users) SignedInFrom(ctx context.Context, email, network string) (bool, error) {
+	prefix, ok := parseNetwork(network)
+	if !ok {
+		return false, nil
+	}
+	const q = `
+		SELECT EXISTS (
+		       SELECT 1
+		         FROM app.users u
+		         JOIN app.refresh_tokens t ON t.user_id = u.id
+		        WHERE lower(u.email) = lower($1)
+		          AND t.ip <<= $2::inet)`
+	var known bool
+	if err := s.QueryRow(ctx, q, email, prefix.String()).Scan(&known); err != nil {
+		return false, fmt.Errorf("look up the sign-in networks of an account: %w", err)
+	}
+	return known, nil
+}
+
+// parseNetwork reads a ratelimit.Network: an address, which is its own /32 or
+// /128, or a prefix.
+func parseNetwork(network string) (netip.Prefix, bool) {
+	if prefix, err := netip.ParsePrefix(network); err == nil {
+		return prefix.Masked(), true
+	}
+	addr, err := netip.ParseAddr(network)
+	if err != nil {
+		return netip.Prefix{}, false
+	}
+	addr = addr.Unmap().WithZone("")
+	return netip.PrefixFrom(addr, addr.BitLen()), true
 }
 
 // FindUserByID is the refresh path's lookup: the token names its owner, and

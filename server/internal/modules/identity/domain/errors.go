@@ -2,6 +2,8 @@ package domain
 
 import (
 	"errors"
+	"fmt"
+	"time"
 )
 
 var ErrUserNotFound = errors.New("user not found")
@@ -30,6 +32,19 @@ var (
 // cause: no such email, a Google-only account, a disabled account, or the wrong
 // password.
 var ErrInvalidCredentials = errors.New("invalid credentials")
+
+// SignInThrottledError is returned, before the password is looked at, for a
+// sign-in to an account whose budget of failed sign-ins is spent, from an
+// address the account has not signed in from or whose own budget is spent too.
+// It is the same for an account that does not exist, so it says nothing about
+// one. RetryAfter is how long until one more attempt is allowed.
+type SignInThrottledError struct {
+	RetryAfter time.Duration
+}
+
+func (e *SignInThrottledError) Error() string {
+	return fmt.Sprintf("too many failed sign-ins; retry in %s", e.RetryAfter)
+}
 
 // ErrAccountChanged means the account was disabled or deleted, or its
 // password or session epoch changed, between a sign-in's read of it and the

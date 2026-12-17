@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -14,6 +15,20 @@ type statusRecorder struct {
 	status      int
 	wroteHeader bool
 	writeErr    error
+	mu          sync.Mutex
+	fields      []any
+}
+
+// AddLogFields adds key-value pairs to the request's log line, which Logging
+// writes once the request is answered. Outside Logging it does nothing.
+func AddLogFields(ctx context.Context, args ...any) {
+	rec, ok := ctx.Value(recorderKey{}).(*statusRecorder)
+	if !ok {
+		return
+	}
+	rec.mu.Lock()
+	rec.fields = append(rec.fields, args...)
+	rec.mu.Unlock()
 }
 
 func (s *statusRecorder) WriteHeader(code int) {
@@ -40,21 +55,30 @@ func (s *statusRecorder) Write(p []byte) (int, error) {
 // the client sees. The status it logs is the last one asked for, so a request
 // answered by StatusClientClosedRequest after its response began still reads
 // 499, though the connection has carried only the first. It also remembers the
-// first failed write of the response, which ClientGone reads.
+// first failed write of the response, which ClientGone reads. The fields the
+// chain added with AddLogFields follow the request's own, and a 429 is logged
+// as a warning.
 func Logging(logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
 			rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 			next.ServeHTTP(rec, r.WithContext(context.WithValue(r.Context(), recorderKey{}, rec)))
-			logger.Info(
-				"http",
+			args := []any{
 				"method", r.Method,
 				"path", r.URL.Path,
 				"status", rec.status,
 				"duration_ms", time.Since(start).Milliseconds(),
 				"request_id", RequestIDFromContext(r.Context()),
-			)
+			}
+			rec.mu.Lock()
+			args = append(args, rec.fields...)
+			rec.mu.Unlock()
+			level := slog.LevelInfo
+			if rec.status == http.StatusTooManyRequests {
+				level = slog.LevelWarn
+			}
+			logger.Log(r.Context(), level, "http", args...)
 		})
 	}
 }

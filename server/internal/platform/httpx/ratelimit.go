@@ -1,6 +1,8 @@
 package httpx
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"strconv"
 	"time"
@@ -10,19 +12,25 @@ import (
 
 // RateLimit applies the policy registered for the matched route: the
 // per-address bucket, then each keyed bucket in order. It records the client
-// address on the request, so a composite key can read it through
-// ratelimit.Address, and passes that same request on, since a body key
-// restores the body on it. Each onRefuse runs on a refused request before the
-// 429 is written, so a caller can add headers to that answer.
+// address on the request, as its ratelimit.Network, so a composite key can
+// read it through ratelimit.Address, and passes that same request on, since a
+// body key restores the body on it. A failure bucket refuses nothing here: its
+// budget is recorded on the request for the handler (ratelimit.FailureBudgetFrom).
+// Each onRefuse runs on a refused request before the 429 is written, so a
+// caller can add headers to that answer. The request log line carries the
+// client address, and on a refusal the bucket and a digest of its key.
 func RateLimit(reg *ratelimit.Registry, clientIP ratelimit.KeyFunc, onRefuse ...func(http.ResponseWriter, *http.Request)) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			r = ratelimit.WithAddress(r, clientIP(r))
-			if retry, limited := exceeded(reg, r); limited {
+			address := clientIP(r)
+			AddLogFields(r.Context(), "client_ip", address)
+			r = ratelimit.WithAddress(r, ratelimit.Network(address))
+			r, refusal := exceeded(reg, r)
+			if refusal.limited {
 				for _, refuse := range onRefuse {
 					refuse(w, r)
 				}
-				writeRateLimited(w, r, retry.Seconds())
+				WriteRateLimited(w, r, refusal.bucket, refusal.key, refusal.retry)
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -45,8 +53,9 @@ func PrincipalRateLimit(reg *ratelimit.Registry) func(http.Handler) http.Handler
 				return
 			}
 			r = ratelimit.WithPrincipal(r, caller.Access.UserID)
-			if retry, limited := exceeded(reg, r); limited {
-				writeRateLimited(w, r, retry.Seconds())
+			r, refusal := exceeded(reg, r)
+			if refusal.limited {
+				WriteRateLimited(w, r, refusal.bucket, refusal.key, refusal.retry)
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -54,14 +63,22 @@ func PrincipalRateLimit(reg *ratelimit.Registry) func(http.Handler) http.Handler
 	}
 }
 
-func exceeded(reg *ratelimit.Registry, r *http.Request) (time.Duration, bool) {
+type refusal struct {
+	limited bool
+	bucket  string
+	key     string
+	retry   time.Duration
+}
+
+func exceeded(reg *ratelimit.Registry, r *http.Request) (*http.Request, refusal) {
 	route, ok := reg.Lookup(r.Pattern)
 	if !ok {
-		return 0, false
+		return r, refusal{}
 	}
 	if route.PerIP != nil {
-		if allowed, retry := route.PerIP.Allow(ratelimit.Address(r)); !allowed {
-			return retry, true
+		address := ratelimit.Address(r)
+		if allowed, retry := route.PerIP.Allow(address); !allowed {
+			return r, refusal{limited: true, bucket: "perIp", key: address, retry: retry}
 		}
 	}
 	for _, bucket := range route.Keyed {
@@ -69,19 +86,35 @@ func exceeded(reg *ratelimit.Registry, r *http.Request) (time.Duration, bool) {
 		if key == "" {
 			continue
 		}
+		if bucket.Failures {
+			r = ratelimit.WithFailureBudget(r, bucket.Name, bucket.Limiter, key)
+			continue
+		}
 		if allowed, retry := bucket.Limiter.Allow(key); !allowed {
-			return retry, true
+			return r, refusal{limited: true, bucket: bucket.Name, key: key, retry: retry}
 		}
 	}
-	return 0, false
+	return r, refusal{}
 }
 
-func writeRateLimited(w http.ResponseWriter, r *http.Request, seconds float64) {
-	retry := int(seconds)
-	if retry < 1 {
-		retry = 1
+// WriteRateLimited answers 429 RATE_LIMITED with Retry-After, and records on
+// the request log line which bucket refused and a digest of the key it was
+// spent under: enough to tell one sender or account from another, without
+// writing an email address or a link token to the log.
+func WriteRateLimited(w http.ResponseWriter, r *http.Request, bucket, key string, retry time.Duration) {
+	AddLogFields(r.Context(), "limited_by", bucket, "limit_key", KeyDigest(key))
+	seconds := int(retry.Seconds())
+	if seconds < 1 {
+		seconds = 1
 	}
-	w.Header().Set("Retry-After", strconv.Itoa(retry))
+	w.Header().Set("Retry-After", strconv.Itoa(seconds))
 	WriteError(w, r, http.StatusTooManyRequests, CodeRateLimited,
 		TextFor(r, "Bạn thao tác quá nhanh. Vui lòng thử lại sau.", "You are going too fast. Please try again later."))
+}
+
+// KeyDigest is the first twelve hex digits of the key's SHA-256: the same key
+// always reads the same, and the log never holds the key itself.
+func KeyDigest(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(sum[:6])
 }
