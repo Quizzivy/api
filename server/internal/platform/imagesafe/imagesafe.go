@@ -10,6 +10,10 @@
 // bytes.
 //
 // Logo takes a PNG that is already square and re-encodes it at its own size.
+//
+// Fit takes a PNG or a JPEG of any proportions and returns all of it, never
+// cropped, within a long side, as a JPEG: the preview of a picture sent in a
+// message (DG-234).
 package imagesafe
 
 import (
