@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -21,7 +22,13 @@ const volumeAdmin = "admin@volume.quizzivy.test"
 // volumeFixtures are the subjects the screens read, chosen from the seed by
 // size so that each screen meets its heaviest case and a small one beside it.
 type volumeFixtures struct {
-	teacher, otherTeacher, admin, student, lightStudent, taker *client
+	teacher, otherTeacher, student, lightStudent, taker *client
+	// busiest is the teacher with the most open classes, busiestClasses
+	// their number: the reports and the export across classes hold only the
+	// caller's own classes, an Admin's too (Quizzivy/api#127), so the widest
+	// read is theirs. The seed's Admin teaches none.
+	busiest        *client
+	busiestClasses int
 
 	// smallClass and bigClass are the teacher's smallest and largest
 	// classes, by members; their assignments are the latest each opened.
@@ -60,10 +67,23 @@ func loadVolumeFixtures(t *testing.T, w *world) *volumeFixtures {
 	if one(t, w, `SELECT count(*)::text FROM app.users WHERE email = $1`, volumeAdmin) != "1" {
 		t.Fatalf("TEST_DATABASE_URL does not hold the volume seed: load seed/volume/volume.sql (make seed-volume) first")
 	}
-	fx := &volumeFixtures{admin: signedIn(t, w, volumeAdmin)}
+	fx := &volumeFixtures{}
 	const members = `(SELECT count(*) FROM app.class_members m WHERE m.class_id = c.id)`
 	teacherID := one(t, w, `SELECT c.teacher_id::text FROM app.classes c WHERE c.archived_at IS NULL ORDER BY `+members+` DESC, c.id LIMIT 1`)
 	fx.teacher = signedIn(t, w, one(t, w, `SELECT email FROM app.users WHERE id = $1`, teacherID))
+	// The rate limits are per user, and the test paces calls per client: the
+	// busiest teacher is the same client as the teacher when they are one user.
+	busiestID := one(t, w, `SELECT c.teacher_id::text FROM app.classes c WHERE c.archived_at IS NULL
+		GROUP BY c.teacher_id ORDER BY count(*) DESC, sum(`+members+`) DESC, c.teacher_id LIMIT 1`)
+	fx.busiest = fx.teacher
+	if busiestID != teacherID {
+		fx.busiest = signedIn(t, w, one(t, w, `SELECT email FROM app.users WHERE id = $1`, busiestID))
+	}
+	n, err := strconv.Atoi(one(t, w, `SELECT count(*)::text FROM app.classes WHERE teacher_id = $1 AND archived_at IS NULL`, busiestID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fx.busiestClasses = n
 	fx.otherTeacher = signedIn(t, w, one(t, w, `SELECT u.email FROM app.users u JOIN app.classes c ON c.teacher_id = u.id
 		WHERE u.id <> $1 GROUP BY u.id ORDER BY sum(`+members+`), u.id LIMIT 1`, teacherID))
 	fx.smallClass = one(t, w, `SELECT c.id::text FROM app.classes c WHERE c.teacher_id = $1 ORDER BY `+members+`, c.id LIMIT 1`, teacherID)
@@ -171,8 +191,9 @@ func day(t time.Time) string { return t.Format(time.DateOnly) }
 // screens are the twelve screens of T-R9.11 with their budgets and pinned
 // statement counts, ambient statements left out (screenStatements). The
 // budgets are the plan's; the grading queue has none there, and holds the
-// gradebook page's 300 ms. The reports and the export are read as the Admin,
-// whose scope holds every class, their heaviest case.
+// gradebook page's 300 ms. The reports and the export across classes are read
+// as the teacher with the most open classes, their heaviest case since an
+// Admin's lists hold only the Admin's own classes (Quizzivy/api#127).
 func (pw *perfWorld) screens(fx *volumeFixtures) []screen {
 	week := func(class ...string) request {
 		q := []string{"from", day(fx.monday), "to", day(fx.monday.AddDate(0, 0, 7))}
@@ -213,12 +234,12 @@ func (pw *perfWorld) screens(fx *volumeFixtures) []screen {
 				{"large class", fx.teacher, get("/teacher/gradebook", "classId", fx.bigClass, "allTerms", "true", "limit", "100")},
 				{"page of 5", fx.teacher, get("/teacher/gradebook", "classId", fx.bigClass, "allTerms", "true", "limit", "5")},
 			}},
-		{name: "reports", budget: 400 * time.Millisecond, statements: 6, as: fx.admin,
+		{name: "reports", budget: 400 * time.Millisecond, statements: 6, as: fx.busiest,
 			req: get("/teacher/reports", "range", "12w"),
 			sizes: []probe{
 				{"small class", fx.teacher, get("/teacher/reports", "range", "12w", "classId", fx.smallClass)},
 				{"large class", fx.teacher, get("/teacher/reports", "range", "12w", "classId", fx.bigClass)},
-				{"all classes", fx.admin, get("/teacher/reports", "range", "12w")},
+				{"all classes", fx.busiest, get("/teacher/reports", "range", "12w")},
 			}},
 		{name: "student grades", budget: 200 * time.Millisecond, statements: 3, as: fx.student,
 			req: get("/app/grades"),
@@ -244,10 +265,10 @@ func (pw *perfWorld) screens(fx *volumeFixtures) []screen {
 				{"small class", fx.teacher, week(fx.smallClass)},
 				{"large class", fx.teacher, week(fx.bigClass)},
 			}},
-		// Three statements a class, the gradebook's own, over the volume
-		// seed's twelve open classes: per class, never per student, and at
+		// Three statements, then three a class, the gradebook's own, over the
+		// busiest teacher's open classes: per class, never per student, and at
 		// most 40 classes (EXPORT_TOO_LARGE).
-		{name: "all-classes export", budget: 3 * time.Second, statements: 39, as: fx.admin, perMinute: 10,
+		{name: "all-classes export", budget: 3 * time.Second, statements: 3 + 3*fx.busiestClasses, as: fx.busiest, perMinute: 10,
 			req: get("/teacher/gradebook/export", "scope", "all", "format", "xlsx", "comments", "true"),
 			sizes: []probe{
 				{"small class", fx.teacher, get("/teacher/gradebook/export", "classId", fx.smallClass, "allTerms", "true")},
