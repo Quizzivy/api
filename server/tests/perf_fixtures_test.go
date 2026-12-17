@@ -69,16 +69,21 @@ func loadVolumeFixtures(t *testing.T, w *world) *volumeFixtures {
 	}
 	fx := &volumeFixtures{}
 	const members = `(SELECT count(*) FROM app.class_members m WHERE m.class_id = c.id)`
+	teacherID := one(t, w, `SELECT c.teacher_id::text FROM app.classes c WHERE c.archived_at IS NULL ORDER BY `+members+` DESC, c.id LIMIT 1`)
+	fx.teacher = signedIn(t, w, one(t, w, `SELECT email FROM app.users WHERE id = $1`, teacherID))
+	// The rate limits are per user, and the test paces calls per client: the
+	// busiest teacher is the same client as the teacher when they are one user.
 	busiestID := one(t, w, `SELECT c.teacher_id::text FROM app.classes c WHERE c.archived_at IS NULL
 		GROUP BY c.teacher_id ORDER BY count(*) DESC, sum(`+members+`) DESC, c.teacher_id LIMIT 1`)
-	fx.busiest = signedIn(t, w, one(t, w, `SELECT email FROM app.users WHERE id = $1`, busiestID))
+	fx.busiest = fx.teacher
+	if busiestID != teacherID {
+		fx.busiest = signedIn(t, w, one(t, w, `SELECT email FROM app.users WHERE id = $1`, busiestID))
+	}
 	n, err := strconv.Atoi(one(t, w, `SELECT count(*)::text FROM app.classes WHERE teacher_id = $1 AND archived_at IS NULL`, busiestID))
 	if err != nil {
 		t.Fatal(err)
 	}
 	fx.busiestClasses = n
-	teacherID := one(t, w, `SELECT c.teacher_id::text FROM app.classes c WHERE c.archived_at IS NULL ORDER BY `+members+` DESC, c.id LIMIT 1`)
-	fx.teacher = signedIn(t, w, one(t, w, `SELECT email FROM app.users WHERE id = $1`, teacherID))
 	fx.otherTeacher = signedIn(t, w, one(t, w, `SELECT u.email FROM app.users u JOIN app.classes c ON c.teacher_id = u.id
 		WHERE u.id <> $1 GROUP BY u.id ORDER BY sum(`+members+`), u.id LIMIT 1`, teacherID))
 	fx.smallClass = one(t, w, `SELECT c.id::text FROM app.classes c WHERE c.teacher_id = $1 ORDER BY `+members+`, c.id LIMIT 1`, teacherID)
