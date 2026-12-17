@@ -9,6 +9,12 @@ name: Deploy
 # a deploy that fails for an infrastructure reason -- an expired key, the box
 # unreachable for a minute -- can be re-run on its own from workflow_dispatch, without
 # paying for twenty minutes of tests that already passed on the same commit.
+#
+# Whatever starts it, it deploys main and nothing else: a dispatch from another
+# ref is refused, and a dispatch from main deploys main's tip once CI has
+# passed on it. The jobs that hold the deploy's secrets run in the GitHub
+# environment `production`, whose deployment branches the owner limits to main
+# (Quizzivy/infra#31), so a workflow pushed on another branch cannot read them.
 on:
   workflow_run:
     workflows: [CI]
@@ -44,6 +50,10 @@ jobs:
     # and the back-merge pull request from main to develop has main as its
     # head. Without this, its CI run deployed the same commit a second time.
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push') }}
+    permissions:
+      contents: read
+      # To find CI's run on main's tip, for a dispatch.
+      actions: read
     outputs:
       sha: ${{ steps.pick.outputs.sha }}
       api: ${{ steps.pick.outputs.api }}
@@ -51,10 +61,14 @@ jobs:
     steps:
       # A CI run that is no longer the tip of main deploys nothing. Re-running
       # an old run to green completes it again, and without this check that
-      # would put an earlier release back into production.
+      # would put an earlier release back into production. A dispatch deploys
+      # main's tip, and only from main and once CI has passed on it: the ref a
+      # dispatch names is whatever its sender chose.
       - id: pick
         env:
           TRIGGER: ${{ github.event_name }}
+          DISPATCHED_FROM: ${{ github.ref }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
           GH_TOKEN: ${{ github.token }}
           API_HOST: ${{ vars.API_HOST }}
         run: |
@@ -69,14 +83,32 @@ jobs:
             "") echo "::notice::API_HOST is not set, so nothing is deployed"; api=false ;;
             *) echo "::error::API_HOST must be vps, not '$host'"; exit 1 ;;
           esac
-          sha="${{ github.event.workflow_run.head_sha || github.sha }}"
-          if [ "$TRIGGER" = workflow_run ] && [ "$api" = true ]; then
-            tip="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
-            if [ "$sha" != "$tip" ]; then
-              echo "::notice::$sha is not the tip of main ($tip); nothing is deployed"
-              api=false
-            fi
-          fi
+          tip="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          case "$TRIGGER" in
+            workflow_run)
+              sha="$RUN_SHA"
+              if [ "$sha" != "$tip" ]; then
+                echo "::notice::$sha is not the tip of main ($tip); nothing is deployed"
+                api=false
+              fi
+              ;;
+            workflow_dispatch)
+              if [ "$DISPATCHED_FROM" != refs/heads/main ]; then
+                echo "::error::a deploy is dispatched from main only, not $DISPATCHED_FROM: production runs what main holds"
+                exit 1
+              fi
+              sha="$tip"
+              passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&status=success&per_page=1" --jq .total_count)"
+              if [ "$passed" = 0 ]; then
+                echo "::error::CI has not passed on $sha, the tip of main; nothing is deployed"
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::Deploy does not run on $TRIGGER"
+              exit 1
+              ;;
+          esac
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "api=$api" >> "$GITHUB_OUTPUT"
           echo "host=$host" >> "$GITHUB_OUTPUT"
@@ -97,6 +129,7 @@ jobs:
     name: API → VPS
     needs: resolve
     if: needs.resolve.outputs.api == 'true' && needs.resolve.outputs.host == 'vps'
+    environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -178,14 +211,14 @@ jobs:
   # ------------------------------------------------------------------- sdk
   # Once the API is live, @quizzivy/sdk moves `latest` to the exact version
   # this commit pins (api/sdk-version), so no client adopts a contract
-  # production lacks (D-081, D-082 (iv)). Only from main: a dispatch from
-  # another ref deploys but promotes nothing. Promote in Quizzivy/sdk is
+  # production lacks (D-081, D-082 (iv)). Promote in Quizzivy/sdk is
   # idempotent and refuses a -dev version. A failed dispatch fails this job,
   # so the run shows it; the owner can then run Promote there by hand.
   sdk:
     name: Promote the SDK
     needs: [resolve, api]
-    if: ${{ !cancelled() && (github.event_name == 'workflow_run' || github.ref == 'refs/heads/main') && needs.resolve.outputs.api == 'true' && needs.api.result == 'success' }}
+    if: ${{ !cancelled() && needs.resolve.outputs.api == 'true' && needs.api.result == 'success' }}
+    environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
