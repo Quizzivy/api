@@ -176,7 +176,7 @@ func TestEveryTeacherListNamesTheKindItLists(t *testing.T) {
 			t.Errorf("GET %s lists unknown kind %q", path, kind)
 		}
 	}
-	if lists != 25 {
-		t.Errorf("%d teacher lists, want 25", lists)
+	if lists != 27 {
+		t.Errorf("%d teacher lists, want 27", lists)
 	}
 }

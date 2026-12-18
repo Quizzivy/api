@@ -110,3 +110,44 @@ func TestWhoNeedsALook(t *testing.T) {
 		}
 	}
 }
+
+func TestALessonsPlaceSkipsWhatHasNoLesson(t *testing.T) {
+	const open = domain.ReleaseOpen
+	course := domain.Taken{Units: []domain.UnitOutline{unit(open, "a", "b"), unit(open), unit(open, "c")}, Taking: ptr(taking(false, nil))}
+	for lesson, want := range map[string]string{"a": "1.1 of 2, then b", "b": "1.2 of 2, then c", "c": "2.1 of 1, then nothing"} {
+		place, ok := course.Place(lesson)
+		next := "nothing"
+		if place.Next != nil {
+			next = place.Next.ID
+		}
+		if got := fmt.Sprintf("%d.%d of %d, then %s", place.UnitNo, place.LessonNo, place.Of, next); !ok || got != want {
+			t.Errorf("%s: %q, want %q", lesson, got, want)
+		}
+	}
+	if _, ok := course.Place("z"); ok {
+		t.Error("a lesson the course does not have has a place")
+	}
+}
+
+func TestAStudentOfTwoClassesCountsOnceWithTheOneThatStartsFirst(t *testing.T) {
+	units := []domain.UnitOutline{unit(domain.ReleaseOpen, "a", "b")}
+	class := func(start domain.Date, given time.Time) domain.FollowedClass {
+		mine := taking(false, nil)
+		mine.StartsOn, mine.AssignedAt = start, given
+		return domain.FollowedClass{Students: []domain.Follower{{Student: domain.Ref{ID: "lan"}, JoinedAt: at(1, 9), Taking: mine}}}
+	}
+	early, late, sameDay := class(on(4), at(2, 9)), class(on(20), at(1, 9)), class(on(4), at(9, 9))
+	for name, c := range map[string]struct {
+		classes []domain.FollowedClass
+		want    int
+	}{
+		"the earlier start":                      {classes: []domain.FollowedClass{late, early}, want: 1},
+		"the one given first, of two that begin": {classes: []domain.FollowedClass{sameDay, early}, want: 1},
+		"a class that has not begun":             {classes: []domain.FollowedClass{late}, want: 0},
+	} {
+		got := domain.Followed{Units: units, Classes: c.classes}.Course(at(10, 9))
+		if got.Students != 1 || got.NeedAttention != c.want {
+			t.Errorf("%s: %+v, want %d needing a look", name, got, c.want)
+		}
+	}
+}
