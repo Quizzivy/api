@@ -1,0 +1,238 @@
+// Package domain holds the courses module's rules: a course, owned by a
+// teacher, is units of ordered lessons that open by rule, and each student's
+// progress through them.
+package domain
+
+import "time"
+
+// ReleaseRule is what opens a unit to a class.
+type ReleaseRule string
+
+const (
+	// ReleaseOpen opens a unit with the course.
+	ReleaseOpen ReleaseRule = "open"
+	// ReleaseAfterPrevious opens it once the unit before it is done.
+	ReleaseAfterPrevious ReleaseRule = "after_previous"
+	// ReleaseOnDate opens it on a date.
+	ReleaseOnDate ReleaseRule = "on_date"
+)
+
+// Pace is how fast a class goes through a course's units.
+type Pace string
+
+const (
+	SelfPaced Pace = "self_paced"
+	// UnitPerWeek also holds each unit back to its week, counted from the
+	// class's start day.
+	UnitPerWeek Pace = "unit_per_week"
+)
+
+// UnitOutline is one unit of a course, in course order. ReleaseOn is set only
+// for ReleaseOnDate.
+type UnitOutline struct {
+	ID        string
+	Rule      ReleaseRule
+	ReleaseOn Date
+	Lessons   []LessonOutline
+}
+
+// LessonOutline is one published lesson of a unit, in unit order. A draft is
+// left out of an outline: no student sees one, and none holds another back.
+type LessonOutline struct {
+	ID          string
+	PublishedAt time.Time
+}
+
+// Date is a calendar day with no time zone. The zero Date is no day.
+type Date struct {
+	Year  int
+	Month time.Month
+	Day   int
+}
+
+func (d Date) in(zone *time.Location) time.Time {
+	return time.Date(d.Year, d.Month, d.Day, 0, 0, 0, 0, zone)
+}
+
+func (d Date) addDays(n int) Date {
+	year, month, day := time.Date(d.Year, d.Month, d.Day+n, 0, 0, 0, 0, time.UTC).Date()
+	return Date{year, month, day}
+}
+
+// Taking is one student's hold on a course: how their class has it, the time
+// zone their days run in, and when they finished each lesson, by lesson id.
+type Taking struct {
+	StartsOn   Date
+	AssignedAt time.Time
+	Pace       Pace
+	Zone       *time.Location
+	Finished   map[string]time.Time
+}
+
+type UnitState string
+
+const (
+	UnitDone   UnitState = "done"
+	UnitOpen   UnitState = "open"
+	UnitLocked UnitState = "locked"
+)
+
+// LockReason is why a unit is locked: the unit before it, a date, or the
+// class's pace.
+type LockReason string
+
+const (
+	LockedAfterUnit LockReason = "after_unit"
+	LockedOnDate    LockReason = "on_date"
+	LockedByPace    LockReason = "pace"
+)
+
+type LessonState string
+
+const (
+	LessonDone LessonState = "done"
+	// LessonCurrent is the first open lesson of the course that is not done.
+	LessonCurrent   LessonState = "current"
+	LessonAvailable LessonState = "available"
+	LessonLocked    LessonState = "locked"
+)
+
+// UnitRelease is where a student stands with one unit. Reason is set only when
+// it is locked, and OpensOn only when a day alone will open it. Lessons holds a
+// state for each lesson of the outline, in its order.
+type UnitRelease struct {
+	State   UnitState
+	Reason  LockReason
+	OpensOn Date
+	Lessons []LessonState
+}
+
+// Release answers what of a course is open to a student at now. It is the only
+// place that decides it: the student's pages, the gate in front of a test and
+// the reach of a lesson's media all ask it.
+//
+// A unit opens when its rule holds, once the class has started and its week has
+// come. Inside an open unit a lesson opens when the ones before it are done.
+// What has opened stays open: a lesson published late joins the course where
+// its teacher put it and locks nothing a student had already reached.
+func Release(units []UnitOutline, taking Taking, now time.Time) []UnitRelease {
+	released := make([]UnitRelease, len(units))
+	start := latest(taking.StartsOn.in(taking.Zone), taking.AssignedAt)
+	var previous opening
+	current := false
+	for i, unit := range units {
+		day, reason := unitDay(unit, taking, i)
+		from := latest(start, day.in(taking.Zone))
+		opened := opening{at: from, ok: !from.After(now)}
+		if unit.Rule == ReleaseAfterPrevious && i > 0 {
+			opened = opening{}
+			if previous.ok {
+				opened = doneSince(units[i-1].Lessons, taking.Finished, latest(from, previous.at), now)
+			}
+		}
+		released[i] = unitRelease(unit, taking.Finished, opened, now, &current)
+		if !opened.ok {
+			released[i].Reason, released[i].OpensOn = lock(units, taking.Finished, i, previous, day, reason)
+		}
+		previous = opened
+	}
+	return released
+}
+
+// opening is the moment something opened, or not ok while it has not.
+type opening struct {
+	at time.Time
+	ok bool
+}
+
+// unitDay is the day that alone would open a unit: the latest of the class's
+// start, the unit's own date and its week.
+func unitDay(unit UnitOutline, taking Taking, i int) (Date, LockReason) {
+	day, reason := taking.StartsOn, LockedOnDate
+	if unit.Rule == ReleaseOnDate && unit.ReleaseOn.in(time.UTC).After(day.in(time.UTC)) {
+		day = unit.ReleaseOn
+	}
+	if taking.Pace == UnitPerWeek {
+		if week := taking.StartsOn.addDays(7 * i); week.in(time.UTC).After(day.in(time.UTC)) {
+			day, reason = week, LockedByPace
+		}
+	}
+	return day, reason
+}
+
+// lock says why a unit is closed. One that waits for the unit before it names
+// no day, since none would open it by itself.
+func lock(units []UnitOutline, finished map[string]time.Time, i int, previous opening, day Date, reason LockReason) (LockReason, Date) {
+	if units[i].Rule == ReleaseAfterPrevious && i > 0 && !(previous.ok && allDone(units[i-1].Lessons, finished)) {
+		return LockedAfterUnit, Date{}
+	}
+	return reason, day
+}
+
+func unitRelease(unit UnitOutline, finished map[string]time.Time, opened opening, now time.Time, current *bool) UnitRelease {
+	released := UnitRelease{State: UnitLocked, Lessons: make([]LessonState, len(unit.Lessons))}
+	if opened.ok {
+		released.State = UnitOpen
+		if len(unit.Lessons) > 0 && allDone(unit.Lessons, finished) {
+			released.State = UnitDone
+		}
+	}
+	for i, lesson := range unit.Lessons {
+		switch {
+		case !finished[lesson.ID].IsZero():
+			released.Lessons[i] = LessonDone
+		case !opened.ok || !doneSince(unit.Lessons[:i], finished, latest(opened.at, lesson.PublishedAt), now).ok:
+			released.Lessons[i] = LessonLocked
+		case !*current:
+			released.Lessons[i], *current = LessonCurrent, true
+		default:
+			released.Lessons[i] = LessonAvailable
+		}
+	}
+	return released
+}
+
+// doneSince answers the first moment, from from to now, at which every lesson
+// published by then was done. Only finishing a lesson can make that true, so
+// from and the moments of finishing are the only ones to try.
+func doneSince(lessons []LessonOutline, finished map[string]time.Time, from, now time.Time) opening {
+	first := opening{}
+	try := func(at time.Time) {
+		if at.Before(from) || at.After(now) || (first.ok && !at.Before(first.at)) {
+			return
+		}
+		for _, lesson := range lessons {
+			done := finished[lesson.ID]
+			if !lesson.PublishedAt.After(at) && (done.IsZero() || done.After(at)) {
+				return
+			}
+		}
+		first = opening{at: at, ok: true}
+	}
+	try(from)
+	for _, lesson := range lessons {
+		if done := finished[lesson.ID]; !done.IsZero() {
+			try(done)
+		}
+	}
+	return first
+}
+
+func allDone(lessons []LessonOutline, finished map[string]time.Time) bool {
+	for _, lesson := range lessons {
+		if finished[lesson.ID].IsZero() {
+			return false
+		}
+	}
+	return true
+}
+
+func latest(times ...time.Time) time.Time {
+	last := times[0]
+	for _, t := range times[1:] {
+		if t.After(last) {
+			last = t
+		}
+	}
+	return last
+}
