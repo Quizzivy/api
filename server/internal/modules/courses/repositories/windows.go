@@ -20,7 +20,8 @@ const extendable = `
 		  JOIN app.course_units u ON u.id = l.unit_id
 		 WHERE a.closed_at IS NULL AND a.closes_at > $1::timestamptz
 		   AND EXISTS (SELECT 1 FROM app.course_classes cc JOIN app.classes c ON c.id = cc.class_id AND c.archived_at IS NULL
-		                WHERE cc.course_id = u.course_id AND c.teacher_id = a.created_by)`
+		                 JOIN app.assignment_classes ac ON ac.class_id = c.id AND ac.assignment_id = a.id
+		                WHERE cc.course_id = u.course_id)`
 
 // ExtendWindows implements domain.Repository.
 func (p *Postgres) ExtendWindows(ctx context.Context, now time.Time) (extended int, busy bool, err error) {

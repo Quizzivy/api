@@ -74,8 +74,8 @@ type Repository interface {
 	Taken(ctx context.Context, studentID, lessonID string) (Taken, error)
 
 	// ExtendWindows gives AssignmentWindow more to every assignment of a test
-	// lesson that is open with less than WindowMargin left, while a class of its
-	// teacher has the course. It is the system's own write, under the
+	// lesson that is open with less than WindowMargin left, while a class it
+	// is for has the course. It is the system's own write, under the
 	// notification scheduler's lock, and answers busy, having written nothing,
 	// while another run holds that.
 	ExtendWindows(ctx context.Context, now time.Time) (extended int, busy bool, err error)

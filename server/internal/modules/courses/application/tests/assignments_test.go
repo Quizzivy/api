@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	assignmentsrepo "quizzivy/internal/modules/assignments/repositories"
 	"quizzivy/internal/modules/courses/application/command"
 	"quizzivy/internal/modules/courses/domain"
 	"quizzivy/internal/platform/db"
@@ -154,6 +155,68 @@ func TestWhatDeliveredADeletedLessonStaysClosedAndOnItsOwn(t *testing.T) {
 		if got := w.delivered(lesson); what == "its test" && got != "Cô An open A1" {
 			t.Errorf("the new test is delivered as %q", got)
 		}
+	}
+}
+
+func TestAClassGivenToAnotherTeacherKeepsItsAssignment(t *testing.T) {
+	w := newWorld(t)
+	course := w.published(w.a, 1)
+	unit := w.read(by(w.a), course).Units[0].ID
+	lesson, class := w.testLesson(w.a, unit), w.class(w.a, "A1")
+	if _, err := w.add(by(w.a), course, settings(day(12, 18), domain.SelfPaced), class); err != nil {
+		t.Fatal(err)
+	}
+	w.exec(`UPDATE app.classes SET teacher_id = $2 WHERE id = $1`, class, w.b)
+	later := w.testLesson(w.a, unit)
+	if got := w.delivered(lesson); got != "Cô An open A1" {
+		t.Errorf("the lesson the class already had is delivered as %q", got)
+	}
+	if got := w.delivered(later); got != "Thầy Bình open A1" {
+		t.Errorf("the lesson published afterwards is delivered as %q", got)
+	}
+	w.remove(w.b, course, class)
+	if got := w.delivered(lesson) + ", " + w.delivered(later); got != "Cô An closed -, Thầy Bình closed -" {
+		t.Errorf("once the class leaves they are %q", got)
+	}
+}
+
+func TestATransferLeavesALessonBothTeachersDeliver(t *testing.T) {
+	w := newWorld(t)
+	course := w.published(w.a, 1)
+	unit := w.read(by(w.a), course).Units[0].ID
+	both := w.testLesson(w.a, unit)
+	for teacher, name := range map[string]string{w.a: "A1", w.b: "B1"} {
+		if _, err := w.add(admin(teacher), course, settings(day(12, 18), domain.SelfPaced), w.class(teacher, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	moved, err := assignmentsrepo.NewPostgres(db.NewContext(w.q.(pgx.Tx))).TransferOwnership(w.ctx, w.a, w.b)
+	if err != nil || moved != 0 {
+		t.Fatalf("the transfer moved %d assignments: %v", moved, err)
+	}
+	if got := w.delivered(both); got != "Cô An open A1, Thầy Bình open B1" {
+		t.Errorf("after the transfer the lesson is delivered as %q", got)
+	}
+	w.exec(`DELETE FROM app.assignments WHERE course_lesson_id = $1 AND created_by = $2`, both, w.b)
+	if moved, err = assignmentsrepo.NewPostgres(db.NewContext(w.q.(pgx.Tx))).TransferOwnership(w.ctx, w.a, w.b); err != nil || moved != 1 {
+		t.Errorf("with nothing in its way the transfer moved %d assignments: %v", moved, err)
+	}
+}
+
+func TestADeletedCourseClosesWhatAnArchivedClassStillHad(t *testing.T) {
+	w := newWorld(t)
+	course := w.published(w.a, 1)
+	lesson, class := w.testLesson(w.a, w.read(by(w.a), course).Units[0].ID), w.class(w.a, "A1")
+	if _, err := w.add(by(w.a), course, settings(day(12, 18), domain.SelfPaced), class); err != nil {
+		t.Fatal(err)
+	}
+	assignment := w.id(`SELECT id::text FROM app.assignments WHERE course_lesson_id = $1`, lesson)
+	w.exec(`UPDATE app.classes SET archived_at = now() WHERE id = $1`, class)
+	if _, err := w.app.Commands.DeleteCourse.Handle(w.ctx, command.DeleteCourse{By: by(w.a), ID: course}); err != nil {
+		t.Fatal(err)
+	}
+	if left := w.id(`SELECT (closed_at IS NOT NULL)::text || ' ' || coalesce(course_lesson_id::text, 'detached') FROM app.assignments WHERE id = $1`, assignment); left != "true detached" {
+		t.Errorf("the assignment is closed and detached: %q", left)
 	}
 }
 

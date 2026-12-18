@@ -220,6 +220,9 @@ func (p *Postgres) DeleteCourse(ctx context.Context, w domain.Write, id string) 
 		if err := assigned(ctx, tx, w.Scope, id); err != nil {
 			return err
 		}
+		if err := p.releaseAll(ctx, tx, w, `u.course_id`, id); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM app.course_classes WHERE course_id = $1::uuid`, id); err != nil {
 			return fmt.Errorf("courses: drop classes: %w", err)
 		}

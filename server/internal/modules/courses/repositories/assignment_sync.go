@@ -89,9 +89,11 @@ func (p *Postgres) deliver(ctx context.Context, tx pgx.Tx, w domain.Write, want 
 	return p.assignments.Target(ctx, tx, w, have.id, want.Delivery)
 }
 
+// leave takes the classes that no longer have the course off the assignments
+// that no published lesson wants, such as one whose lesson went back to draft.
 func (p *Postgres) leave(ctx context.Context, tx pgx.Tx, w domain.Write, courseID string, held map[deliveryKey]delivered) error {
 	for key, have := range held {
-		classes, err := classesTaughtBy(ctx, tx, courseID, key.teacher)
+		classes, err := classesStillWith(ctx, tx, courseID, have.classIDs)
 		if err != nil {
 			return err
 		}
@@ -105,30 +107,35 @@ func (p *Postgres) leave(ctx context.Context, tx pgx.Tx, w domain.Write, courseI
 	return nil
 }
 
-func classesTaughtBy(ctx context.Context, tx pgx.Tx, courseID, teacherID string) ([]string, error) {
-	rows, err := tx.Query(ctx, `SELECT c.id::text FROM app.course_classes cc JOIN app.classes c ON c.id = cc.class_id
-		 WHERE cc.course_id = $1::uuid AND c.teacher_id = $2::uuid ORDER BY c.id`, courseID, teacherID)
+func classesStillWith(ctx context.Context, tx pgx.Tx, courseID string, classIDs []string) ([]string, error) {
+	rows, err := tx.Query(ctx, `SELECT class_id::text FROM app.course_classes
+		 WHERE course_id = $1::uuid AND class_id = ANY($2::uuid[]) ORDER BY class_id`, courseID, classIDs)
 	if err != nil {
-		return nil, fmt.Errorf("courses: read a teacher's classes: %w", err)
+		return nil, fmt.Errorf("courses: read the classes still taught: %w", err)
 	}
 	classes, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		return nil, fmt.Errorf("courses: read a teacher's classes: %w", err)
+		return nil, fmt.Errorf("courses: read the classes still taught: %w", err)
 	}
 	return classes, nil
 }
 
+// wantedBy reads what each published test lesson should be delivered as. A class
+// given to another teacher stays with the assignment it has, where its papers
+// are, and lessons published from then on are the new teacher's.
 func wantedBy(ctx context.Context, tx pgx.Tx, courseID string) ([]wanted, error) {
-	rows, err := tx.Query(ctx, `SELECT l.id::text, c.teacher_id::text, v.id::text, t.id::text, array_agg(c.id::text ORDER BY c.id)
+	rows, err := tx.Query(ctx, `SELECT l.id::text, d.teacher_id::text, v.id::text, t.id::text, array_agg(c.id::text ORDER BY c.id)
 		  FROM app.course_units u
 		  JOIN app.course_lessons l ON l.unit_id = u.id AND l.kind = 'test' AND l.status = 'published'
 		  JOIN app.tests t ON t.id = l.test_id AND t.deleted_at IS NULL AND t.status = 'published'
 		  JOIN app.test_versions v ON v.test_id = t.id AND v.version = t.current_version
 		  JOIN app.course_classes cc ON cc.course_id = u.course_id
 		  JOIN app.classes c ON c.id = cc.class_id
+		 CROSS JOIN LATERAL (SELECT coalesce((SELECT a.created_by FROM app.assignments a JOIN app.assignment_classes ac ON ac.assignment_id = a.id
+		                                       WHERE a.course_lesson_id = l.id AND ac.class_id = c.id ORDER BY a.id LIMIT 1), c.teacher_id) AS teacher_id) d
 		 WHERE u.course_id = $1::uuid
-		 GROUP BY u.ordinal, l.ordinal, l.id, c.teacher_id, v.id, t.id
-		 ORDER BY u.ordinal, l.ordinal, c.teacher_id`, courseID)
+		 GROUP BY u.ordinal, l.ordinal, l.id, d.teacher_id, v.id, t.id
+		 ORDER BY u.ordinal, l.ordinal, d.teacher_id`, courseID)
 	if err != nil {
 		return nil, fmt.Errorf("courses: read test lessons: %w", err)
 	}
