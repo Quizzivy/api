@@ -2102,6 +2102,7 @@
           "MEDIA_TOO_LONG",
           "MEDIA_UNREADABLE",
           "MEDIA_KIND_MISMATCH",
+          "UPLOAD_BUSY",
           "MEDIA_QUOTA_EXCEEDED",
           "IMAGE_DIMENSIONS",
           "SHARE_OWNER_ONLY",
@@ -5009,7 +5010,8 @@
             "type": "string",
             "enum": [
               "image",
-              "audio"
+              "audio",
+              "video"
             ]
           },
           "url": {
@@ -5024,7 +5026,8 @@
               "audio/aac",
               "image/png",
               "image/jpeg",
-              "image/webp"
+              "image/webp",
+              "video/mp4"
             ]
           },
           "bytes": {
@@ -5036,7 +5039,7 @@
               "integer",
               "null"
             ],
-            "description": "Audio only."
+            "description": "Audio and video only."
           },
           "originalFilename": {
             "type": "string"
@@ -5057,7 +5060,7 @@
             ],
             "minimum": 0,
             "maximum": 3,
-            "description": "The default play limit stored with this audio, for a client to\nstart a question's own limit from when it attaches the file; the\nserver applies it to nothing. `0` is unlimited and `null` is not\nset. Always `null` for an image.\n"
+            "description": "The default play limit stored with this audio, for a client to\nstart a question's own limit from when it attaches the file; the\nserver applies it to nothing. `0` is unlimited and `null` is not\nset. Always `null` for an image or a video.\n"
           },
           "width": {
             "type": [
@@ -5065,7 +5068,7 @@
               "null"
             ],
             "minimum": 1,
-            "description": "An image's width in pixels. `null` for audio, and for an image\nwhose header could not be read; `width` and `height` are `null`\ntogether.\n"
+            "description": "An image's width in pixels. `null` for audio and video, and for an image\nwhose header could not be read; `width` and `height` are `null`\ntogether.\n"
           },
           "height": {
             "type": [
@@ -5100,6 +5103,7 @@
           "all",
           "audio",
           "image",
+          "video",
           "unused"
         ],
         "additionalProperties": false,
@@ -5116,6 +5120,10 @@
             "type": "integer",
             "minimum": 0
           },
+          "video": {
+            "type": "integer",
+            "minimum": 0
+          },
           "unused": {
             "type": "integer",
             "minimum": 0
@@ -5124,10 +5132,11 @@
       },
       "MediaUsage": {
         "type": "object",
-        "description": "What the caller's library holds, beside the quota an upload is\nmeasured against. `audioBytes` and `imageBytes` are the files in the\nlibrary, whatever the search and the filters.\n\nA file that was replaced or deleted leaves those two figures but not\nthe quota while anything still uses it: a published test version, or\ncontent of another owner. `heldBytes` is those files, and the quota\ncheck counts `audioBytes + imageBytes + heldBytes`.\n\nSeven days after nothing uses a replaced or deleted file it is removed\nfrom storage for good. `pendingBytes` is the files waiting for that and\n`pendingDeleteAt` the earliest time one of them goes. They count toward\nneither the quota nor the figures above; they are for information.\n\nA server always sends `heldBytes`, `pendingBytes` and `pendingDeleteAt`.\nThey are not required so that a client built for this contract still\nreads a server from before files were kept for the tests that use them,\nwhere a missing figure means none held and none pending.\n",
+        "description": "What the caller's library holds, beside the quota an upload is\nmeasured against. `audioBytes`, `imageBytes` and `videoBytes` are the\nfiles in the library, whatever the search and the filters.\n\nA file that was replaced or deleted leaves those three figures but not\nthe quota while anything still uses it: a published test version, or\ncontent of another owner. `heldBytes` is those files, and the quota\ncheck counts `audioBytes + imageBytes + videoBytes + heldBytes`.\n\nSeven days after nothing uses a replaced or deleted file it is removed\nfrom storage for good. `pendingBytes` is the files waiting for that and\n`pendingDeleteAt` the earliest time one of them goes. They count toward\nneither the quota nor the figures above; they are for information.\n\nA server always sends `heldBytes`, `pendingBytes` and `pendingDeleteAt`.\nThey are not required so that a client built for this contract still\nreads a server from before files were kept for the tests that use them,\nwhere a missing figure means none held and none pending.\n",
         "required": [
           "audioBytes",
           "imageBytes",
+          "videoBytes",
           "quotaBytes"
         ],
         "additionalProperties": false,
@@ -5138,6 +5147,11 @@
             "minimum": 0
           },
           "imageBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "videoBytes": {
             "type": "integer",
             "format": "int64",
             "minimum": 0
@@ -8104,14 +8118,16 @@
       },
       "MediaKind": {
         "type": "string",
+        "description": "`video` belongs to a course's video lesson and to nothing else: a\nquestion, a question group and a word refuse one, so no test a student\ntakes carries it.\n",
         "enum": [
           "image",
-          "audio"
+          "audio",
+          "video"
         ]
       },
       "MediaAsset": {
         "type": "object",
-        "description": "A stored file as a question, a preview and a student's paper carry it.\n`x-media-limits` is what an upload may be (§11.1): audio of at most\n`audioBytes` and `durationMs`, an image of at most `imageBytes`. The\nserver's constants and the web's pre-check are tested against it.\n",
+        "description": "A stored file as a question, a preview and a student's paper carry it.\n`x-media-limits` is what an upload may be (§11.1): audio of at most\n`audioBytes` and `durationMs`, an image of at most `imageBytes`, a\nvideo of at most `videoBytes` and `videoDurationMs`. The server's constants and the web's pre-check are tested against it.\n",
         "required": [
           "id",
           "kind",
@@ -8125,7 +8141,9 @@
         "x-media-limits": {
           "audioBytes": 52428800,
           "imageBytes": 10485760,
-          "durationMs": 300000
+          "durationMs": 300000,
+          "videoBytes": 99614720,
+          "videoDurationMs": 1800000
         },
         "properties": {
           "id": {
@@ -8147,14 +8165,15 @@
               "audio/aac",
               "image/png",
               "image/jpeg",
-              "image/webp"
+              "image/webp",
+              "video/mp4"
             ]
           },
           "bytes": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 52428800,
-            "description": "At most `audioBytes` for audio, and `imageBytes` for an image."
+            "maximum": 99614720,
+            "description": "At most `audioBytes` for audio, `imageBytes` for an image and `videoBytes` for a video."
           },
           "durationMs": {
             "type": [
@@ -8162,8 +8181,8 @@
               "null"
             ],
             "minimum": 1,
-            "maximum": 300000,
-            "description": "Audio only, and always present for audio. Probed server-side (§11.1)."
+            "maximum": 1800000,
+            "description": "Audio and video only, and always present for them: at most\n`durationMs` for audio and `videoDurationMs` for a video. Probed\nserver-side (§11.1).\n"
           },
           "originalFilename": {
             "type": "string"
@@ -25934,15 +25953,15 @@
         "tags": [
           "teacher-media"
         ],
-        "summary": "Upload an audio or image asset",
-        "description": "Upload goes **through the backend** in v1 — volume is low, and the\nbackend must validate anyway. Presigned direct-to-R2 is the P1\noptimisation, and the client contract will not change beyond this one\ncall (§11.1).\n\nThe file part is streamed to disk and never held in memory.\nAudio is mp3 or m4a, at most 50 MB and 5 minutes; an image is png,\njpg or webp, at most 10 MB (`MediaAsset`'s `x-media-limits`).\nValidation order is the audio size → magic bytes → the image size →\nduration, so an oversized upload is cut off before anything is parsed.\n**Never trusts the `Content-Type` header or the file extension**\n(§11.1): the type comes from sniffing, and the duration from probing\nthe container. An image's pixel size is read from its header; an image\nwhose header cannot be read is stored without one.\n\nThe file joins the caller's library, which may hold at most the\ndeployment's quota (`listMedia`'s `usage.quotaBytes`); a file that\nwould take it past the quota is not kept. The quota counts the files\nin the library and the replaced or deleted files that something still\nuses (`usage.heldBytes`).\n\nAssets are immutable. Re-uploading the same file creates a new row with\na new key; it never overwrites (§11.1). That is what lets a version\nsnapshot reference an asset without copying the file.\n",
-        "x-max-body-bytes": 52559872,
+        "summary": "Upload an audio, image or video asset",
+        "description": "Upload goes **through the backend** in v1 — volume is low, and the\nbackend must validate anyway. Presigned direct-to-R2 is the P1\noptimisation, and the client contract will not change beyond this one\ncall (§11.1).\n\nThe file part is streamed to disk and never held in memory.\nAudio is mp3 or m4a, at most 50 MB and 5 minutes; an image is png,\njpg or webp, at most 10 MB; a video is mp4, at most 95 MB and 30\nminutes (`MediaAsset`'s `x-media-limits`). An mp4 file is a video when\nit has a picture track, and audio when it has none. Validation order is\nthe transport size → magic bytes → the size of the kind → duration, so\nan oversized upload is cut off before anything is parsed.\n\nAn mp4 may take 15 minutes to arrive. One upload larger than audio may\nbe is taken at a time; another answers `429 UPLOAD_BUSY`.\n\n**Never trusts the `Content-Type` header or the file extension**\n(§11.1): the type comes from sniffing, and the duration from probing\nthe container. An image's pixel size is read from its header; an image\nwhose header cannot be read is stored without one.\n\nThe file joins the caller's library, which may hold at most the\ndeployment's quota (`listMedia`'s `usage.quotaBytes`); a file that\nwould take it past the quota is not kept. The quota counts the files\nin the library and the replaced or deleted files that something still\nuses (`usage.heldBytes`).\n\nAssets are immutable. Re-uploading the same file creates a new row with\na new key; it never overwrites (§11.1). That is what lets a version\nsnapshot reference an asset without copying the file.\n",
+        "x-max-body-bytes": 99745792,
         "parameters": [
           {
             "name": "defaultMaxPlays",
             "in": "query",
             "required": false,
-            "description": "The default play limit to store with the audio, as\n`LibraryAsset.defaultMaxPlays` reads it; `0` is unlimited. Left\nout, none is set. Audio only: sent with a file that turns out to\nbe an image, the upload is refused and nothing is stored.\n",
+            "description": "The default play limit to store with the audio, as\n`LibraryAsset.defaultMaxPlays` reads it; `0` is unlimited. Left\nout, none is set. Audio only: sent with a file that turns out to\nbe an image or a video, the upload is refused and nothing is\nstored.\n",
             "schema": {
               "type": "integer",
               "minimum": 0,
@@ -25994,7 +26013,7 @@
             }
           },
           "413": {
-            "description": "`MEDIA_TOO_LARGE` — over 50 MB, or an image over 10 MB (§11.1).\nThe message names the limit that was passed.\n",
+            "description": "`MEDIA_TOO_LARGE` — audio over 50 MB, an image over 10 MB or a\nvideo over 95 MB (§11.1). The message names the limit that was\npassed.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -26004,7 +26023,27 @@
             }
           },
           "415": {
-            "description": "`MEDIA_TYPE_UNSUPPORTED` (not mp3/m4a — §11.1 and §17.3),\n`MEDIA_TOO_LONG` (over 5 minutes), or `MEDIA_UNREADABLE` (sniffed\ncorrectly but the duration could not be probed — rejected rather\nthan stored with an unknown duration).\n",
+            "description": "`MEDIA_TYPE_UNSUPPORTED` (none of the types above — §11.1 and\n§17.3), `MEDIA_TOO_LONG` (audio over 5 minutes, or a video over\n30), or `MEDIA_UNREADABLE` (sniffed\ncorrectly but the duration could not be probed — rejected rather\nthan stored with an unknown duration).\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`UPLOAD_BUSY` — the server is taking another large video. Nothing\nwas stored; the same upload may be sent again after `Retry-After`.\n",
+            "headers": {
+              "Retry-After": {
+                "required": true,
+                "description": "Seconds until the caller may try again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -26036,8 +26075,8 @@
           "teacher-media"
         ],
         "summary": "Replace a library file without changing published versions",
-        "description": "Creates a new immutable file of the same kind, retaining the old owner's\ndisplay name and default play limit. Repoints that owner's editable\nquestions and bank or draft-owned groups atomically. Published versions,\nother owners' rows and import review documents retain the old live file.\nThe old file leaves the library but remains readable and bindable.\n\nWhat becomes of the old file is `previous`. While a published version or\nanother owner's content still uses it, it stays in storage and keeps\ncounting toward the owner's quota (`listMedia`'s `usage.heldBytes`).\nSeven days after nothing uses it, it is removed from storage for good;\nnothing restores it, and `previous.url` is the chance to download it.\nMissing, foreign, deleted and already replaced IDs answer the same 404\nbefore multipart bytes are read, after routing, authentication and header validation.\nAudio is mp3 or m4a, at most 50 MB and 5 minutes; an image is png,\njpg or webp, at most 10 MB (MediaAsset's x-media-limits). Identification\nand streamed validation match uploadMedia; kind is checked before storage.\nQuota is the old owner's: the library with the new file in it, and the\nold file only while something still uses it, so a replacement that\npublished versions hold needs room for both files. Every changed group\nrevision advances once, so cached question and group data must be reloaded.\nA caller may replace ten files a minute and sixty an hour; beyond that\nthe answer is 429 with `Retry-After`, before the file is read.\nThis operation is not idempotent. An uncertain commit or a committed\nreplacement whose response fails returns an internal error and retains\nthe new object; retrying the old ID may answer 404. Failed storage\ncompensation also returns an internal error, without public internal details.\n",
-        "x-max-body-bytes": 52559872,
+        "description": "Creates a new immutable file of the same kind, retaining the old owner's\ndisplay name and default play limit. Repoints that owner's editable\nquestions and bank or draft-owned groups atomically. Published versions,\nother owners' rows and import review documents retain the old live file.\nThe old file leaves the library but remains readable and bindable.\n\nWhat becomes of the old file is `previous`. While a published version or\nanother owner's content still uses it, it stays in storage and keeps\ncounting toward the owner's quota (`listMedia`'s `usage.heldBytes`).\nSeven days after nothing uses it, it is removed from storage for good;\nnothing restores it, and `previous.url` is the chance to download it.\nMissing, foreign, deleted and already replaced IDs answer the same 404\nbefore multipart bytes are read, after routing, authentication and header validation.\nThe types and limits are uploadMedia's (MediaAsset's x-media-limits), and\nso are identification, streamed validation, the time an mp4 may take and\n`429 UPLOAD_BUSY`; kind is checked before storage.\nQuota is the old owner's: the library with the new file in it, and the\nold file only while something still uses it, so a replacement that\npublished versions hold needs room for both files. Every changed group\nrevision advances once, so cached question and group data must be reloaded.\nA caller may replace ten files a minute and sixty an hour; beyond that\nthe answer is 429 with `Retry-After`, before the file is read.\nThis operation is not idempotent. An uncertain commit or a committed\nreplacement whose response fails returns an internal error and retains\nthe new object; retrying the old ID may answer 404. Failed storage\ncompensation also returns an internal error, without public internal details.\n",
+        "x-max-body-bytes": 99745792,
         "requestBody": {
           "required": true,
           "content": {
@@ -26085,7 +26124,7 @@
             }
           },
           "413": {
-            "description": "`MEDIA_TOO_LARGE` — over 50 MB, or an image over 10 MB (§11.1).\nThe message names the limit that was passed.\n",
+            "description": "`MEDIA_TOO_LARGE` — audio over 50 MB, an image over 10 MB or a\nvideo over 95 MB (§11.1). The message names the limit that was\npassed.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -26095,7 +26134,7 @@
             }
           },
           "415": {
-            "description": "`MEDIA_TYPE_UNSUPPORTED` (not mp3/m4a — §11.1 and §17.3),\n`MEDIA_TOO_LONG` (over 5 minutes), or `MEDIA_UNREADABLE` (sniffed\ncorrectly but the duration could not be probed — rejected rather\nthan stored with an unknown duration). `MEDIA_KIND_MISMATCH` means\nthe identified file differs from the old asset's kind.\n",
+            "description": "`MEDIA_TYPE_UNSUPPORTED` (none of the types above — §11.1 and\n§17.3), `MEDIA_TOO_LONG` (audio over 5 minutes, or a video over\n30), or `MEDIA_UNREADABLE` (sniffed\ncorrectly but the duration could not be probed — rejected rather\nthan stored with an unknown duration). `MEDIA_KIND_MISMATCH` means\nthe identified file differs from the old asset's kind.\n",
             "content": {
               "application/json": {
                 "schema": {
