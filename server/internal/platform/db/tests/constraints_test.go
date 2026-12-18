@@ -2547,3 +2547,252 @@ func TestTheTimetableKeepsItsAuthorsAndItsStudents(t *testing.T) {
 		})
 	}
 }
+
+func newWordList(t *testing.T, tx *sql.Tx, owner string) string {
+	t.Helper()
+	var id string
+	if err := tx.QueryRow(`INSERT INTO app.word_lists (owner_id, name, level, created_by)
+		VALUES ($1, 'Unit 1: Family', 'b1', $1) RETURNING id`, owner).Scan(&id); err != nil {
+		t.Fatalf("word list: %v", err)
+	}
+	return id
+}
+
+func newWord(t *testing.T, tx *sql.Tx, list, term string, ordinal int) string {
+	t.Helper()
+	var id string
+	if err := tx.QueryRow(`INSERT INTO app.words (list_id, ordinal, term) VALUES ($1, $2, $3) RETURNING id`,
+		list, ordinal, term).Scan(&id); err != nil {
+		t.Fatalf("word %q: %v", term, err)
+	}
+	return id
+}
+
+// TestAWordListIsNamedAndHasOneLevelOrNone fails when app.word_lists (00183)
+// takes a blank or long name, a level outside R4's set, a range among them
+// (O-R10.4), or a long description.
+func TestAWordListIsNamedAndHasOneLevelOrNone(t *testing.T) {
+	list := func(name, level, description string) string {
+		return `INSERT INTO app.word_lists (owner_id, name, level, description, created_by)
+			VALUES ($1, ` + name + `, ` + level + `, ` + description + `, $1)`
+	}
+	for _, c := range []timetableRefusal{
+		{"word_lists_name_check", list(`'   '`, `NULL`, `NULL`)},
+		{"word_lists_name_check", list(`repeat('a', 121)`, `NULL`, `NULL`)},
+		{"word_lists_level_check", list(`'Từ vựng'`, `'b1-b2'`, `NULL`)},
+		{"word_lists_level_check", list(`'Từ vựng'`, `'B1'`, `NULL`)},
+		{"word_lists_description_check", list(`'Từ vựng'`, `NULL`, `repeat('a', 501)`)},
+	} {
+		withTx(t, migrated(t), func(tx *sql.Tx, f fixture) { rejectsWith(t, tx, c.constraint, c.insert, f.adminID) })
+	}
+	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+		mustExec(t, tx, list(`repeat('ạ', 120)`, `'pre_a1'`, `repeat('ạ', 500)`), f.adminID)
+		mustExec(t, tx, list(`'Từ vựng'`, `NULL`, `NULL`), f.adminID)
+	})
+}
+
+// TestAWordIsOneTermOfItsListWithAnAudioRecordingOrNone fails when app.words
+// (00184) takes a term its list already has in another case, a part of speech
+// the import does not know, text past its length, an asset without its kind,
+// or a recording that is not audio; and when two lists cannot hold one term,
+// or two words cannot swap places inside a transaction.
+func TestAWordIsOneTermOfItsListWithAnAudioRecordingOrNone(t *testing.T) {
+	word := func(term, part, meaning, example string) string {
+		return `INSERT INTO app.words (list_id, ordinal, term, part_of_speech, meaning, example)
+			VALUES ($1, 1, ` + term + `, ` + part + `, ` + meaning + `, ` + example + `)`
+	}
+	for _, c := range []timetableRefusal{
+		{"words_list_term_key", word(`'SIBLING'`, `NULL`, `NULL`, `NULL`)},
+		{"words_term_check", word(`' '`, `NULL`, `NULL`, `NULL`)},
+		{"words_term_check", word(`repeat('a', 121)`, `NULL`, `NULL`, `NULL`)},
+		{"words_part_of_speech_check", word(`'cousin'`, `'pronoun'`, `NULL`, `NULL`)},
+		{"words_meaning_check", word(`'cousin'`, `NULL`, `repeat('a', 301)`, `NULL`)},
+		{"words_example_check", word(`'cousin'`, `NULL`, `NULL`, `repeat('a', 501)`)},
+		{"words_ordinal_check", `INSERT INTO app.words (list_id, ordinal, term) VALUES ($1, -1, 'cousin')`},
+		{"words_list_ordinal_key", `INSERT INTO app.words (list_id, ordinal, term) VALUES ($1, 0, 'cousin')`},
+	} {
+		withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+			list := newWordList(t, tx, f.adminID)
+			newWord(t, tx, list, "sibling", 0)
+			rejectsWith(t, tx, c.constraint, c.insert, list)
+		})
+	}
+
+	asset := func(t *testing.T, tx *sql.Tx, owner, kind string) string {
+		t.Helper()
+		var id string
+		if err := tx.QueryRow(`INSERT INTO app.media_assets
+			  (kind, storage_key, mime_type, bytes, duration_ms, original_filename, checksum_sha256, uploaded_by, owner_id)
+			VALUES ($1::app.media_kind, 'media/' || uuidv7(), CASE $1 WHEN 'audio' THEN 'audio/mpeg' ELSE 'image/png' END, 1024,
+			  CASE $1 WHEN 'audio' THEN 1200 END, 'tệp', repeat('x', 32)::bytea, $2, $2) RETURNING id`, kind, owner).Scan(&id); err != nil {
+			t.Fatalf("asset: %v", err)
+		}
+		return id
+	}
+	const spoken = `INSERT INTO app.words (list_id, ordinal, term, audio_asset_id, audio_asset_kind)
+		VALUES ($1, 0, 'cousin', $2, $3::app.media_kind)`
+	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+		rejectsWith(t, tx, "words_audio_is_audio", spoken, newWordList(t, tx, f.adminID), asset(t, tx, f.adminID, "image"), "image")
+	})
+	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+		rejectsWith(t, tx, "words_audio_fkey", spoken, newWordList(t, tx, f.adminID), asset(t, tx, f.adminID, "image"), "audio")
+	})
+	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+		rejectsWith(t, tx, "words_audio_pair", spoken, newWordList(t, tx, f.adminID), asset(t, tx, f.adminID, "audio"), nil)
+	})
+	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+		recording := asset(t, tx, f.adminID, "audio")
+		mustExec(t, tx, spoken, newWordList(t, tx, f.adminID), recording, "audio")
+		rejectsWith(t, tx, "words_audio_fkey", `DELETE FROM app.media_assets WHERE id = $1`, recording)
+	})
+
+	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+		list := newWordList(t, tx, f.adminID)
+		first, second := newWord(t, tx, list, "sibling", 0), newWord(t, tx, list, "cousin", 1)
+		newWord(t, tx, newWordList(t, tx, f.adminID), "Sibling", 0)
+		mustExec(t, tx, `SET CONSTRAINTS app.words_list_ordinal_key DEFERRED`)
+		mustExec(t, tx, `UPDATE app.words SET ordinal = 1 WHERE id = $1`, first)
+		mustExec(t, tx, `UPDATE app.words SET ordinal = 0 WHERE id = $1`, second)
+		mustExec(t, tx, `SET CONSTRAINTS app.words_list_ordinal_key IMMEDIATE`)
+	})
+}
+
+// TestAClassHasAListOnceWithAnAllowanceTheDialogOffers fails when
+// app.flashcard_assignments (00185) takes a list twice for a class or an
+// allowance the dialog does not offer, when its defaults are not ten words a
+// day with the reminder on, or when a list a class has can be purged.
+func TestAClassHasAListOnceWithAnAllowanceTheDialogOffers(t *testing.T) {
+	const assign = `INSERT INTO app.flashcard_assignments (word_list_id, class_id, assigned_by) VALUES ($1, $2, $3)`
+	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+		rejectsWith(t, tx, "flashcard_assignments_new_words_per_day_check",
+			`INSERT INTO app.flashcard_assignments (word_list_id, class_id, assigned_by, new_words_per_day) VALUES ($1, $2, $3, 12)`,
+			newWordList(t, tx, f.adminID), f.classID, f.adminID)
+	})
+	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+		list := newWordList(t, tx, f.adminID)
+		mustExec(t, tx, assign, list, f.classID, f.adminID)
+		var settings string
+		if err := tx.QueryRow(`SELECT new_words_per_day || '|' || daily_reminder FROM app.flashcard_assignments WHERE word_list_id = $1`,
+			list).Scan(&settings); err != nil || settings != "10|true" {
+			t.Errorf("an assignment's defaults are %q (%v), want 10|true", settings, err)
+		}
+		rejectsWith(t, tx, "flashcard_assignments_list_class_key", assign, list, f.classID, f.adminID)
+	})
+	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+		list := newWordList(t, tx, f.adminID)
+		mustExec(t, tx, assign, list, f.classID, f.adminID)
+		rejectsWith(t, tx, "flashcard_assignments_word_list_id_fkey", `DELETE FROM app.word_lists WHERE id = $1`, list)
+	})
+}
+
+const reviewed = `INSERT INTO app.word_reviews
+	  (student_id, word_id, ease, interval_days, repetitions, lapses, due_at, last_grade, last_review_id, first_reviewed_at, last_reviewed_at)
+	VALUES ($1, $2, 2.50, 3, 1, 0, now() + interval '3 days', 3, uuidv7(), now(), now())`
+
+// TestAReviewsStateStaysInTheSchedulersRange fails when app.word_reviews
+// (00186) takes an ease, an interval, a count or a grade the scheduler never
+// writes, or a second row for one student and word; and when
+// app.practice_days (00187) takes a day without a review or the same day
+// twice.
+func TestAReviewsStateStaysInTheSchedulersRange(t *testing.T) {
+	for _, c := range []struct{ constraint, set string }{
+		{"word_reviews_ease_check", `ease = 1.29`},
+		{"word_reviews_ease_check", `ease = 3.01`},
+		{"word_reviews_interval_days_check", `interval_days = -1`},
+		{"word_reviews_interval_days_check", `interval_days = 366`},
+		{"word_reviews_repetitions_check", `repetitions = -1`},
+		{"word_reviews_lapses_check", `lapses = -1`},
+		{"word_reviews_last_grade_check", `last_grade = 0`},
+		{"word_reviews_last_grade_check", `last_grade = 5`},
+	} {
+		withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+			mustExec(t, tx, reviewed, f.studentID, newWord(t, tx, newWordList(t, tx, f.adminID), "sibling", 0))
+			rejectsWith(t, tx, c.constraint, `UPDATE app.word_reviews SET `+c.set+` WHERE student_id = $1`, f.studentID)
+		})
+	}
+	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+		word := newWord(t, tx, newWordList(t, tx, f.adminID), "sibling", 0)
+		mustExec(t, tx, reviewed, f.studentID, word)
+		mustExec(t, tx, `UPDATE app.word_reviews SET ease = 1.30, interval_days = 0 WHERE word_id = $1`, word)
+		mustExec(t, tx, `UPDATE app.word_reviews SET ease = 3.00, interval_days = 365 WHERE word_id = $1`, word)
+		rejectsWith(t, tx, "word_reviews_pkey", reviewed, f.studentID, word)
+	})
+	const day = `INSERT INTO app.practice_days (student_id, day, reviews) VALUES ($1, DATE '2026-12-18', $2)`
+	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+		rejectsWith(t, tx, "practice_days_reviews_check", day, f.studentID, 0)
+	})
+	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+		mustExec(t, tx, day, f.studentID, 1)
+		rejectsWith(t, tx, "practice_days_pkey", day, f.studentID, 2)
+	})
+}
+
+// TestWhatAStudentLearnedOutlivesTheClassAndGoesWithTheWord fails when a
+// class's delete is refused by its flashcards or takes its students' progress
+// with it, when a deleted word leaves its review state or takes a practised
+// day back, and when deleting a student is refused by what they practised.
+func TestWhatAStudentLearnedOutlivesTheClassAndGoesWithTheWord(t *testing.T) {
+	left := func(t *testing.T, tx *sql.Tx, student string) string {
+		t.Helper()
+		var n string
+		if err := tx.QueryRow(`SELECT (SELECT count(*) FROM app.word_reviews WHERE student_id = $1) || '|' ||
+			(SELECT count(*) FROM app.practice_days WHERE student_id = $1)`, student).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+		list := newWordList(t, tx, f.adminID)
+		word := newWord(t, tx, list, "sibling", 0)
+		mustExec(t, tx, `INSERT INTO app.flashcard_assignments (word_list_id, class_id, assigned_by) VALUES ($1, $2, $3)`, list, f.classID, f.adminID)
+		mustExec(t, tx, reviewed, f.studentID, word)
+		mustExec(t, tx, `INSERT INTO app.practice_days (student_id, day, reviews) VALUES ($1, DATE '2026-12-18', 1)`, f.studentID)
+
+		mustExec(t, tx, `DELETE FROM app.classes WHERE id = $1`, f.classID)
+		var assigned int
+		if err := tx.QueryRow(`SELECT count(*) FROM app.flashcard_assignments WHERE word_list_id = $1`, list).Scan(&assigned); err != nil || assigned != 0 {
+			t.Errorf("a deleted class left %d flashcard assignments (%v)", assigned, err)
+		}
+		if got := left(t, tx, f.studentID); got != "1|1" {
+			t.Errorf("after the class is deleted reviews|days = %s, want 1|1", got)
+		}
+		mustExec(t, tx, `DELETE FROM app.words WHERE id = $1`, word)
+		if got := left(t, tx, f.studentID); got != "0|1" {
+			t.Errorf("after the word is deleted reviews|days = %s, want 0|1", got)
+		}
+		mustExec(t, tx, reviewed, f.studentID, newWord(t, tx, list, "cousin", 0))
+		mustExec(t, tx, `DELETE FROM app.users WHERE id = $1`, f.studentID)
+		if got := left(t, tx, f.studentID); got != "0|0" {
+			t.Errorf("after the student is deleted reviews|days = %s, want 0|0", got)
+		}
+	})
+}
+
+// TestAWordListKeepsItsOwnerAndWhoeverAssignedIt fails when a key from the
+// vocabulary tables to a teacher's account is anything but RESTRICT, or when
+// losing the last editor's account is refused or takes the list.
+func TestAWordListKeepsItsOwnerAndWhoeverAssignedIt(t *testing.T) {
+	for constraint, hold := range map[string]string{
+		"word_lists_owner_id_fkey":   `INSERT INTO app.word_lists (owner_id, name, created_by) VALUES ($1, 'Từ vựng', $2)`,
+		"word_lists_created_by_fkey": `INSERT INTO app.word_lists (owner_id, name, created_by) VALUES ($2, 'Từ vựng', $1)`,
+	} {
+		withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+			mustExec(t, tx, hold, f.studentID, f.adminID)
+			rejectsWith(t, tx, constraint, `DELETE FROM app.users WHERE id = $1`, f.studentID)
+		})
+	}
+	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+		mustExec(t, tx, `INSERT INTO app.flashcard_assignments (word_list_id, class_id, assigned_by) VALUES ($1, $2, $3)`,
+			newWordList(t, tx, f.adminID), f.classID, f.studentID)
+		rejectsWith(t, tx, "flashcard_assignments_assigned_by_fkey", `DELETE FROM app.users WHERE id = $1`, f.studentID)
+	})
+	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+		list := newWordList(t, tx, f.adminID)
+		mustExec(t, tx, `UPDATE app.word_lists SET updated_by = $2 WHERE id = $1`, list, f.studentID)
+		mustExec(t, tx, `DELETE FROM app.users WHERE id = $1`, f.studentID)
+		var kept bool
+		if err := tx.QueryRow(`SELECT updated_by IS NULL FROM app.word_lists WHERE id = $1`, list).Scan(&kept); err != nil || !kept {
+			t.Errorf("the list after its last editor's account is deleted: no editor = %v (%v), want it kept without one", kept, err)
+		}
+	})
+}

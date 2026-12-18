@@ -150,8 +150,19 @@ func TestARunAnotherMachineHeldIsTriedAgainAfterTheBusyPause(t *testing.T) {
 	runSchedule(t, s, jobs.NotifySchedule{Idle: time.Hour, Retry: time.Hour, Busy: 50 * time.Millisecond, Floor: time.Millisecond})
 	waitRun(t, s, time.Second)
 	waitRun(t, s, time.Second)
-	if _, reads := s.counts(); reads != 1 {
-		t.Errorf("reads=%d: a busy run read its next moment, want the second run alone to", reads)
+	// The read follows the run it belongs to, so it is waited for, and its now
+	// names the run that made it.
+	var read time.Time
+	select {
+	case read = <-s.readAt:
+	case <-time.After(time.Second):
+		t.Fatal("the second run did not read its next moment")
+	}
+	s.mu.Lock()
+	second := s.runAt[1]
+	s.mu.Unlock()
+	if !read.Equal(second) {
+		t.Errorf("the first read was as of %s, want the second run's now %s: a busy run read its next moment", read, second)
 	}
 }
 

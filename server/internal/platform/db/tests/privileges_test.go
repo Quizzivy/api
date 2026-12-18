@@ -635,3 +635,28 @@ func TestTheTimetableTablesHoldWhatT_R8_2Grants(t *testing.T) {
 		}
 	}
 }
+
+// TestTheVocabularyTablesHoldWhatT_R10_1Grants pins 00183 to 00187:
+// quizzivy_app reads, adds, changes and removes lists, words, assignments and
+// review state, takes no practised day back, and truncates nothing;
+// quizzivy_maintenance holds nothing until T-R10.8a's grant.
+func TestTheVocabularyTablesHoldWhatT_R10_1Grants(t *testing.T) {
+	conn := migrated(t)
+	for table, deletes := range map[string]bool{
+		"app.word_lists": true, "app.words": true, "app.flashcard_assignments": true, "app.word_reviews": true, "app.practice_days": false,
+	} {
+		for priv, want := range map[string]bool{"SELECT": true, "INSERT": true, "UPDATE": true, "DELETE": deletes, "TRUNCATE": false} {
+			if got := hasTablePrivilege(t, conn, appRole, table, priv); got != want {
+				t.Errorf("%s %s on %s = %v, want %v", appRole, priv, table, got, want)
+			}
+		}
+		var holds bool
+		if err := conn.QueryRow(`SELECT has_any_column_privilege($1, $2, 'SELECT, INSERT, UPDATE, REFERENCES')
+			OR has_table_privilege($1, $2, 'DELETE, TRUNCATE, TRIGGER')`, maintenanceRole, table).Scan(&holds); err != nil {
+			t.Fatal(err)
+		}
+		if holds {
+			t.Errorf("%s holds a privilege on %s; no maintenance command reads or writes it", maintenanceRole, table)
+		}
+	}
+}

@@ -28,6 +28,7 @@ var userReferences = map[string]domain.Reference{
 	"conversations_colleague_low_id_fkey":     domain.ReferencedByMessages,
 	"conversations_staff_id_fkey":             domain.ReferencedByMessages,
 	"conversations_student_id_fkey":           domain.ReferencedByMessages,
+	"flashcard_assignments_assigned_by_fkey":  domain.ReferencedByAssignments,
 	"media_assets_owner_id_fkey":              domain.ReferencedByOwnedContent,
 	"media_assets_uploaded_by_fkey":           domain.ReferencedByOwnedContent,
 	"message_attachments_uploaded_by_fkey":    domain.ReferencedByMessages,
@@ -50,6 +51,8 @@ var userReferences = map[string]domain.Reference{
 	"word_import_source_sets_created_by_fkey": domain.ReferencedByOwnedContent,
 	"word_import_sources_uploaded_by_fkey":    domain.ReferencedByOwnedContent,
 	"word_imports_created_by_fkey":            domain.ReferencedByOwnedContent,
+	"word_lists_created_by_fkey":              domain.ReferencedByOwnedContent,
+	"word_lists_owner_id_fkey":                domain.ReferencedByOwnedContent,
 }
 
 // UserReferencedBy names what a foreign key to app.users holds when it refuses
