@@ -25,8 +25,10 @@ func TestDeleteMediaReportsBothPublishedAndGroupReferences(t *testing.T) {
 			t.Fatal("delete lost request identity")
 		}
 		return domain.Retired{}, &domain.ReferencedError{
-			Tests:  []domain.TestRef{{ID: testRef, Title: "Published", Version: 2}},
-			Groups: []domain.GroupRef{{ID: group.String(), Title: "Shared context", TestID: &testRef}},
+			Tests:   []domain.TestRef{{ID: testRef, Title: "Published", Version: 2}},
+			Groups:  []domain.GroupRef{{ID: group.String(), Title: "Shared context", TestID: &testRef}},
+			Words:   []domain.WordRef{{ID: testRef, Term: "cat", ListID: group.String(), ListName: "Animals"}},
+			Lessons: []domain.LessonRef{{ID: testRef, Title: "Nghe", CourseID: group.String(), CourseTitle: "Starters"}},
 		}
 	})}}
 	transport := mediahttp.NewMedia(app)
@@ -52,8 +54,10 @@ func TestDeleteMediaReportsBothPublishedAndGroupReferences(t *testing.T) {
 		Error struct {
 			Code    string `json:"code"`
 			Details struct {
-				Tests  []openapi.ReferencingTest  `json:"tests"`
-				Groups []openapi.ReferencingGroup `json:"groups"`
+				Tests   []openapi.ReferencingTest   `json:"tests"`
+				Groups  []openapi.ReferencingGroup  `json:"groups"`
+				Words   []openapi.ReferencingWord   `json:"words"`
+				Lessons []openapi.ReferencingLesson `json:"lessons"`
 			} `json:"details"`
 		} `json:"error"`
 	}
@@ -62,6 +66,11 @@ func TestDeleteMediaReportsBothPublishedAndGroupReferences(t *testing.T) {
 	}
 	if body.Error.Code != "MEDIA_REFERENCED" || len(body.Error.Details.Tests) != 1 || len(body.Error.Details.Groups) != 1 {
 		t.Fatalf("missing protected references: %s", response.Body.String())
+	}
+	if words, lessons := body.Error.Details.Words, body.Error.Details.Lessons; len(words) != 1 || len(lessons) != 1 ||
+		words[0] != (openapi.ReferencingWord{Id: testID, Term: "cat", ListId: group, ListName: "Animals"}) ||
+		lessons[0] != (openapi.ReferencingLesson{Id: testID, Title: "Nghe", CourseId: group, CourseTitle: "Starters"}) {
+		t.Fatalf("wrong word or lesson: %s", response.Body.String())
 	}
 	ref := body.Error.Details.Groups[0]
 	if ref.Id != group || ref.TestId == nil || *ref.TestId != testID {

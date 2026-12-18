@@ -17,10 +17,28 @@ type VersionUses struct {
 	Count int
 }
 
-// ReferencedError is ErrReferenced carrying the versions and independent groups that prevent deletion.
+// ReferencedError is ErrReferenced carrying the versions, independent groups, words and lessons that prevent deletion.
 type ReferencedError struct {
-	Tests  []TestRef
-	Groups []GroupRef
+	Tests   []TestRef
+	Groups  []GroupRef
+	Words   []WordRef
+	Lessons []LessonRef
+}
+
+// WordRef names a word whose recording an asset is, with its list.
+type WordRef struct{ ID, Term, ListID, ListName string }
+
+// LessonRef names a lesson that plays an asset or shows it in its body, with
+// its course.
+type LessonRef struct{ ID, Title, CourseID, CourseTitle string }
+
+// CourseUses is the words and lessons that use one asset: Words and Lessons
+// name those of the asset's own owner, and the counts are every owner's.
+type CourseUses struct {
+	WordCount   int
+	LessonCount int
+	Words       []WordRef
+	Lessons     []LessonRef
 }
 
 // GroupRef names an independent group that owns a material or member reference to an asset.

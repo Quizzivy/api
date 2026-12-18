@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"quizzivy/internal/core/adapters"
 	"quizzivy/internal/modules/vocabulary/application"
 	"quizzivy/internal/modules/vocabulary/application/command"
 	"quizzivy/internal/modules/vocabulary/application/query"
@@ -52,7 +53,7 @@ func newWorld(t *testing.T) *world {
 	}
 	t.Cleanup(func() { _ = tx.Rollback(ctx) })
 	w := &world{t: t, tx: tx, audio: recordings{}, now: time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)}
-	w.app = application.New(repositories.NewPostgres(db.NewContext(tx))).WithRecordings(w.audio)
+	w.app = application.New(repositories.NewPostgres(db.NewContext(tx)).WithFiles(adapters.RecordingFiles{})).WithRecordings(w.audio)
 	w.app.SetClock(func() time.Time { return w.now })
 	w.a, w.b = w.user("teacher", "Cô An"), w.user("teacher", "Thầy Bình")
 	return w

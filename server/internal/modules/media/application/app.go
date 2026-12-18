@@ -56,6 +56,13 @@ func (a *Application) WithOwnerQuota(bytes int64) *Application {
 	return a
 }
 
+// WithStudentReach adds a kind of content through which a student reaches an
+// asset, beside their own attempts.
+func (a *Application) WithStudentReach(reach ports.StudentReach) *Application {
+	a.service.Reach = append(a.service.Reach, reach)
+	return a
+}
+
 type Commands struct {
 	Replace cqrs.CommandHandler[command.Replace, domain.ReplaceResult]
 	Delete  cqrs.CommandHandler[command.Delete, domain.Retired]

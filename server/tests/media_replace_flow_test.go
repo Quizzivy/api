@@ -5,6 +5,7 @@ package e2e
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"quizzivy/internal/platform/config"
@@ -40,7 +41,8 @@ func TestMediaReplacementWholeApplicationRetainsOwnerAndOldObject(t *testing.T) 
 	if previous := result["previous"].(map[string]any); id(previous) != id(old) || len(previous) != 5 || previous["deleteAt"] == nil || len(previous["usedIn"].([]any)) != 0 {
 		t.Fatalf("the old file is answered as %v, want its id, size, URL, no test and a removal time", previous)
 	}
-	if id(asset) == id(old) || asset["displayName"] != "Tên được giữ" || asset["originalFilename"] != "mới.png" || repointed["questions"] != float64(1) || repointed["groups"] != float64(0) || left["questions"] != float64(0) || left["groups"] != float64(0) || len(repointed) != 2 || len(left) != 2 {
+	if id(asset) == id(old) || asset["displayName"] != "Tên được giữ" || asset["originalFilename"] != "mới.png" ||
+		fmt.Sprint(repointed) != "map[groups:0 lessons:0 questions:1 words:0]" || fmt.Sprint(left) != "map[groups:0 lessons:0 questions:0 words:0]" {
 		t.Fatal("replacement identity, metadata or counts differ")
 	}
 	if updated := teacher.must(http.StatusOK, http.MethodGet, "/teacher/questions/"+id(question), nil); id(updated["media"].(map[string]any)) != id(asset) {

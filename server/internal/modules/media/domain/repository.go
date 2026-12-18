@@ -28,6 +28,8 @@ type Repository interface {
 	QuestionCounts(ctx context.Context, assetIDs []string) (map[string]int, error)
 	SoftDelete(ctx context.Context, in DeleteInput) (Retired, error)
 	VersionUses(ctx context.Context, assetIDs []string) (map[string]VersionUses, error)
+	// CourseUses is the words and lessons that use each asset.
+	CourseUses(ctx context.Context, assetIDs []string) (map[string]CourseUses, error)
 	ReachableByStudent(ctx context.Context, studentID, assetID string) (bool, error)
 	Readable(ctx context.Context, scope access.Scope, assetIDs []string) (map[string]Kind, error)
 }

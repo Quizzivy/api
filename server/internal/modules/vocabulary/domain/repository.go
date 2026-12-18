@@ -102,6 +102,9 @@ type Practice interface {
 	Home(ctx context.Context, studentID string, now time.Time) (PracticeHome, error)
 	// Today is the student's own day at now.
 	Today(ctx context.Context, studentID string, now time.Time) (Day, error)
+	// Practises is whether the asset is the recording of a word in a list the
+	// student practises.
+	Practises(ctx context.Context, studentID, assetID string) (bool, error)
 	// Session is the cards of every list of the student's, or of listID alone,
 	// which is ErrListNotFound when it is not one of them.
 	Session(ctx context.Context, studentID, listID string, now time.Time) (Session, error)

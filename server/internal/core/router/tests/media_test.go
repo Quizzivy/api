@@ -99,6 +99,10 @@ func (m *mediaLibrary) SoftDelete(context.Context, mediadomain.DeleteInput) (med
 	return mediadomain.Retired{}, nil
 }
 
+func (m *mediaLibrary) CourseUses(context.Context, []string) (map[string]mediadomain.CourseUses, error) {
+	return nil, nil
+}
+
 func (m *mediaLibrary) VersionUses(context.Context, []string) (map[string]mediadomain.VersionUses, error) {
 	return nil, nil
 }

@@ -82,16 +82,22 @@ func replacementQuestions(ctx context.Context, tx pgx.Tx, id, owner string, grou
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
+func lockEditableUses(ctx context.Context, tx pgx.Tx, id, owner string) (uses editableUses, err error) {
+	if uses.groups, err = replacementGroups(ctx, tx, id, owner); err != nil {
+		return uses, err
+	}
+	if uses.questions, err = replacementQuestions(ctx, tx, id, owner, uses.groups); err != nil {
+		return uses, err
+	}
+	uses.words, uses.lessons, err = replacementCourseContent(ctx, tx, id, owner)
+	return uses, err
+}
 func replaceBody(ctx context.Context, tx pgx.Tx, in domain.ReplaceInput) (domain.ReplaceResult, error) {
 	selected, err := replacementTarget(ctx, tx, in.Scope, in.ID)
 	if err != nil {
 		return domain.ReplaceResult{}, err
 	}
-	groups, err := replacementGroups(ctx, tx, in.ID, selected.OwnerID)
-	if err != nil {
-		return domain.ReplaceResult{}, err
-	}
-	questions, err := replacementQuestions(ctx, tx, in.ID, selected.OwnerID, groups)
+	uses, err := lockEditableUses(ctx, tx, in.ID, selected.OwnerID)
 	if err != nil {
 		return domain.ReplaceResult{}, err
 	}
@@ -118,7 +124,7 @@ func replaceBody(ctx context.Context, tx pgx.Tx, in domain.ReplaceInput) (domain
 	if err != nil {
 		return domain.ReplaceResult{}, err
 	}
-	result, err := replacementGraph(ctx, tx, in, asset, questions, groups)
+	result, err := replacementGraph(ctx, tx, in, asset, uses)
 	if err != nil {
 		return result, err
 	}
@@ -147,8 +153,12 @@ func retireReplaced(ctx context.Context, tx pgx.Tx, in domain.ReplaceInput, old 
 	}
 	return describeRetired(ctx, tx, old, byAsset[strings.ToLower(in.ID)], in.Asset.Now)
 }
-func replacementGraph(ctx context.Context, tx pgx.Tx, in domain.ReplaceInput, asset domain.Asset, questions, groups []string) (domain.ReplaceResult, error) {
+
+type editableUses struct{ questions, groups, words, lessons []string }
+
+func replacementGraph(ctx context.Context, tx pgx.Tx, in domain.ReplaceInput, asset domain.Asset, uses editableUses) (domain.ReplaceResult, error) {
 	result := domain.ReplaceResult{Asset: asset}
+	questions, groups := uses.questions, uses.groups
 	if _, err := tx.Exec(ctx, `UPDATE app.media_assets SET replaced_by=$2 WHERE id=$1`, in.ID, asset.ID); err != nil {
 		return result, err
 	}
@@ -192,17 +202,24 @@ func replacementGraph(ctx context.Context, tx pgx.Tx, in domain.ReplaceInput, as
 		return result, err
 	}
 	result.Repointed.Groups = len(changedIDs)
+	if err := repointCourseContent(ctx, tx, in, asset.ID, uses, &result.Repointed); err != nil {
+		return result, err
+	}
 	result.Left, err = replacementLeft(ctx, tx, in.ID, in.Asset.OwnerID)
 	if err != nil {
 		return result, err
 	}
-	diff := map[string]any{"replacedBy": asset.ID, "repointed": map[string]int{"questions": result.Repointed.Questions, "groups": result.Repointed.Groups}, "left": map[string]int{"questions": result.Left.Questions, "groups": result.Left.Groups}}
-	encoded, err := json.Marshal(diff)
+	return result, auditReplacement(ctx, tx, in, result)
+}
+func auditReplacement(ctx context.Context, tx pgx.Tx, in domain.ReplaceInput, result domain.ReplaceResult) error {
+	encoded, err := json.Marshal(map[string]any{"replacedBy": result.Asset.ID, "repointed": countsDiff(result.Repointed), "left": countsDiff(result.Left)})
 	if err != nil {
-		return result, err
+		return err
 	}
-	err = audit.Write(ctx, tx, audit.Entry{ActorUserID: &in.Asset.UploaderID, Action: "media.replaced", Entity: auditedEntity, EntityID: &in.ID, OccurredAt: in.Asset.Now, IP: in.Asset.IP, UserAgent: in.Asset.UserAgent, Diff: encoded})
-	return result, err
+	return audit.Write(ctx, tx, audit.Entry{ActorUserID: &in.Asset.UploaderID, Action: "media.replaced", Entity: auditedEntity, EntityID: &in.ID, OccurredAt: in.Asset.Now, IP: in.Asset.IP, UserAgent: in.Asset.UserAgent, Diff: encoded})
+}
+func countsDiff(c domain.ReplacementCounts) map[string]int {
+	return map[string]int{"questions": c.Questions, "groups": c.Groups, "words": c.Words, "lessons": c.Lessons}
 }
 func repointGroupRows(ctx context.Context, tx pgx.Tx, old, newID string, groups []string, changed map[string]bool) error {
 	for _, table := range []string{"group_recordings", "group_stimulus_assets"} {
@@ -359,5 +376,10 @@ func replacementLeft(ctx context.Context, tx pgx.Tx, id, owner string) (domain.R
 		return counts, err
 	}
 	err = tx.QueryRow(ctx, `SELECT count(*)`+replacementGroupJoins+` WHERE `+replacementGroupOwner+`<>$2::uuid AND `+replacementGroupsUsing, id, owner).Scan(&counts.Groups)
+	if err != nil {
+		return counts, err
+	}
+	err = tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM `+liveWords+` WHERE w.audio_asset_id = $1 AND l.owner_id <> $2::uuid),
+		(SELECT count(*) FROM `+liveLessons+` WHERE `+lessonUses("$1")+` AND k.owner_id <> $2::uuid)`, id, owner).Scan(&counts.Words, &counts.Lessons)
 	return counts, err
 }

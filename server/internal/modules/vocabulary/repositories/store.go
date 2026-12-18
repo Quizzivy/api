@@ -15,10 +15,38 @@ import (
 )
 
 // Postgres is the vocabulary module's domain.Repository.
-type Postgres struct{ db.Repository }
+type Postgres struct {
+	db.Repository
+	files Files
+}
 
-// NewPostgres builds the repository over dbx.
+// Files holds a file still while a word is given it as its recording.
+type Files interface {
+	// Lock takes the file's row until tx ends, so the file cannot be deleted
+	// before the word names it. A file that is missing, deleted or no longer
+	// stored is domain.ErrRecordingNotFound.
+	Lock(ctx context.Context, tx pgx.Tx, assetID string) error
+}
+
+// NewPostgres builds the repository over dbx. Until WithFiles no word can be
+// given a recording.
 func NewPostgres(dbx db.Context) *Postgres { return &Postgres{Repository: db.NewRepository(dbx)} }
+
+// WithFiles lets a word be given a recording that files can lock.
+func (p *Postgres) WithFiles(files Files) *Postgres {
+	p.files = files
+	return p
+}
+
+func (p *Postgres) lockRecording(ctx context.Context, tx pgx.Tx, fields domain.WordFields) error {
+	if fields.AudioAssetID == nil || *fields.AudioAssetID == "" {
+		return nil
+	}
+	if p.files == nil {
+		return domain.ErrRecordingNotFound
+	}
+	return p.files.Lock(ctx, tx, *fields.AudioAssetID)
+}
 
 var _ domain.Repository = (*Postgres)(nil)
 

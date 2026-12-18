@@ -28,6 +28,7 @@ type Asset struct {
 	QuestionCount    int
 	UsageCount       int
 	UsedIn           []TestRef
+	CourseUses       CourseUses
 	URL              string
 }
 
