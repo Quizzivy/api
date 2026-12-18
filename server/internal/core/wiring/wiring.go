@@ -195,6 +195,7 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *db
 			Timetable:     timetableTransport,
 			Gradebook:     gradebook(dbx, identityApp),
 			Vocabulary:    vocabulary(dbx, mediaApp, notificationsApp),
+			Courses:       courses(dbx, mediaApp),
 
 			StudentMessaging: studentMessagingTransport,
 		},

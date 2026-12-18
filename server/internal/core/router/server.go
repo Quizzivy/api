@@ -11,6 +11,7 @@ import (
 	audithttp "quizzivy/internal/modules/audit/http"
 	availabilityhttp "quizzivy/internal/modules/availability/http"
 	classeshttp "quizzivy/internal/modules/classes/http"
+	courseshttp "quizzivy/internal/modules/courses/http"
 	dashboardhttp "quizzivy/internal/modules/dashboard/http"
 	exportshttp "quizzivy/internal/modules/exports/http"
 	gradebookhttp "quizzivy/internal/modules/gradebook/http"
@@ -56,6 +57,7 @@ type Server struct {
 	timetablehttp.Timetable
 	gradebookhttp.Gradebook
 	vocabularyhttp.Vocabulary
+	courseshttp.Courses
 	EmailEvents
 	Deps Deps
 	// Logger is nil in tests; read it through logOf.

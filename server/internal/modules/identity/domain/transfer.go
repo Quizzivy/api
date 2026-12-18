@@ -34,13 +34,15 @@ type MovedContent struct {
 	Questions      int
 	QuestionGroups int
 	QuestionSets   int
+	WordLists      int
+	Courses        int
 	Media          int
 	Assignments    int
 }
 
 // Total is how many things moved.
 func (m MovedContent) Total() int {
-	return m.Classes + m.Tests + m.Questions + m.QuestionGroups + m.QuestionSets + m.Media + m.Assignments
+	return m.Classes + m.Tests + m.Questions + m.QuestionGroups + m.QuestionSets + m.WordLists + m.Courses + m.Media + m.Assignments
 }
 
 // LeftBehind counts what a transfer leaves with the source: its Word imports

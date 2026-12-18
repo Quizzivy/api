@@ -992,31 +992,40 @@ func TestAnonymizeUserLeavesTheLastActiveAdminAlone(t *testing.T) {
 	}
 }
 
-// TestAnAccountThatOwnsOnlyAQuestionSetIsSkippedLikeAnyOwner fails when the
-// owner check leaves question sets out (T-R7.12): the sweep would anonymise
-// a teacher whose only content is a set, and count them nowhere.
-func TestAnAccountThatOwnsOnlyAQuestionSetIsSkippedLikeAnyOwner(t *testing.T) {
-	eachWorld(t, func(t *testing.T, w *sweepWorld) {
-		w.retention(nil, 13, months(12))
-		owner := w.user("Đỗ Thị Thu", "teacher")
-		w.exec(`INSERT INTO app.question_sets(owner_id, name, created_by) VALUES ($1, 'Bộ câu hỏi ôn tập', $1)`, owner)
-		w.disable(owner, w.cutoff(12).Add(-w.margin))
+// TestAnAccountThatOwnsOnlyOneKindOfContentIsSkippedLikeAnyOwner fails when the
+// owner check leaves out question sets (T-R7.12), word lists or courses
+// (T-R10.8a): the sweep would anonymise a teacher whose only content is one, and
+// count them nowhere.
+func TestAnAccountThatOwnsOnlyOneKindOfContentIsSkippedLikeAnyOwner(t *testing.T) {
+	for what, insert := range map[string]string{
+		"a question set": `INSERT INTO app.question_sets(owner_id, name, created_by) VALUES ($1, 'Bộ câu hỏi ôn tập', $1)`,
+		"a word list":    `INSERT INTO app.word_lists(owner_id, name, created_by) VALUES ($1, 'Từ vựng ôn tập', $1)`,
+		"a course":       `INSERT INTO app.courses(owner_id, title, created_by) VALUES ($1, 'Khoá ôn tập', $1)`,
+	} {
+		t.Run(what, func(t *testing.T) {
+			eachWorld(t, func(t *testing.T, w *sweepWorld) {
+				w.retention(nil, 13, months(12))
+				owner := w.user("Đỗ Thị Thu", "teacher")
+				w.exec(insert, owner)
+				w.disable(owner, w.cutoff(12).Add(-w.margin))
 
-		dry := w.sweep(maintenance.SweepOptions{})
-		if dry.Accounts.Anonymise != 0 || dry.Accounts.SkippedOwners != 1 {
-			t.Errorf("the dry run counts %+v, want the set's owner among the skipped owners", dry.Accounts)
-		}
-		report := w.sweep(maintenance.SweepOptions{Apply: true})
-		if report.Accounts.Anonymise != 0 || report.Accounts.SkippedOwners != 1 {
-			t.Errorf("accounts step = %+v, want the set's owner skipped and counted", report.Accounts)
-		}
-		if _, err := maintenance.AnonymizeUser(w.ctx, w.conn, owner, true); err == nil {
-			t.Error("anonymize-user accepted the owner of a question set")
-		}
-		if w.count(`SELECT count(*) FROM app.users WHERE id = $1 AND email NOT LIKE 'anonymous-%'`, owner) != 1 {
-			t.Error("the owner of a question set was anonymised")
-		}
-	})
+				dry := w.sweep(maintenance.SweepOptions{})
+				if dry.Accounts.Anonymise != 0 || dry.Accounts.SkippedOwners != 1 {
+					t.Errorf("the dry run counts %+v, want the owner of %s among the skipped owners", dry.Accounts, what)
+				}
+				report := w.sweep(maintenance.SweepOptions{Apply: true})
+				if report.Accounts.Anonymise != 0 || report.Accounts.SkippedOwners != 1 {
+					t.Errorf("accounts step = %+v, want the owner of %s skipped and counted", report.Accounts, what)
+				}
+				if _, err := maintenance.AnonymizeUser(w.ctx, w.conn, owner, true); err == nil {
+					t.Errorf("anonymize-user accepted the owner of %s", what)
+				}
+				if w.count(`SELECT count(*) FROM app.users WHERE id = $1 AND email NOT LIKE 'anonymous-%'`, owner) != 1 {
+					t.Errorf("the owner of %s was anonymised", what)
+				}
+			})
+		})
+	}
 }
 
 type threadFixture struct {

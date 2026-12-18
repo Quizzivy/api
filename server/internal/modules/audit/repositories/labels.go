@@ -75,6 +75,18 @@ var labelSources = []labelSource{
 		rows:     `SELECT w.id, w.term AS label FROM app.words w`,
 	},
 	{
+		entities: []string{"course"},
+		rows:     `SELECT k.id, k.title AS label FROM app.courses k`,
+	},
+	{
+		entities: []string{"course_unit"},
+		rows:     `SELECT u.id, u.title AS label FROM app.course_units u`,
+	},
+	{
+		entities: []string{"course_lesson"},
+		rows:     `SELECT l.id, l.title AS label FROM app.course_lessons l`,
+	},
+	{
 		entities: []string{"ai_credit_requests"},
 		rows:     `SELECT r.id, ` + userName + ` AS label FROM app.ai_credit_requests r JOIN app.users u ON u.id = r.user_id`,
 	},

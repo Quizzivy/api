@@ -10,6 +10,8 @@ import (
 	assignmentsrepo "quizzivy/internal/modules/assignments/repositories"
 	classescmd "quizzivy/internal/modules/classes/application/command"
 	classesrepo "quizzivy/internal/modules/classes/repositories"
+	coursescmd "quizzivy/internal/modules/courses/application/command"
+	coursesrepo "quizzivy/internal/modules/courses/repositories"
 	identitydomain "quizzivy/internal/modules/identity/domain"
 	identityrepo "quizzivy/internal/modules/identity/repositories"
 	mediacmd "quizzivy/internal/modules/media/application/command"
@@ -20,6 +22,8 @@ import (
 	sharingrepo "quizzivy/internal/modules/sharing/repositories"
 	testscmd "quizzivy/internal/modules/tests/application/command"
 	testsrepo "quizzivy/internal/modules/tests/repositories"
+	vocabularycmd "quizzivy/internal/modules/vocabulary/application/command"
+	vocabularyrepo "quizzivy/internal/modules/vocabulary/repositories"
 	"quizzivy/internal/platform/db"
 	"quizzivy/internal/shared/cqrs"
 	"slices"
@@ -58,6 +62,8 @@ func newTransferWorld(t *testing.T) *transferWorld {
 			`DELETE FROM app.audit_log WHERE entity_id = ANY($1::uuid[]) OR actor_user_id = ANY($1::uuid[])`,
 			`DELETE FROM app.media_assets WHERE uploaded_by = ANY($1::uuid[])`,
 			`DELETE FROM app.content_shares WHERE granted_by = ANY($1::uuid[])`,
+			`DELETE FROM app.courses WHERE created_by = ANY($1::uuid[])`,
+			`DELETE FROM app.word_lists WHERE created_by = ANY($1::uuid[])`,
 			`DELETE FROM app.question_sets WHERE created_by = ANY($1::uuid[])`,
 			`DELETE FROM app.question_groups WHERE created_by = ANY($1::uuid[])`,
 			`DELETE FROM app.questions WHERE created_by = ANY($1::uuid[])`,
@@ -112,6 +118,14 @@ func (w *transferWorld) content(t *testing.T, owner string) {
 		`INSERT INTO app.question_sets (name, owner_id, created_by, deleted_at) VALUES ('Bộ đã xoá', $1::uuid, $1::uuid, now())`,
 		`INSERT INTO app.question_groups (title, owner_id, created_by) VALUES ('Nhóm', $1::uuid, $1::uuid)`,
 		`INSERT INTO app.question_groups (title, owner_id, created_by, archived_at) VALUES ('Nhóm cũ', $1::uuid, $1::uuid, now())`,
+		`INSERT INTO app.word_lists (name, owner_id, created_by) VALUES ('Từ còn', $1::uuid, $1::uuid)`,
+		`INSERT INTO app.word_lists (name, owner_id, created_by, deleted_at) VALUES ('Từ đã xoá', $1::uuid, $1::uuid, now())`,
+		`INSERT INTO app.courses (title, owner_id, created_by) VALUES ('Khoá còn', $1::uuid, $1::uuid)`,
+		`INSERT INTO app.courses (title, owner_id, created_by, deleted_at) VALUES ('Khoá đã xoá', $1::uuid, $1::uuid, now())`,
+		`WITH unit AS (INSERT INTO app.course_units (course_id, ordinal, title, release_rule)
+		   SELECT id, 0, 'Chương', 'open' FROM app.courses WHERE owner_id = $1::uuid AND deleted_at IS NULL RETURNING id)
+		 INSERT INTO app.course_lessons (unit_id, ordinal, kind, title, word_list_id)
+		   SELECT unit.id, 0, 'flashcards', 'Thẻ', (SELECT id FROM app.word_lists WHERE owner_id = $1::uuid AND deleted_at IS NULL) FROM unit`,
 		`INSERT INTO app.media_assets (kind, mime_type, bytes, checksum_sha256, original_filename, storage_key, owner_id, uploaded_by, deleted_at)
 		 VALUES ('image', 'image/png', 1, sha256(gen_random_uuid()::text::bytea), 'a.png', gen_random_uuid()::text, $1::uuid, $1::uuid, now())`,
 	} {
@@ -121,16 +135,18 @@ func (w *transferWorld) content(t *testing.T, owner string) {
 	}
 }
 
-func (w *transferWorld) owned(t *testing.T, id string) [6]int {
+func (w *transferWorld) owned(t *testing.T, id string) [8]int {
 	t.Helper()
-	var n [6]int
+	var n [8]int
 	err := w.q.QueryRow(context.Background(), `
 		SELECT (SELECT count(*) FROM app.classes WHERE teacher_id = $1::uuid)::int,
 		       (SELECT count(*) FROM app.tests WHERE owner_id = $1::uuid)::int,
 		       (SELECT count(*) FROM app.questions WHERE owner_id = $1::uuid)::int,
 		       (SELECT count(*) FROM app.question_groups WHERE owner_id = $1::uuid)::int,
 		       (SELECT count(*) FROM app.media_assets WHERE owner_id = $1::uuid)::int,
-		       (SELECT count(*) FROM app.question_sets WHERE owner_id = $1::uuid)::int`, id).Scan(&n[0], &n[1], &n[2], &n[3], &n[4], &n[5])
+		       (SELECT count(*) FROM app.question_sets WHERE owner_id = $1::uuid)::int,
+		       (SELECT count(*) FROM app.word_lists WHERE owner_id = $1::uuid)::int,
+		       (SELECT count(*) FROM app.courses WHERE owner_id = $1::uuid)::int`, id).Scan(&n[0], &n[1], &n[2], &n[3], &n[4], &n[5], &n[6], &n[7])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,6 +166,8 @@ func movers(scoped db.Context) adapters.ContentMovers {
 	return adapters.ContentMovers{
 		Ledger:      identityrepo.NewTransferLedger(scoped),
 		Classes:     classescmd.TransferOwnershipHandler{Repo: classesrepo.NewPostgres(scoped)},
+		Courses:     coursescmd.TransferOwnershipHandler{Repo: coursesrepo.NewPostgres(scoped, nil)},
+		WordLists:   vocabularycmd.TransferOwnershipHandler{Repo: vocabularyrepo.NewPostgres(scoped)},
 		Tests:       testscmd.TransferOwnershipHandler{Repo: testsrepo.NewPostgres(scoped, nil, nil)},
 		Questions:   questionscmd.TransferOwnershipHandler{Repo: questionsrepo.NewPostgres(scoped)},
 		Media:       mediacmd.TransferOwnershipHandler{Repo: mediarepo.NewPostgres(scoped)},
@@ -181,15 +199,24 @@ func TestATransferMovesDeletedRowsUncountedLeavesProvenanceAndAuditsTheCounts(t 
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := identitydomain.MovedContent{Classes: 2, Tests: 1, Questions: 2, QuestionGroups: 1, QuestionSets: 1, Media: 0, Assignments: 0}
+	want := identitydomain.MovedContent{Classes: 2, Tests: 1, Questions: 2, QuestionGroups: 1, QuestionSets: 1, WordLists: 1, Courses: 1, Media: 0, Assignments: 0}
 	if got.Moved != want {
 		t.Errorf("moved %+v, want every class and only the live rows of the rest counted: %+v", got.Moved, want)
 	}
-	if n := w.owned(t, from); n != [6]int{} {
+	if n := w.owned(t, from); n != [8]int{} {
 		t.Errorf("the source still owns %v", n)
 	}
-	if n := w.owned(t, to); n != [6]int{2, 2, 3, 2, 1, 2} {
+	if n := w.owned(t, to); n != [8]int{2, 2, 3, 2, 1, 2, 2, 2} {
 		t.Errorf("the recipient owns %v, want every row, deleted and archived ones too", n)
+	}
+	var strangers int
+	if err := w.pool.QueryRow(context.Background(), `
+		SELECT count(*) FROM app.course_lessons l JOIN app.course_units u ON u.id = l.unit_id JOIN app.courses k ON k.id = u.course_id
+		  JOIN app.word_lists x ON x.id = l.word_list_id WHERE k.owner_id = $1::uuid AND x.owner_id <> k.owner_id`, to).Scan(&strangers); err != nil {
+		t.Fatal(err)
+	}
+	if strangers != 0 {
+		t.Errorf("%d lessons of the moved course hold a word list of another owner", strangers)
 	}
 	var madeBy int
 	if err := w.pool.QueryRow(context.Background(), `
@@ -209,7 +236,7 @@ func TestATransferMovesDeletedRowsUncountedLeavesProvenanceAndAuditsTheCounts(t 
 		t.Errorf("the audit row %s holds a name, which the append-only log could never anonymise", diff)
 	}
 	for _, part := range []string{
-		`"owner": {"new": "` + to + `", "old": "` + from + `"}`, `"classes": 2`, `"tests": 1`, `"questions": 2`, `"questionGroups": 1`, `"questionSets": 1`, `"importsLeft": 0`,
+		`"owner": {"new": "` + to + `", "old": "` + from + `"}`, `"classes": 2`, `"tests": 1`, `"questions": 2`, `"questionGroups": 1`, `"questionSets": 1`, `"wordLists": 1`, `"courses": 1`, `"importsLeft": 0`,
 	} {
 		if !strings.Contains(diff, part) {
 			t.Errorf("audit diff %s lacks %s", diff, part)
@@ -246,7 +273,7 @@ func TestATransferIsRefusedForEachWrongPartyAndMovesNothing(t *testing.T) {
 			t.Errorf("%s: %v, want %v", label, err, c.want)
 		}
 	}
-	if n := w.owned(t, from); n != [6]int{2, 2, 3, 2, 1, 2} {
+	if n := w.owned(t, from); n != [8]int{2, 2, 3, 2, 1, 2, 2, 2} {
 		t.Errorf("a refusal moved rows: the source owns %v", n)
 	}
 	if n := w.audits(t, from); n != 0 {
@@ -288,7 +315,7 @@ func TestAFailingStepMovesNothingAndADeadlockIsAContendedWrite(t *testing.T) {
 			if !errors.Is(err, identitydomain.ErrWriteContended) || !errors.Is(err, deadlock) {
 				t.Errorf("a deadlock on %s: %v, want ErrWriteContended keeping the database error", step, err)
 			}
-			if n := w.owned(t, from); n != [6]int{2, 2, 3, 2, 1, 2} {
+			if n := w.owned(t, from); n != [8]int{2, 2, 3, 2, 1, 2, 2, 2} {
 				t.Errorf("a failed transfer moved rows: the source owns %v", n)
 			}
 			if n := w.audits(t, from); n != 0 {
@@ -368,7 +395,7 @@ func TestAnActiveAdminTakesAnAccountsContentLikeATeacher(t *testing.T) {
 	if got.Moved.Classes != 2 || got.Moved.Questions != 2 {
 		t.Errorf("moved %+v, want the content counted", got.Moved)
 	}
-	if n := w.owned(t, to); n != [6]int{2, 2, 3, 2, 1, 2} {
+	if n := w.owned(t, to); n != [8]int{2, 2, 3, 2, 1, 2, 2, 2} {
 		t.Errorf("the Admin owns %v, want every row", n)
 	}
 }

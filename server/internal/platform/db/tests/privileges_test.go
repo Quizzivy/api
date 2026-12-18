@@ -273,6 +273,7 @@ var maintenanceGrants = map[string]map[string]string{
 	"classes":                      {"SELECT": "teacher_id"},
 	"conversation_reads":           {"SELECT": "conversation_id,user_id", "DELETE": "*"},
 	"conversations":                {"SELECT": "colleague_high_id,colleague_low_id,id,kind,staff_id,student_id", "DELETE": "*"},
+	"courses":                      {"SELECT": "owner_id"},
 	"email_outbox": {
 		"SELECT": "dedupe_key,id",
 		"INSERT": "dedupe_key,deliver_after,expires_at,id,locale,params,secret_ciphertext,template,to_address,to_user_id",
@@ -301,6 +302,7 @@ var maintenanceGrants = map[string]map[string]string{
 	"student_like_roles":    {"SELECT": "*"},
 	"tests":                 {"SELECT": "owner_id"},
 	"user_identities":       {"SELECT": "user_id", "DELETE": "*"},
+	"word_lists":            {"SELECT": "owner_id"},
 	"users": {
 		"SELECT": "disabled_at,display_name,email,full_name,id,locale,role_id",
 		"UPDATE": "avatar_key,disabled_at,display_name,email,full_name,must_change_password,password_hash,phone",
