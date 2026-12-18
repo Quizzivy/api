@@ -47,12 +47,14 @@ const (
 )
 
 // Held is a word list or a test a lesson uses, with how many words or questions
-// it has. Version is a test's current one.
+// it has. Version is a test's current one, and Unpublished a test without any,
+// as a course's copy has until its teacher publishes the copied test.
 type Held struct {
-	ID      string
-	Name    string
-	Count   int
-	Version int
+	ID          string
+	Name        string
+	Count       int
+	Version     int
+	Unpublished bool
 }
 
 // Lesson is one lesson of a course. Minutes is what its teacher set, 0 when the
@@ -247,6 +249,8 @@ func held(now *Held, id *string) *Held {
 		return now
 	case *id == "":
 		return nil
+	case now != nil && now.ID == *id:
+		return now
 	}
 	return &Held{ID: *id}
 }
@@ -260,7 +264,7 @@ func (l Lesson) holds(needed Missing) bool {
 	case MissingWordList:
 		return l.WordList != nil
 	case MissingTest:
-		return l.Test != nil
+		return l.Test != nil && !l.Test.Unpublished
 	}
 	return false
 }

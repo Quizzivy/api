@@ -8,8 +8,7 @@ import (
 	"quizzivy/internal/shared/access"
 )
 
-// ListShares reads who has access to the test or question set Kind and
-// ResourceID name, for its owner or scope.all. A grantee gets
+// ListShares reads who has access to the content Kind and ResourceID name, for its owner or scope.all. A grantee gets
 // domain.ErrOwnerOnly, and anyone who cannot read it domain.ErrNotFound.
 type ListShares struct {
 	Scope      access.Scope

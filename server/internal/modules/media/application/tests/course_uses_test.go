@@ -197,6 +197,43 @@ func TestAWordOrALessonLetsItsReadersReadAFile(t *testing.T) {
 	}
 }
 
+func TestAShareOfAListOrACourseLetsItsGranteeReadTheFiles(t *testing.T) {
+	w := newReplacementWorld(t, nil)
+	sound, picture, held := w.asset(t, w.a, domain.KindAudio, 10), w.asset(t, w.a, domain.KindImage, 10), w.asset(t, w.a, domain.KindAudio, 10)
+	w.word(t, w.a, "cat", sound)
+	list := w.id(t, `SELECT id::text FROM app.word_lists WHERE owner_id = $1`, w.a)
+	unit, _ := w.unit(t, w.a)
+	course := w.id(t, `SELECT course_id::text FROM app.course_units WHERE id = $1`, unit)
+	w.reading(t, unit, 0, "Đọc", picture)
+	inCourse := w.id(t, `INSERT INTO app.word_lists (owner_id, name, created_by) VALUES ($1, 'Food', $1) RETURNING id::text`, w.a)
+	w.exec(t, `INSERT INTO app.words (list_id, ordinal, term, audio_asset_id, audio_asset_kind) VALUES ($1, 0, 'rice', $2, 'audio')`, inCourse, held)
+	lesson := w.id(t, `INSERT INTO app.course_lessons (unit_id, ordinal, kind, title, word_list_id) VALUES ($1, 1, 'flashcards', 'Thẻ', $2) RETURNING id::text`, unit, inCourse)
+	expect := func(when string, want ...string) {
+		t.Helper()
+		kinds, err := w.repo.Readable(context.Background(), access.Scope{UserID: w.b}, []string{sound, picture, held})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(kinds) != len(want) {
+			t.Errorf("%s: %d files are readable, want %d", when, len(kinds), len(want))
+		}
+		for _, id := range want {
+			if _, ok := kinds[id]; !ok {
+				t.Errorf("%s: a file that should be readable is not", when)
+			}
+		}
+	}
+	expect("without a grant")
+	w.exec(t, `INSERT INTO app.content_shares (kind, word_list_id, grantee_id, access, granted_by) VALUES ('word_list', $1, $2, 'use', $3)`, list, w.b, w.a)
+	expect("with the list", sound)
+	w.exec(t, `INSERT INTO app.content_shares (kind, course_id, grantee_id, access, granted_by) VALUES ('course', $1, $2, 'use', $3)`, course, w.b, w.a)
+	expect("with the course, whose flashcards lesson is a draft", sound, picture)
+	w.exec(t, `UPDATE app.course_lessons SET status = 'published', published_at = now() WHERE id = $1`, lesson)
+	expect("with the flashcards lesson published", sound, picture, held)
+	w.exec(t, `DELETE FROM app.content_shares WHERE grantee_id = $1`, w.b)
+	expect("after sharing stopped")
+}
+
 // TestAWordOrALessonAndADeleteOfItsFileSerialise are the siblings of
 // TestLockForVersionUseSerialisesAgainstDelete for the two kinds of content
 // R10 adds: a file is never both deleted and newly used.

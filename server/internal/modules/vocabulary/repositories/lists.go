@@ -225,3 +225,38 @@ func listUses(ctx context.Context, tx pgx.Tx, scope access.Scope, id string) err
 	}
 	return nil
 }
+
+// CopyList holds the source still, so every recording its words name stays in
+// the library until the copy names it too.
+func (p *Postgres) CopyList(ctx context.Context, w domain.Write, id string) (list domain.List, err error) {
+	err = p.InTx(ctx, "vocabulary: copy list", func(tx pgx.Tx) error {
+		var copied string
+		err := tx.QueryRow(ctx, `WITH source AS (
+			  SELECT l.name, l.level, l.description FROM app.word_lists l
+			   WHERE l.id = $1::uuid AND l.deleted_at IS NULL AND `+visibility.WordListAccess("l", 2, 3)+` IS NOT NULL FOR SHARE OF l
+			)
+			INSERT INTO app.word_lists (owner_id, name, level, description, created_by, updated_by)
+			SELECT $4::uuid, name, level, description, $4::uuid, $4::uuid FROM source RETURNING id::text`,
+			id, w.Scope.All, opt.String(w.Scope.UserID), w.ID).Scan(&copied)
+		if err != nil {
+			return fmt.Errorf("vocabulary: copy list: %w", notFoundAs(err, domain.ErrListNotFound))
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO app.words (list_id, ordinal, term, part_of_speech, meaning, example, audio_asset_id, audio_asset_kind)
+			 SELECT $2::uuid, w.ordinal, w.term, w.part_of_speech, w.meaning, w.example, w.audio_asset_id, w.audio_asset_kind
+			   FROM app.words w WHERE w.list_id = $1::uuid`, id, copied); err != nil {
+			return fmt.Errorf("vocabulary: copy words: %w", err)
+		}
+		for _, entry := range []struct{ action, diff string }{
+			{"word_list.created", "jsonb_build_object('name', l.name)"},
+			{"share.copied", "jsonb_build_object('sourceId', $6::text)"},
+		} {
+			if _, err := tx.Exec(ctx, audited(entry.action, "word_list", "l", entry.diff,
+				"app.word_lists l WHERE l.id = $5::uuid AND $6::text IS NOT NULL"), writeArgs(w, copied, id)...); err != nil {
+				return fmt.Errorf("vocabulary: audit copy: %w", err)
+			}
+		}
+		list, err = getList(ctx, tx, access.Scope{UserID: w.ID}, copied)
+		return err
+	})
+	return list, err
+}

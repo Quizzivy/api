@@ -25,9 +25,12 @@ const (
 type Action int
 
 const (
-	// ActionRead reads the test: detail, builder, versions, preview, diff,
-	// its groups, and assigning or copying a version.
+	// ActionRead reads the test with its draft: detail, builder, its groups, a
+	// diff against the draft, and copying it.
 	ActionRead Action = iota
+	// ActionReadVersions reads the published versions: their list, preview and
+	// the diff between two.
+	ActionReadVersions
 	// ActionEdit changes the draft: autosave, questions and groups, restore
 	// as draft, make default, and publish.
 	ActionEdit
@@ -40,7 +43,7 @@ const (
 // Can use reader, and ErrOwnerOnly for an owner's action by any other reader.
 func (a Access) Allows(action Action) error {
 	switch action {
-	case ActionRead:
+	case ActionRead, ActionReadVersions:
 		return nil
 	case ActionEdit:
 		if a == AccessOwner || a == AccessEdit {

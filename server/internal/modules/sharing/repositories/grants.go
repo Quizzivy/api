@@ -86,9 +86,8 @@ func lockCandidates(ctx context.Context, tx pgx.Tx, req domain.GrantRequest) ([]
 func insertGrants(ctx context.Context, tx pgx.Tx, req domain.GrantRequest, granteeIDs []string) ([]domain.Grant, error) {
 	rows, err := tx.Query(ctx, `
 		WITH granted AS (
-		  INSERT INTO app.content_shares (kind, test_id, question_set_id, grantee_id, access, granted_by, message)
-		  SELECT $1::text, CASE WHEN $1::text = 'test' THEN $2::uuid END, CASE WHEN $1::text = 'question_set' THEN $2::uuid END,
-		         g.id, $4::text, $5::uuid, $6::text
+		  INSERT INTO app.content_shares (kind, `+tableOf(req.Resource.Kind).column+`, grantee_id, access, granted_by, message)
+		  SELECT $1::text, $2::uuid, g.id, $4::text, $5::uuid, $6::text
 		    FROM unnest($3::uuid[]) WITH ORDINALITY AS g(id, n)
 		   ORDER BY g.n
 		  ON CONFLICT DO NOTHING
@@ -127,7 +126,7 @@ func (p *Postgres) ChangeAccess(ctx context.Context, w domain.Write, share domai
 		WITH changed AS (
 		  UPDATE app.content_shares g SET access = $2::text
 		   WHERE g.id = $1::uuid AND g.grantee_id = $3::uuid AND g.access <> $2::text
-		  RETURNING g.kind, coalesce(g.test_id, g.question_set_id) AS resource_id, g.grantee_id,
+		  RETURNING g.kind, `+resourceID+` AS resource_id, g.grantee_id,
 		            old.access AS old_access, new.access AS new_access
 		)
 		INSERT INTO app.audit_log (actor_user_id, action, entity, entity_id, occurred_at, ip, user_agent, diff)
@@ -169,7 +168,7 @@ func (p *Postgres) delete(ctx context.Context, w domain.Write, share domain.Shar
 		WITH gone AS (
 		  DELETE FROM app.content_shares g
 		   WHERE g.id = $1::uuid AND g.grantee_id = $2::uuid
-		  RETURNING g.kind, coalesce(g.test_id, g.question_set_id) AS resource_id, g.grantee_id, g.access
+		  RETURNING g.kind, `+resourceID+` AS resource_id, g.grantee_id, g.access
 		)
 		INSERT INTO app.audit_log (actor_user_id, action, entity, entity_id, occurred_at, ip, user_agent, diff)
 		SELECT $3::uuid, CASE WHEN $4::boolean THEN 'share.removed' ELSE 'share.revoked' END, gone.kind, gone.resource_id, $5, $6::inet, $7,

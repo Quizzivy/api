@@ -26,6 +26,7 @@ type Commands struct {
 	CreateCourse  cqrs.CommandHandler[command.CreateCourse, domain.Course]
 	UpdateCourse  cqrs.CommandHandler[command.UpdateCourse, domain.Course]
 	DeleteCourse  cqrs.CommandHandler[command.DeleteCourse, cqrs.Nothing]
+	CopyCourse    cqrs.CommandHandler[command.CopyCourse, domain.Course]
 	PublishCourse cqrs.CommandHandler[command.PublishCourse, domain.Course]
 	SaveOutline   cqrs.CommandHandler[command.SaveOutline, domain.Course]
 	AddUnit       cqrs.CommandHandler[command.AddUnit, domain.Unit]
@@ -71,6 +72,7 @@ func New(repo domain.Repository, files ports.Files) *Application {
 			CreateCourse:  command.CreateCourseHandler{Service: service},
 			UpdateCourse:  command.UpdateCourseHandler{Service: service},
 			DeleteCourse:  command.DeleteCourseHandler{Service: service},
+			CopyCourse:    command.CopyCourseHandler{Service: service},
 			PublishCourse: command.PublishCourseHandler{Service: service},
 			SaveOutline:   command.SaveOutlineHandler{Service: service},
 			AddUnit:       command.AddUnitHandler{Service: service},

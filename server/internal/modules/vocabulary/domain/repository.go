@@ -64,6 +64,9 @@ type Repository interface {
 	// DeleteList is an InUseError while a class practises the list or a lesson
 	// uses it.
 	DeleteList(ctx context.Context, w Write, id string) error
+	// CopyList copies a list the scope can read, with its words and the
+	// recordings they name, into a new one of the actor's.
+	CopyList(ctx context.Context, w Write, id string) (List, error)
 
 	Words(ctx context.Context, scope access.Scope, filter WordFilter) ([]WordRow, paging.Page, error)
 	AddWord(ctx context.Context, w Write, listID string, fields WordFields) (Word, error)

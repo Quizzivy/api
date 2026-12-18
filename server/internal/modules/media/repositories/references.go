@@ -255,7 +255,7 @@ var readableAssets = `
 	                                SELECT vq.test_version_section_id FROM app.test_version_question_media_references vm
 	                                  JOIN app.test_version_questions vq ON vq.id = vm.test_version_question_id
 	                                 WHERE vm.media_asset_id = a.id)
-	                  AND t.deleted_at IS NULL AND ` + visibility.TestAccess("t", 2, 3) + ` IS NOT NULL)
+	                  AND t.deleted_at IS NULL AND ` + visibility.TestVersionsAccess("t", 2, 3) + ` IS NOT NULL)
 	    OR EXISTS (SELECT 1 FROM ` + liveWords + `
 	                WHERE w.audio_asset_id = a.id AND ` + visibility.WordListAccess("l", 2, 3) + ` IS NOT NULL)
 	    OR EXISTS (SELECT 1 FROM ` + liveLessons + `
@@ -266,8 +266,8 @@ var readableAssets = `
 // and any asset already used by content the scope can read, under the rules
 // shared/visibility holds, a share included: a live bank question it can read
 // (QuestionAccess), a bank group it owns, a section group of a live test it
-// can read (TestAccess), a published version of one, a word of a live list it
-// can read (WordListAccess), or a lesson of a live course it can read
+// can read (TestAccess), a published version it can read (TestVersionsAccess), a
+// word of a live list it can read (WordListAccess), or a lesson of a live course it can read
 // (CourseAccess). A question uses an
 // asset it attaches or shows in its prose (DG-109). So a co-editor binds the
 // owner's audio in the shared test, and a copier's later edit of a copy keeps

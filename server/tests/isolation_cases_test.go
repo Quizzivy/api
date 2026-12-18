@@ -543,6 +543,7 @@ func isolationCases() map[string]isoCase {
 		"getWordList":       {},
 		"updateWordList":    {body: fixed(map[string]any{"name": "Danh sách đã đổi tên"})},
 		"deleteWordList":    {fresh: freshWordList},
+		"copyWordList":      {},
 		"importWords":       {format: "words"},
 		"listWords":         {query: map[string]string{"limit": "100"}},
 		"addWord": {as: map[string]string{"body /audioAssetId": "audio"}, body: func(_ *iso, own *party, _ string) any {
@@ -571,6 +572,7 @@ func isolationCases() map[string]isoCase {
 		"getCourse":     {},
 		"updateCourse":  {body: fixed(map[string]any{"title": "Khoá đã đổi tên"})},
 		"deleteCourse":  {fresh: freshCourse},
+		"copyCourse":    {},
 		"publishCourse": {body: fixed(map[string]any{"withFinishedDrafts": false})},
 		"saveCourseOutline": {body: func(_ *iso, own *party, _ string) any {
 			return map[string]any{"units": []any{map[string]any{"id": own.id("unit"), "lessonIds": []any{own.id("lesson")}}}}

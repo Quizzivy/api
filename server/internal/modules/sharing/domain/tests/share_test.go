@@ -102,12 +102,12 @@ func TestTheSharersMessageIsTrimmedAndAnEmptyOneIsNone(t *testing.T) {
 }
 
 func TestOnlyTheContractsKindsAndLevelsAreKnown(t *testing.T) {
-	for _, k := range []domain.Kind{domain.KindTest, domain.KindQuestionSet} {
+	for _, k := range []domain.Kind{domain.KindTest, domain.KindQuestionSet, domain.KindWordList, domain.KindCourse} {
 		if !k.Valid() {
 			t.Errorf("%q is not a kind", k)
 		}
 	}
-	for _, k := range []domain.Kind{"", "question-set", "word_list"} {
+	for _, k := range []domain.Kind{"", "question-set", "folder"} {
 		if k.Valid() {
 			t.Errorf("%q is a kind", k)
 		}

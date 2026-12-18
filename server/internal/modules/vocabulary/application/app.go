@@ -27,6 +27,7 @@ type Commands struct {
 	CreateList  cqrs.CommandHandler[command.CreateList, domain.List]
 	UpdateList  cqrs.CommandHandler[command.UpdateList, domain.List]
 	DeleteList  cqrs.CommandHandler[command.DeleteList, cqrs.Nothing]
+	CopyList    cqrs.CommandHandler[command.CopyList, domain.List]
 	ImportWords cqrs.CommandHandler[command.ImportWords, domain.Imported]
 	AddWord     cqrs.CommandHandler[command.AddWord, domain.Word]
 	UpdateWord  cqrs.CommandHandler[command.UpdateWord, domain.Word]
@@ -61,6 +62,7 @@ func New(repo domain.Repository) *Application {
 			CreateList:  command.CreateListHandler{Service: service},
 			UpdateList:  command.UpdateListHandler{Service: service},
 			DeleteList:  command.DeleteListHandler{Service: service},
+			CopyList:    command.CopyListHandler{Service: service},
 			ImportWords: command.ImportWordsHandler{Service: service},
 			AddWord:     command.AddWordHandler{Service: service},
 			UpdateWord:  command.UpdateWordHandler{Service: service},
