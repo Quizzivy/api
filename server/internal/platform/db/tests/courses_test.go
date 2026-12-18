@@ -305,13 +305,8 @@ func TestTheCourseTablesHoldWhatT_R10_3Grants(t *testing.T) {
 				t.Errorf("%s %s on %s = %v, want %v", appRole, priv, table, got, want)
 			}
 		}
-		var holds bool
-		if err := conn.QueryRow(`SELECT has_any_column_privilege($1, $2, 'SELECT, INSERT, UPDATE, REFERENCES')
-			OR has_table_privilege($1, $2, 'DELETE, TRUNCATE, TRIGGER')`, maintenanceRole, table).Scan(&holds); err != nil {
-			t.Fatal(err)
-		}
-		if holds {
-			t.Errorf("%s holds a privilege on %s; no maintenance command reads or writes it", maintenanceRole, table)
+		if held := maintenanceHoldings(t, conn, table); table == "app.courses" && held != "owner_id:SELECT" || table != "app.courses" && held != "" {
+			t.Errorf("%s holds %q on %s; only the owner check reads a Learn table", maintenanceRole, held, table)
 		}
 	}
 }
