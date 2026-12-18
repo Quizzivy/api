@@ -101,13 +101,22 @@ const (
 )
 
 // UnitRelease is where a student stands with one unit. Reason is set only when
-// it is locked, and OpensOn only when a day alone will open it. Lessons holds a
-// state for each lesson of the outline, in its order.
+// it is locked, and OpensOn only when a day alone will open it. Lessons answers
+// for each lesson of the outline, in its order.
 type UnitRelease struct {
 	State   UnitState
 	Reason  LockReason
 	OpensOn Date
-	Lessons []LessonState
+	Lessons []LessonRelease
+}
+
+// LessonRelease is where a student stands with one lesson. OpenedAt is when it
+// opened to them, and zero while it is locked. A New lesson was published after
+// the student had finished its unit, and is not done.
+type LessonRelease struct {
+	State    LessonState
+	OpenedAt time.Time
+	New      bool
 }
 
 // Release answers what of a course is open to a student at now. It is the only
@@ -139,6 +148,9 @@ func Release(units []UnitOutline, taking Taking, now time.Time) []UnitRelease {
 		released[i] = unitRelease(unit, taking.Finished, opened, now, &current)
 		if !opened.ok {
 			released[i].Reason, released[i].OpensOn = lock(units, taking.Finished, i, previous, day, reason)
+			if i > 0 && released[i].Reason == LockedAfterUnit && len(units[i-1].Lessons) == 0 {
+				released[i].Reason, released[i].OpensOn = released[i-1].Reason, released[i-1].OpensOn
+			}
 		}
 		previous = opened
 	}
@@ -172,7 +184,8 @@ func unitDay(unit UnitOutline, taking Taking, i int) (Date, LockReason) {
 }
 
 // lock says why a unit is closed. One that waits for the unit before it names
-// no day, since none would open it by itself.
+// no day, since none would open it by itself. Release gives one behind a unit
+// with no lesson that unit's own reason, since there is nothing there to finish.
 func lock(units []UnitOutline, finished map[string]time.Time, i int, previous opening, day Date, reason LockReason) (LockReason, Date) {
 	if units[i].Rule == ReleaseAfterPrevious && i > 0 && (!previous.ok || !allDone(units[i-1].Lessons, finished)) {
 		return LockedAfterUnit, Date{}
@@ -181,7 +194,7 @@ func lock(units []UnitOutline, finished map[string]time.Time, i int, previous op
 }
 
 func unitRelease(unit UnitOutline, finished map[string]time.Time, opened opening, now time.Time, current *bool) UnitRelease {
-	released := UnitRelease{State: UnitLocked, Lessons: make([]LessonState, len(unit.Lessons))}
+	released := UnitRelease{State: UnitLocked, Lessons: make([]LessonRelease, len(unit.Lessons))}
 	if opened.ok {
 		released.State = UnitOpen
 		if len(unit.Lessons) > 0 && allDone(unit.Lessons, finished) {
@@ -189,18 +202,35 @@ func unitRelease(unit UnitOutline, finished map[string]time.Time, opened opening
 		}
 	}
 	for i, lesson := range unit.Lessons {
+		reached := opening{}
+		if opened.ok {
+			reached = doneSince(unit.Lessons[:i], finished, latest(opened.at, lesson.PublishedAt), now)
+		}
+		released.Lessons[i] = LessonRelease{State: LessonLocked, OpenedAt: reached.at, New: isNew(unit.Lessons, finished, opened, lesson)}
 		switch {
 		case !finished[lesson.ID].IsZero():
-			released.Lessons[i] = LessonDone
-		case !opened.ok || !doneSince(unit.Lessons[:i], finished, latest(opened.at, lesson.PublishedAt), now).ok:
-			released.Lessons[i] = LessonLocked
+			released.Lessons[i].State = LessonDone
+		case !reached.ok:
 		case !*current:
-			released.Lessons[i], *current = LessonCurrent, true
+			released.Lessons[i].State, *current = LessonCurrent, true
 		default:
-			released.Lessons[i] = LessonAvailable
+			released.Lessons[i].State = LessonAvailable
 		}
 	}
 	return released
+}
+
+func isNew(unit []LessonOutline, finished map[string]time.Time, opened opening, lesson LessonOutline) bool {
+	if !opened.ok || !finished[lesson.ID].IsZero() {
+		return false
+	}
+	before := lesson.PublishedAt.Add(-1)
+	for _, other := range unit {
+		if done := finished[other.ID]; !done.IsZero() && !done.After(before) {
+			return doneSince(unit, finished, opened.at, before).ok
+		}
+	}
+	return false
 }
 
 // doneSince answers the first moment, from from to now, at which every lesson

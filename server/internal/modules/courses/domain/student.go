@@ -16,14 +16,19 @@ func (t Taken) Open(lessonID string, now time.Time) bool {
 	if t.Taking == nil {
 		return false
 	}
-	for i, unit := range Release(t.Units, *t.Taking, now) {
-		for j, state := range unit.Lessons {
+	unit, lesson, ok := t.find(lessonID)
+	return ok && Release(t.Units, *t.Taking, now)[unit].Lessons[lesson].State != LessonLocked
+}
+
+func (t Taken) find(lessonID string) (unit, lesson int, ok bool) {
+	for i := range t.Units {
+		for j := range t.Units[i].Lessons {
 			if t.Units[i].Lessons[j].ID == lessonID {
-				return state != LessonLocked
+				return i, j, true
 			}
 		}
 	}
-	return false
+	return 0, 0, false
 }
 
 // ZoneOf is the named zone, or the centre's when the name is of none.
