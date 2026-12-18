@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"maps"
+	"slices"
+	"time"
+)
 
 // LockedAfterLesson is why a lesson is locked in a unit that is open: one before
 // it is not done. A lesson of a locked unit has the unit's reason.
@@ -80,6 +84,7 @@ type Standing struct {
 	Done, Total int
 	LastDoneAt  time.Time
 	LessonID    string
+	LessonTitle string
 	UnitNo      int
 	Reason      Attention
 	Days        int
@@ -101,7 +106,7 @@ func Stand(units []UnitOutline, taking Taking, joined, now time.Time) Standing {
 				s.LastDoneAt = latest(s.LastDoneAt, done)
 			}
 			if state := released[i].Lessons[j]; state.State == LessonCurrent {
-				current, s.LessonID = i, lesson.ID
+				current, s.LessonID, s.LessonTitle = i, lesson.ID, lesson.Title
 				since = latest(state.OpenedAt, s.LastDoneAt)
 			}
 		}
@@ -144,4 +149,124 @@ func unitsBehind(units []UnitOutline, released []UnitRelease, taking Taking, cur
 // days counts the midnights in the zone between two moments.
 func days(from, to time.Time, zone *time.Location) int {
 	return int(DateOf(to.In(zone)).Time().Sub(DateOf(from.In(zone)).Time()).Hours() / 24)
+}
+
+// Follower is a student of a class that has a course.
+type Follower struct {
+	Student  Ref
+	JoinedAt time.Time
+	Taking   Taking
+}
+
+// FollowedClass is a class that has a course, with its active students.
+type FollowedClass struct {
+	CourseClass
+	Archived bool
+	Students []Follower
+}
+
+// Followed is a course's published outline and the caller's classes on it.
+type Followed struct {
+	Units   []UnitOutline
+	Classes []FollowedClass
+}
+
+// StudentProgress is how one student of a class stands with a course.
+type StudentProgress struct {
+	Student Ref
+	Standing
+}
+
+// ClassProgress is how a class stands with a course. Completion is nil when there
+// is no student or no lesson.
+type ClassProgress struct {
+	CourseClass
+	Archived      bool
+	Students      int
+	Completion    *int
+	NeedAttention int
+}
+
+// CourseProgress is ClassProgress over several classes. MostAt is the unit most
+// students are in, and nil when none has a current lesson.
+type CourseProgress struct {
+	Students      int
+	Completion    *int
+	MostAt        *UnitAt
+	LastDoneAt    time.Time
+	NeedAttention int
+}
+
+// UnitAt names a unit as a student sees it.
+type UnitAt struct {
+	No    int
+	Title string
+}
+
+// Standings is how each student of a class stands at now.
+func (f Followed) Standings(class FollowedClass, now time.Time) []StudentProgress {
+	out := make([]StudentProgress, len(class.Students))
+	for i, student := range class.Students {
+		out[i] = StudentProgress{Student: student.Student, Standing: Stand(f.Units, student.Taking, student.JoinedAt, now)}
+	}
+	return out
+}
+
+// Class is how a class stands at now. Nobody in an archived one needs a look:
+// the course is not in their Learn.
+func (f Followed) Class(class FollowedClass, now time.Time) ClassProgress {
+	all := summarise(f.Units, f.Standings(class, now))
+	out := ClassProgress{CourseClass: class.CourseClass, Archived: class.Archived, Students: all.Students, Completion: all.Completion, NeedAttention: all.NeedAttention}
+	if class.Archived {
+		out.NeedAttention = 0
+	}
+	return out
+}
+
+// Course is how the classes that are not archived stand together at now. A
+// student of two counts once, with the class that starts the course first.
+func (f Followed) Course(now time.Time) CourseProgress {
+	first := map[string]Follower{}
+	for _, class := range f.Classes {
+		if class.Archived {
+			continue
+		}
+		for _, student := range class.Students {
+			if held, seen := first[student.Student.ID]; !seen || student.Taking.before(held.Taking) {
+				first[student.Student.ID] = student
+			}
+		}
+	}
+	together := FollowedClass{Students: slices.Collect(maps.Values(first))}
+	return summarise(f.Units, f.Standings(together, now))
+}
+
+func (t Taking) before(other Taking) bool {
+	if by := t.StartsOn.Time().Compare(other.StartsOn.Time()); by != 0 {
+		return by < 0
+	}
+	return t.AssignedAt.Before(other.AssignedAt)
+}
+
+func summarise(units []UnitOutline, standings []StudentProgress) CourseProgress {
+	out := CourseProgress{Students: len(standings)}
+	done, lessons := 0, 0
+	at := map[int]int{}
+	for _, one := range standings {
+		done, lessons = done+one.Done, one.Total
+		out.LastDoneAt = latest(out.LastDoneAt, one.LastDoneAt)
+		if one.Reason != "" {
+			out.NeedAttention++
+		}
+		if one.UnitNo > 0 {
+			at[one.UnitNo]++
+		}
+	}
+	out.Completion = Completion(done, len(standings), lessons)
+	for i, no := range UnitNos(units) {
+		if no > 0 && at[no] > 0 && (out.MostAt == nil || at[no] > at[out.MostAt.No]) {
+			out.MostAt = &UnitAt{No: no, Title: units[i].Title}
+		}
+	}
+	return out
 }

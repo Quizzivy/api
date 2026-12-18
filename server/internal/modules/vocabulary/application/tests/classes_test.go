@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"quizzivy/internal/modules/vocabulary/application/command"
+	"quizzivy/internal/modules/vocabulary/application/query"
 	"quizzivy/internal/modules/vocabulary/domain"
 	"quizzivy/internal/shared/actor"
 )
@@ -117,4 +118,26 @@ func TestAListIsGivenToClassesOneSettingEach(t *testing.T) {
 		fmt.Sprintf(`word_list.class_updated {"classId": "%s", "newWordsPerDay": {"new": 15, "old": 5}}`, first),
 		fmt.Sprintf(`word_list.class_removed {"classId": "%s"}`, first),
 	}, "\n"))
+}
+
+func TestAnArchivedClassStaysInTheListsClassesLast(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	list := w.list(w.a, "Animals", "ant")
+	old, current := w.class(w.a, "Lớp 1", w.user("student", "Lan")), w.class(w.a, "Lớp 2")
+	if _, err := w.app.Commands.AddClasses.Handle(ctx, command.AddClasses{By: by(w.a), ListID: list.ID, ClassIDs: []string{old, current}, Settings: settings(10, true)}); err != nil {
+		t.Fatal(err)
+	}
+	w.exec(`UPDATE app.classes SET archived_at = now() WHERE id = $1`, old)
+	classes, err := w.app.Queries.Classes.Handle(ctx, query.Classes{Scope: by(w.a).Scope, ListID: list.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.expect("the classes", shown(classes...), "Lớp 2 10 true 0; Lớp 1 10 true 1")
+	if len(classes) != 2 || classes[0].Archived || !classes[1].Archived {
+		t.Errorf("archived are %+v", classes)
+	}
+	if _, err := w.app.Queries.Students.Handle(ctx, query.Students{Scope: by(w.a).Scope, Filter: domain.StudentFilter{ListID: list.ID, ClassID: old}}); err != nil {
+		t.Errorf("the archived class's students: %v", err)
+	}
 }

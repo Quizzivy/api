@@ -345,6 +345,7 @@ func (w *world) teacherWorld(name string) *party {
 	p.ids["unit"] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/courses/"+p.ids["course"]+"/units", map[string]any{"title": "Chương " + name, "releaseRule": "open"}))
 	p.ids["lesson"] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/units/"+p.ids["unit"]+"/lessons", map[string]any{"kind": "reading", "title": "Bài đọc " + name}))
 	c.must(http.StatusOK, http.MethodPatch, "/teacher/lessons/"+p.ids["lesson"], map[string]any{"body": imageDoc(p), "status": "published"})
+	p.learns(c, name)
 
 	assignment := c.assign(versionID, p.ids["class"])
 	p.ids["assignment"] = id(assignment)
@@ -380,7 +381,9 @@ func (w *world) teacherWorld(name string) *party {
 		"class":             p.ids["class"],
 		"word-list":         p.ids["word-list"],
 		"word":              p.ids["word"],
-		"lesson":            uuid.NewString(),
+		"given-course":      p.ids["given-course"],
+		"open-lesson":       p.ids["open-lesson"],
+		"lesson":            p.ids["cards-lesson"],
 	}}
 	// The student's Messages hold their teacher's thread and their class's
 	// announcement, so the walk compares a list that is not empty.
@@ -615,4 +618,24 @@ func mentions(body []byte, p *party) []string {
 		}
 	}
 	return out
+}
+
+// learns gives the party's class a course whose two lessons are open to its
+// student, one to read and one that practises the party's own list.
+func (p *party) learns(c *client, name string) {
+	course := id(c.must(http.StatusCreated, http.MethodPost, "/teacher/courses", map[string]any{"title": "Khoá đang học " + name}))
+	p.ids["given-course"] = course
+	for kind, lesson := range map[string]map[string]any{
+		"open-lesson":  {"kind": "reading", "title": "Bài đang học " + name},
+		"cards-lesson": {"kind": "flashcards", "title": "Thẻ đang học " + name},
+	} {
+		unit := id(c.must(http.StatusCreated, http.MethodPost, "/teacher/courses/"+course+"/units", map[string]any{"title": "Chương đang học " + name, "releaseRule": "open"}))
+		p.ids[kind] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/units/"+unit+"/lessons", lesson))
+	}
+	c.must(http.StatusOK, http.MethodPatch, "/teacher/lessons/"+p.ids["open-lesson"], map[string]any{"body": imageDoc(p)})
+	c.must(http.StatusOK, http.MethodPatch, "/teacher/lessons/"+p.ids["cards-lesson"], map[string]any{"wordListId": p.ids["word-list"]})
+	c.must(http.StatusOK, http.MethodPost, "/teacher/courses/"+course+"/publish", map[string]any{"withFinishedDrafts": true})
+	c.must(http.StatusOK, http.MethodPost, "/teacher/courses/"+course+"/classes", map[string]any{
+		"classIds": []any{p.ids["class"]}, "startsOn": "2026-12-01", "pace": "self_paced",
+	})
 }

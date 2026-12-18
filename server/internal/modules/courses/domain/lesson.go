@@ -47,11 +47,12 @@ const (
 )
 
 // Held is a word list or a test a lesson uses, with how many words or questions
-// it has.
+// it has. Version is a test's current one.
 type Held struct {
-	ID    string
-	Name  string
-	Count int
+	ID      string
+	Name    string
+	Count   int
+	Version int
 }
 
 // Lesson is one lesson of a course. Minutes is what its teacher set, 0 when the
@@ -81,6 +82,14 @@ func (l Lesson) Missing() Missing {
 		return ""
 	}
 	return needs[l.Kind]
+}
+
+// Takes is the minutes the teacher set, or the estimate, and 0 with neither.
+func (l Lesson) Takes() int {
+	if l.Minutes > 0 {
+		return l.Minutes
+	}
+	return l.EstimatedMinutes()
 }
 
 // EstimatedMinutes is a reading's words at ReadingWordsAMinute, or the length of

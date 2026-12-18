@@ -31,6 +31,7 @@ const (
 // for ReleaseOnDate.
 type UnitOutline struct {
 	ID        string
+	Title     string
 	Rule      ReleaseRule
 	ReleaseOn Date
 	Lessons   []LessonOutline
@@ -40,6 +41,7 @@ type UnitOutline struct {
 // left out of an outline: no student sees one, and none holds another back.
 type LessonOutline struct {
 	ID          string
+	Title       string
 	PublishedAt time.Time
 }
 

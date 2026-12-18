@@ -74,7 +74,7 @@ func (p *Postgres) Stats(ctx context.Context, scope access.Scope, listID, classI
 	}
 	of := practice{listID: listID, viewer: scope.UserID, classID: classID}
 	if classID != "" {
-		if err := p.practisingClass(ctx, scope, listID, classID); err != nil {
+		if err := p.givenClass(ctx, scope, listID, classID); err != nil {
 			return domain.ListStats{}, err
 		}
 	}
@@ -97,8 +97,8 @@ func (p *Postgres) Stats(ctx context.Context, scope access.Scope, listID, classI
 	return domain.StatsOf(tallies, assigned, practising), nil
 }
 
-func (p *Postgres) practisingClass(ctx context.Context, scope access.Scope, listID, classID string) error {
-	found, err := db.Exists(ctx, p, `SELECT 1 FROM `+practisingClasses("$1::uuid", 2)+` WHERE c.id = $3::uuid`,
+func (p *Postgres) givenClass(ctx context.Context, scope access.Scope, listID, classID string) error {
+	found, err := db.Exists(ctx, p, `SELECT 1 FROM `+givenClasses("$1::uuid", 2)+` WHERE c.id = $3::uuid`,
 		listID, opt.String(scope.UserID), classID)
 	if err != nil {
 		return fmt.Errorf("vocabulary: class of list: %w", err)
@@ -109,7 +109,8 @@ func (p *Postgres) practisingClass(ctx context.Context, scope access.Scope, list
 	return nil
 }
 
-// Classes returns the caller's classes that practise the list, by name.
+// Classes returns the caller's classes that have the list, by name with the
+// archived ones last.
 func (p *Postgres) Classes(ctx context.Context, scope access.Scope, listID string, now time.Time) ([]domain.ClassProgress, error) {
 	return classesOf(ctx, p, scope, listID, nil, now)
 }
@@ -119,18 +120,18 @@ func classesOf(ctx context.Context, q db.Querier, scope access.Scope, listID str
 	if err != nil {
 		return nil, err
 	}
-	classes, err := db.QueryMany(ctx, q, `SELECT c.id::text, c.name, f.new_words_per_day, f.daily_reminder, s.students, s.practised, s.known
-		  FROM `+practisingClasses("$1::uuid", 2)+`
+	classes, err := db.QueryMany(ctx, q, `SELECT c.id::text, c.name, c.archived_at IS NOT NULL, f.new_words_per_day, f.daily_reminder, s.students, s.practised, s.known
+		  FROM `+givenClasses("$1::uuid", 2)+`
 		  CROSS JOIN LATERAL (
 		    SELECT count(*) AS students, count(*) FILTER (WHERE `+fmt.Sprintf(practisedThisWeek, "$3")+`) AS practised,
 		           coalesce(sum((SELECT count(*) FROM app.words w JOIN app.word_reviews r ON r.word_id = w.id AND `+known+`
 		             WHERE w.list_id = $1::uuid AND r.student_id = u.id)), 0)::int AS known
 		      FROM (VALUES (c.id)) k(id) JOIN `+joinedMembers("k.id")+`) s
 		 WHERE $4::uuid[] IS NULL OR c.id = ANY($4::uuid[])
-		 ORDER BY c.name, c.id`, []any{listID, opt.String(scope.UserID), now, only}, func(rows pgx.Rows) (domain.ClassProgress, error) {
+		 ORDER BY c.archived_at IS NOT NULL, c.name, c.id`, []any{listID, opt.String(scope.UserID), now, only}, func(rows pgx.Rows) (domain.ClassProgress, error) {
 		var class domain.ClassProgress
 		var knows int
-		err := rows.Scan(&class.Class.ID, &class.Class.Name, &class.NewWordsPerDay, &class.DailyReminder,
+		err := rows.Scan(&class.Class.ID, &class.Class.Name, &class.Archived, &class.NewWordsPerDay, &class.DailyReminder,
 			&class.Students, &class.PractisedThisWeek, &knows)
 		class.KnownPercent = domain.AverageKnown(knows, class.Students, list.WordCount)
 		return class, err
@@ -150,7 +151,7 @@ func (p *Postgres) Students(ctx context.Context, scope access.Scope, filter doma
 	if _, err := getList(ctx, p, scope, filter.ListID); err != nil {
 		return nil, page, err
 	}
-	if err := p.practisingClass(ctx, scope, filter.ListID, filter.ClassID); err != nil {
+	if err := p.givenClass(ctx, scope, filter.ListID, filter.ClassID); err != nil {
 		return nil, page, err
 	}
 	students := `(SELECT u.id, ` + personName + ` AS name, ` + fmt.Sprintf(practisedThisWeek, "$2") + ` AS practised,

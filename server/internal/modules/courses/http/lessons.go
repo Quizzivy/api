@@ -35,10 +35,7 @@ func missingOf(lesson domain.Lesson) *openapi.LessonMissing {
 func toRow(lesson domain.Lesson) openapi.CourseLessonRow {
 	out := openapi.CourseLessonRow{
 		Id: httpapi.ParseUUID(lesson.ID), Kind: openapi.LessonKind(lesson.Kind), Title: lesson.Title, Status: openapi.LearnStatus(lesson.Status),
-		Minutes: positive(lesson.Minutes), Missing: missingOf(lesson),
-	}
-	if out.Minutes == nil {
-		out.Minutes = positive(lesson.EstimatedMinutes())
+		Minutes: positive(lesson.Takes()), Missing: missingOf(lesson),
 	}
 	if lesson.WordList != nil {
 		out.WordCount = &lesson.WordList.Count

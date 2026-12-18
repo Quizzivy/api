@@ -110,6 +110,7 @@ func (l lastAttempt) apply(c *domain.StudentCard, showScore bool) {
 	c.LastAttemptID = l.id
 	c.LastSubmittedAt = l.submittedAt
 	finished := l.status != nil && *l.status != "in_progress"
+	c.Marked = finished && l.earned != nil && l.pending != nil && *l.pending == 0
 	if showScore && finished && l.earned != nil && l.total != nil && l.pending != nil {
 		c.Score = &domain.Score{Earned: *l.earned, Total: *l.total, PendingManual: *l.pending, Band: l.band}
 	}

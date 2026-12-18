@@ -2,6 +2,7 @@ package wiring
 
 import (
 	"quizzivy/internal/core/adapters"
+	coursesapp "quizzivy/internal/modules/courses/application"
 	mediaapp "quizzivy/internal/modules/media/application"
 	notificationsapp "quizzivy/internal/modules/notifications/application"
 	vocabularyapp "quizzivy/internal/modules/vocabulary/application"
@@ -12,10 +13,12 @@ import (
 
 // vocabulary keeps the word lists and their words (T-R10.4), whose recordings
 // the media application reads, and lets a student play those they practise.
-// notifications asks it whom to remind to practise (T-R10.6).
-func vocabulary(dbx db.Context, media *mediaapp.Application, notifications *notificationsapp.Application) vocabularyhttp.Vocabulary {
+// notifications asks it whom to remind to practise (T-R10.6), and courses tells
+// it the list of a flashcards lesson (T-R10.9).
+func vocabulary(dbx db.Context, media *mediaapp.Application, notifications *notificationsapp.Application, courses *coursesapp.Application) vocabularyhttp.Vocabulary {
 	app := vocabularyapp.New(vocabularyrepo.NewPostgres(dbx).WithFiles(adapters.RecordingFiles{})).
-		WithRecordings(adapters.Recordings{Kinds: adapters.MediaKinds{Media: media}})
+		WithRecordings(adapters.Recordings{Kinds: adapters.MediaKinds{Media: media}}).
+		WithLessons(adapters.LessonLists{Query: courses.Queries.LessonList})
 	if media != nil {
 		media.WithStudentReach(adapters.WordReach{Query: app.Queries.AssetReach})
 	}

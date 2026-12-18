@@ -16,7 +16,9 @@ import (
 type Service struct {
 	Repo  domain.Repository
 	Files ports.Files
-	Now   func() time.Time
+	// Sittings is nil where no test can be sat, and a test lesson then shows none.
+	Sittings ports.Sittings
+	Now      func() time.Time
 }
 
 // Write is by's change, now.
@@ -48,4 +50,18 @@ func (s *Service) CheckFiles(ctx context.Context, by actor.Actor, change domain.
 		}
 	}
 	return nil
+}
+
+// OpenLesson is a published lesson of the student's, with its course and, for a
+// test lesson, its assignment. It is a domain.LockedError while the lesson is
+// not open to them.
+func (s *Service) OpenLesson(ctx context.Context, studentID, lessonID string) (domain.StudentCourse, domain.Lesson, string, error) {
+	course, lesson, assignmentID, err := s.Repo.StudentLesson(ctx, studentID, lessonID)
+	if err != nil {
+		return course, lesson, "", err
+	}
+	if lock := course.Locked(lessonID, s.Now()); lock != nil {
+		return course, domain.Lesson{}, "", course.Refusal(*lock)
+	}
+	return course, lesson, assignmentID, nil
 }

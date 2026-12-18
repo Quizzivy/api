@@ -396,7 +396,6 @@ const (
 	anyTeacher = "names no owned resource: any teacher the directory returns is a valid recipient, and a recipient who is not answers 201 with a skip code (NOT_A_TEACHER for a missing account), so the slot is kind none and never substituted"
 
 	notBesideAList     = "a session names a list or a lesson, never both, so the other variant tries this one"
-	noLessonYet        = "no lesson is open to a student before T-R10.9, so every lesson answers 404; give the student one there"
 	reportedPerStudent = "answers 200 and reports each student it cannot reset as NOT_FOUND, another teacher's as a missing one's; the bulk reset flow test proves the rows stay untouched"
 	budgetSpent        = "the third call in a minute is refused 429 (two a minute per user), so the caller's own id cannot be tried here; the bulk reset flow test resets the caller's own students beside another teacher's in one batch"
 )
@@ -576,14 +575,18 @@ func isolationCases() map[string]isoCase {
 		"saveCourseOutline": {body: func(_ *iso, own *party, _ string) any {
 			return map[string]any{"units": []any{map[string]any{"id": own.id("unit"), "lessonIds": []any{own.id("lesson")}}}}
 		}},
-		"addCourseClasses":  {fresh: freshPublishedCourse, body: fixed(map[string]any{"classIds": []any{""}, "startsOn": "2026-12-01", "pace": "unit_per_week"})},
-		"updateCourseClass": {fresh: freshGivenCourse, body: fixed(map[string]any{"pace": "unit_per_week"})},
-		"removeCourseClass": {fresh: freshGivenCourse},
-		"addCourseUnit":     {fresh: freshCourse, body: fixed(map[string]any{"title": "Chương mới", "releaseRule": "after_previous"})},
-		"updateCourseUnit":  {body: fixed(map[string]any{"title": "Chương đã đổi tên"})},
-		"deleteCourseUnit":  {fresh: freshUnit},
-		"addCourseLesson":   {fresh: freshUnit, body: fixed(map[string]any{"kind": "reading", "title": "Bài mới"})},
-		"getCourseLesson":   {},
+		"addCourseClasses":   {fresh: freshPublishedCourse, body: fixed(map[string]any{"classIds": []any{""}, "startsOn": "2026-12-01", "pace": "unit_per_week"})},
+		"updateCourseClass":  {fresh: freshGivenCourse, body: fixed(map[string]any{"pace": "unit_per_week"})},
+		"removeCourseClass":  {fresh: freshGivenCourse},
+		"listCourseClasses":  {as: map[string]string{"path id": "given-course"}},
+		"listCourseStudents": {as: map[string]string{"path id": "given-course"}},
+		"getCourseProgress":  {as: map[string]string{"path id": "given-course"}},
+		"previewCourse":      {},
+		"addCourseUnit":      {fresh: freshCourse, body: fixed(map[string]any{"title": "Chương mới", "releaseRule": "after_previous"})},
+		"updateCourseUnit":   {body: fixed(map[string]any{"title": "Chương đã đổi tên"})},
+		"deleteCourseUnit":   {fresh: freshUnit},
+		"addCourseLesson":    {fresh: freshUnit, body: fixed(map[string]any{"kind": "reading", "title": "Bài mới"})},
+		"getCourseLesson":    {},
 		"updateCourseLesson": {each: []isoCase{
 			{
 				fresh: freshLesson("reading"), only: []string{"path id", "body /body/blocks/-/assetId", "body /unitId"},
@@ -748,11 +751,11 @@ func isolationCases() map[string]isoCase {
 			},
 			{
 				student: true, omit: []string{"listId"},
-				blind: map[string]string{"query listId": notBesideAList, "query lessonId": noLessonYet},
+				excuse: map[string]string{"query listId": notBesideAList}, blind: map[string]string{"query listId": notBesideAList},
 			},
 		}},
 		"reviewFlashcard": {
-			student: true, blind: map[string]string{"body /lessonId": noLessonYet},
+			student: true,
 			body: func(_ *iso, _ *party, slot string) any {
 				body := map[string]any{"reviewId": uuid.NewString(), "wordId": "", "grade": "good"}
 				if slot == "/lessonId" {
@@ -761,6 +764,11 @@ func isolationCases() map[string]isoCase {
 				return body
 			},
 		},
+		"listStudentCourses": {student: true},
+		"getStudentCourse":   {student: true, as: map[string]string{"path id": "given-course"}},
+		"getStudentLesson":   {student: true, as: map[string]string{"path id": "open-lesson"}},
+		"completeLesson":     {student: true, as: map[string]string{"path id": "open-lesson"}},
+
 		"submitAttempt":    {student: true, body: session(map[string]any{"reason": "manual"})},
 		"getAttemptResult": {student: true},
 		"getMediaUrl":      {student: true},

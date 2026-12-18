@@ -49,9 +49,12 @@ GET /app/assignments/{id} learning.take_tests
 GET /app/attempts/{id} learning.take_tests
 GET /app/attempts/{id}/result learning.take_tests
 GET /app/classes learning.take_tests
+GET /app/courses learning.take_tests
+GET /app/courses/{id} learning.take_tests
 GET /app/flashcards learning.take_tests
 GET /app/flashcards/session learning.take_tests
 GET /app/grades learning.take_tests
+GET /app/lessons/{id} learning.take_tests
 GET /app/media/{assetId}/url learning.take_tests
 GET /app/messages/attachments/{id} learning.take_tests
 GET /app/messages/classes/{classId} learning.take_tests
@@ -82,6 +85,10 @@ GET /teacher/classes/{id}/join-code teaching.classes.write
 GET /teacher/classes/{id}/members people.students.read
 GET /teacher/courses content.tests.write
 GET /teacher/courses/{id} content.tests.write
+GET /teacher/courses/{id}/classes content.tests.write
+GET /teacher/courses/{id}/classes/{classId}/students people.students.read
+GET /teacher/courses/{id}/preview content.tests.write
+GET /teacher/courses/{id}/progress people.students.read
 GET /teacher/dashboard workspace.teacher
 GET /teacher/directory/teachers content.share
 GET /teacher/gradebook teaching.grading
@@ -183,6 +190,7 @@ POST /app/attempts/{id}/group-audio-play learning.take_tests
 POST /app/attempts/{id}/submit learning.take_tests
 POST /app/classes/join learning.take_tests
 POST /app/flashcards/reviews learning.take_tests
+POST /app/lessons/{id}/complete learning.take_tests
 POST /app/messages/classes/{classId}/read learning.take_tests
 POST /app/messages/teachers/{teacherId} learning.take_tests
 POST /app/messages/teachers/{teacherId}/read learning.take_tests
