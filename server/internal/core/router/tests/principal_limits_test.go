@@ -29,6 +29,8 @@ const (
 )
 
 var thePerActorLimits = map[string][]ratelimit.Rule{
+	"POST /teacher/word-lists/import":            {{Burst: 10, Window: time.Minute}},
+	"POST /teacher/word-lists/{id}/import":       {{Burst: 10, Window: time.Minute}},
 	"POST /admin/settings/logo":                  {{Burst: 20, Window: time.Hour}},
 	"POST /teacher/students/{id}/reset-password": {{Burst: 5, Window: time.Minute}, {Burst: 30, Window: time.Hour}},
 	"POST /teacher/students/reset-passwords":     {{Burst: 2, Window: time.Minute}, {Burst: 10, Window: time.Hour}},

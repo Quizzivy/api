@@ -6,6 +6,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
+
+	"quizzivy/internal/shared/validation"
 )
 
 // The bounds of a list and of a word, which app.words checks too.
@@ -170,7 +172,7 @@ func judgeRow(row SheetRow) (WordText, ImportRow) {
 		judged.PartOfSpeech = firstChars(cell(1), MaxTermChars)
 	}
 	switch {
-	case word.Term == "":
+	case !validation.HasGlyph(word.Term):
 		judged.Reason = TermEmpty
 	case utf8.RuneCountInString(word.Term) > MaxTermChars:
 		judged.Reason = TermTooLong

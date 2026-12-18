@@ -237,6 +237,9 @@ func (x *iso) build(op scopedOp, c isoCase, own *party, slot string, value strin
 	if c.format == "avatar" {
 		return op.method, path, new(filePayload(x.t, "chan-dung.png", avatarPNG(x.t)))
 	}
+	if c.format == "words" {
+		return op.method, path, new(wordsPayload(x.t))
+	}
 	if c.format == "docx" {
 		return op.method, path, new(filePayload(x.t, "de.docx", tinyDocx(x.t)))
 	}

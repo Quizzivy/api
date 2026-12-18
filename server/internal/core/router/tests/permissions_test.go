@@ -83,8 +83,8 @@ func TestEveryDeclaredValueIsKnown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(requirements) != 240 {
-		t.Errorf("%d operations declare a permission, want 240", len(requirements))
+	if len(requirements) != 255 {
+		t.Errorf("%d operations declare a permission, want 255", len(requirements))
 	}
 	for pattern, requirement := range requirements {
 		for _, k := range requirement.Keys() {

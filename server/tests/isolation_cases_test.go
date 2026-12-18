@@ -201,6 +201,16 @@ func freshSet(_ *iso, own *party) *party {
 	})))
 }
 
+func freshWordList(_ *iso, own *party) *party {
+	return own.with("word-list", id(own.c.must(http.StatusCreated, http.MethodPost, "/teacher/word-lists", map[string]any{"name": "Danh sách dùng một lần"})))
+}
+
+func freshWord(_ *iso, own *party) *party {
+	return own.with("word", id(own.c.must(http.StatusCreated, http.MethodPost, "/teacher/word-lists/"+own.id("word-list")+"/words", map[string]any{
+		"term": "dùng một lần " + uuid.NewString(),
+	})))
+}
+
 func scheduleDay(days int) string {
 	zone, err := time.LoadLocation("Asia/Ho_Chi_Minh")
 	if err != nil {
@@ -337,6 +347,8 @@ const (
 	noClassForColleagues = "audience=colleagues takes no class filter, so any classId answers 400 VALIDATION_FAILED, the caller's own included"
 
 	notInSet = "removing a question the set does not hold answers as removing one it holds does; the snapshot proves the other teacher's question is untouched"
+
+	reportedPerWord = "answers 200 and reports each word the list does not hold as not_in_list, another teacher's as a missing one's; the snapshot proves the other teacher's word is untouched"
 
 	anyTeacher = "names no owned resource: any teacher the directory returns is a valid recipient, and a recipient who is not answers 201 with a skip code (NOT_A_TEACHER for a missing account), so the slot is kind none and never substituted"
 
@@ -480,6 +492,32 @@ func isolationCases() map[string]isoCase {
 			body:   fixed(map[string]any{"questionIds": []any{""}}),
 		},
 		"copyQuestionSet": {body: fixed(map[string]any{"questionIds": []any{""}})},
+
+		"listWordLists":     {},
+		"createWordList":    {body: fixed(map[string]any{"name": "Danh sách mới"})},
+		"importNewWordList": {format: "words"},
+		"getWordList":       {},
+		"updateWordList":    {body: fixed(map[string]any{"name": "Danh sách đã đổi tên"})},
+		"deleteWordList":    {fresh: freshWordList},
+		"importWords":       {format: "words"},
+		"listWords":         {query: map[string]string{"limit": "100"}},
+		"addWord": {as: map[string]string{"body /audioAssetId": "audio"}, body: func(_ *iso, own *party, _ string) any {
+			return map[string]any{"term": "từ " + uuid.NewString(), "audioAssetId": own.id("audio")}
+		}},
+		"updateWord": {as: map[string]string{"body /audioAssetId": "audio"}, body: func(_ *iso, own *party, _ string) any {
+			return map[string]any{"meaning": "nghĩa mới", "audioAssetId": own.id("audio")}
+		}},
+		"deleteWord": {fresh: freshWord},
+		"bulkWords": {
+			fresh: freshWord, as: map[string]string{"body /targetListId": "second-word-list"},
+			excuse: map[string]string{"body /wordIds/-": reportedPerWord},
+			body: func(_ *iso, own *party, _ string) any {
+				return map[string]any{"action": "move", "wordIds": []any{own.id("word")}, "targetListId": own.id("second-word-list")}
+			},
+		},
+		"getWordListStats":     {},
+		"listWordListClasses":  {},
+		"listWordListStudents": {},
 
 		"searchTeacherDirectory": {query: map[string]string{"q": "lan"}},
 		"listShares": {each: []isoCase{

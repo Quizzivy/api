@@ -7,7 +7,7 @@
       "name": "Thuong",
       "url": "https://github.com/SekiroKenjii/Quizzivy"
     },
-    "description": "The contract both the React SPA and the Go backend implement.\n\n**This file supersedes spec §15**, which documented an assumed surface.\nWhere they differ, this file wins and the spec gets corrected (§18).\n\nEverything else is generated from here: `oapi-codegen` produces the Go\nserver interfaces, `openapi-typescript` produces the TS types, and MSW\nfixtures are validated against these schemas. CI regenerates and fails on\ndrift. Change the contract here first, then `make gen`.\n\n`info.version` is the app release this contract ships in. It is set only in\nthe release PR, and it is the version of the `@quizzivy/sdk` package\npublished from it (`sdk/README.md`). Releases only add to the contract, so\nSDK X works with any server at X or later.\n\nNon-upload request bodies are capped at 1 MiB before schema validation;\noversized bodies receive HTTP 413 with the standard validation-error envelope.\nA body the server could not finish reading receives HTTP 408 with\n`REQUEST_INCOMPLETE`.\nMultipart media uploads retain their separate upload limits.\n\n## Reading this file\n\n- Operations with `security: []` are **public**. Spec §6.5 requires every\n  one of them to be rate-limited; the server asserts this at startup by\n  cross-referencing this file, so adding a public operation without a\n  limiter fails the process rather than shipping.\n- Paths are split by audience: `/teacher/*` is the teaching workspace,\n  `/admin/*` the Admin console, `/app/*` the student app, and `/auth/*`\n  the caller's own session. `/public/*` and `/join/*` hold open operations\n  only, and `/me/*` holds the caller's own notifications and settings,\n  whatever their role. Each\n  tree accepts only the permissions that belong to it, and the server\n  refuses to start when an operation's `x-permission` does not fit its\n  tree.\n- Every operation that requires a bearer token declares the permission it\n  needs in `x-permission`, in one of three forms:\n  - a `PermissionKey`;\n  - a pseudo-key: `self` (any signed-in user), `workspace.teacher` (any\n    `content.*`, `teaching.*` or `people.students.*` key) or\n    `workspace.admin` (`people.users.manage`, `people.roles.manage`,\n    `system.audit.read`, `system.settings.write`, `ai.credits.manage` or\n    `scope.all`);\n  - a list, met by any one of its keys. A list is used only where one\n    operation serves two matrix rows, and the server narrows the check\n    when the body decides which row applies.\n\n  An operation that does not require the bearer token (the open\n  operations, `security: []`) declares none. The server refuses to start when an\n  operation breaks this, and a hidden key (`scope.all`,\n  `system.api_reference`, `system.data_export`, `system.leads`) may appear\n  only under `/admin/`.\n- Every uuid-typed path, query or body field under `/teacher/*`, `/app/*`\n  and `/me/*`, and every key of a body map whose `propertyNames` is\n  `Uuid`, is named in its operation's `x-resource` list as\n  `{in, name, kind}`. For a body field `name` is a JSON pointer, where `-`\n  stands for every item of an array, `*` for every value of a map and `+`\n  for every key of a map.\n  `kind` is the owned resource the id names: `test`, `test-version`,\n  `section`, `question`, `version-question`, `version-recording`,\n  `question-group`, `media`, `import`, `import-source`, `class`,\n  `assignment`, `attempt`, `student`, `notification`, `override`,\n  `question-set`, `share`, `messaging-peer`, `messaging-colleague`,\n  `attachment`, `session` or `session-series`. A `share` is\n  a grant (`ShareGrant.id`), which its content's owner and its recipient\n  can name. A `messaging-peer` is a student a staff member may read a\n  direct thread with: one they have a thread with, or any account that\n  passes the student predicate. A disabled account is one only through a\n  thread that exists. It outlives the class, where `student` does not, and\n  it opens only the caller's own thread with the student, never another\n  staff member's. A `messaging-colleague` is a staff member another may\n  read a colleague thread with: one they have a thread with, or any\n  enabled account that opens the teacher workspace and is not a student,\n  never the caller. It too opens only the caller's own thread.\n  An `attachment` is a message's file, named by its uploader and the\n  participants of the thread that holds it. The two `version-` kinds are a\n  question and a group recording of a published version, as grading and\n  the student's autosave, events and plays name them. A section unit's\n  `id` names a question or a group, as its `kind` says, and is declared\n  as a question; the suite checks the group branch separately.\n  A `session` is a class session (`SessionId`): a one-off's uuid, or a\n  weekly occurrence `{seriesId}.{yyyymmdd}`, which may have no row yet. It\n  is opaque text, never a uuid, so the uuid rule above does not find it,\n  and every operation that takes one declares it. A `session-series` is\n  the weekly series such occurrences come from (`SessionSeries.id`).\n  `kind` is `none` for an id that names no owned resource: an option, a\n  gap, an attempt's tab session (the `sessionId` a tab holds for an\n  attempt), an idempotency key, a fresh identity the caller\n  supplies, a cursor that only marks a position in the caller's own list\n  (`before` on `listNotifications`), or an id the operation resolves only\n  inside the resource its path names, such as a group's own members on\n  `updateQuestionGroup`.\n  An `override` is named by the id of the student it is on, beside the\n  assignment in the same path: `DELETE /teacher/assignments/{id}/student-overrides/{studentId}`.\n  Every `/teacher/*` list names the kind it lists in `x-resource-list`.\n  The two-teacher isolation suite reads both: another owner's id answers\n  exactly as a missing id does.\n- Student-facing schemas are deliberately separate components from teacher\n  ones. See `StudentQuestion` for why.\n- All timestamps are RFC 3339 UTC. Rendering in `Asia/Ho_Chi_Minh` is the\n  client's job (§13.2).\n- During a maintenance window every operation except `GET /livez`,\n  `GET /healthz` and `GET /public/status` answers `503 MAINTENANCE`\n  (`components/responses/Maintenance`). The operations the client branches\n  on declare it; every other one may answer it all the same.\n"
+    "description": "The contract both the React SPA and the Go backend implement.\n\n**This file supersedes spec §15**, which documented an assumed surface.\nWhere they differ, this file wins and the spec gets corrected (§18).\n\nEverything else is generated from here: `oapi-codegen` produces the Go\nserver interfaces, `openapi-typescript` produces the TS types, and MSW\nfixtures are validated against these schemas. CI regenerates and fails on\ndrift. Change the contract here first, then `make gen`.\n\n`info.version` is the app release this contract ships in. It is set only in\nthe release PR, and it is the version of the `@quizzivy/sdk` package\npublished from it (`sdk/README.md`). Releases only add to the contract, so\nSDK X works with any server at X or later.\n\nNon-upload request bodies are capped at 1 MiB before schema validation;\noversized bodies receive HTTP 413 with the standard validation-error envelope.\nA body the server could not finish reading receives HTTP 408 with\n`REQUEST_INCOMPLETE`.\nMultipart media uploads retain their separate upload limits.\n\n## Reading this file\n\n- Operations with `security: []` are **public**. Spec §6.5 requires every\n  one of them to be rate-limited; the server asserts this at startup by\n  cross-referencing this file, so adding a public operation without a\n  limiter fails the process rather than shipping.\n- Paths are split by audience: `/teacher/*` is the teaching workspace,\n  `/admin/*` the Admin console, `/app/*` the student app, and `/auth/*`\n  the caller's own session. `/public/*` and `/join/*` hold open operations\n  only, and `/me/*` holds the caller's own notifications and settings,\n  whatever their role. Each\n  tree accepts only the permissions that belong to it, and the server\n  refuses to start when an operation's `x-permission` does not fit its\n  tree.\n- Every operation that requires a bearer token declares the permission it\n  needs in `x-permission`, in one of three forms:\n  - a `PermissionKey`;\n  - a pseudo-key: `self` (any signed-in user), `workspace.teacher` (any\n    `content.*`, `teaching.*` or `people.students.*` key) or\n    `workspace.admin` (`people.users.manage`, `people.roles.manage`,\n    `system.audit.read`, `system.settings.write`, `ai.credits.manage` or\n    `scope.all`);\n  - a list, met by any one of its keys. A list is used only where one\n    operation serves two matrix rows, and the server narrows the check\n    when the body decides which row applies.\n\n  An operation that does not require the bearer token (the open\n  operations, `security: []`) declares none. The server refuses to start when an\n  operation breaks this, and a hidden key (`scope.all`,\n  `system.api_reference`, `system.data_export`, `system.leads`) may appear\n  only under `/admin/`.\n- Every uuid-typed path, query or body field under `/teacher/*`, `/app/*`\n  and `/me/*`, and every key of a body map whose `propertyNames` is\n  `Uuid`, is named in its operation's `x-resource` list as\n  `{in, name, kind}`. For a body field `name` is a JSON pointer, where `-`\n  stands for every item of an array, `*` for every value of a map and `+`\n  for every key of a map.\n  `kind` is the owned resource the id names: `test`, `test-version`,\n  `section`, `question`, `version-question`, `version-recording`,\n  `question-group`, `media`, `import`, `import-source`, `class`,\n  `assignment`, `attempt`, `student`, `notification`, `override`,\n  `question-set`, `word-list`, `word`, `share`, `messaging-peer`,\n  `messaging-colleague`, `attachment`, `session` or `session-series`. A `share` is\n  a grant (`ShareGrant.id`), which its content's owner and its recipient\n  can name. A `messaging-peer` is a student a staff member may read a\n  direct thread with: one they have a thread with, or any account that\n  passes the student predicate. A disabled account is one only through a\n  thread that exists. It outlives the class, where `student` does not, and\n  it opens only the caller's own thread with the student, never another\n  staff member's. A `messaging-colleague` is a staff member another may\n  read a colleague thread with: one they have a thread with, or any\n  enabled account that opens the teacher workspace and is not a student,\n  never the caller. It too opens only the caller's own thread.\n  An `attachment` is a message's file, named by its uploader and the\n  participants of the thread that holds it. The two `version-` kinds are a\n  question and a group recording of a published version, as grading and\n  the student's autosave, events and plays name them. A section unit's\n  `id` names a question or a group, as its `kind` says, and is declared\n  as a question; the suite checks the group branch separately.\n  A `session` is a class session (`SessionId`): a one-off's uuid, or a\n  weekly occurrence `{seriesId}.{yyyymmdd}`, which may have no row yet. It\n  is opaque text, never a uuid, so the uuid rule above does not find it,\n  and every operation that takes one declares it. A `session-series` is\n  the weekly series such occurrences come from (`SessionSeries.id`).\n  `kind` is `none` for an id that names no owned resource: an option, a\n  gap, an attempt's tab session (the `sessionId` a tab holds for an\n  attempt), an idempotency key, a fresh identity the caller\n  supplies, a cursor that only marks a position in the caller's own list\n  (`before` on `listNotifications`), or an id the operation resolves only\n  inside the resource its path names, such as a group's own members on\n  `updateQuestionGroup`.\n  An `override` is named by the id of the student it is on, beside the\n  assignment in the same path: `DELETE /teacher/assignments/{id}/student-overrides/{studentId}`.\n  Every `/teacher/*` list names the kind it lists in `x-resource-list`.\n  The two-teacher isolation suite reads both: another owner's id answers\n  exactly as a missing id does.\n- Student-facing schemas are deliberately separate components from teacher\n  ones. See `StudentQuestion` for why.\n- All timestamps are RFC 3339 UTC. Rendering in `Asia/Ho_Chi_Minh` is the\n  client's job (§13.2).\n- During a maintenance window every operation except `GET /livez`,\n  `GET /healthz` and `GET /public/status` answers `503 MAINTENANCE`\n  (`components/responses/Maintenance`). The operations the client branches\n  on declare it; every other one may answer it all the same.\n"
   },
   "servers": [
     {
@@ -40,6 +40,10 @@
     {
       "name": "teacher-questions",
       "description": "The question bank, with its tags, its search and the question groups it holds."
+    },
+    {
+      "name": "teacher-vocabulary",
+      "description": "Word lists (R10): a teacher's named lists of words, their import, the\nclasses that practise them as flashcards, and how the words are going.\n"
     },
     {
       "name": "teacher-sharing",
@@ -296,6 +300,26 @@
       },
       "UserImportRefused": {
         "description": "The file or the request cannot be imported, and the message says which.\n`USER_IMPORT_FILE_UNREADABLE` — not a table this reader opens: damaged,\nnot a workbook, a first sheet that is a chart, a workbook that keeps its\nparts elsewhere than Excel does, or one too large once unpacked.\n`USER_IMPORT_FILE_EMPTY` — no header row.\n`USER_IMPORT_TOO_MANY_ROWS` — more than 2,000 data rows.\n`USER_IMPORT_COLUMNS` — the header lacks `full_name` or `email`, or names\na column twice.\n`CSV_NOT_UTF8` — a CSV file in another encoding; save it as CSV UTF-8.\n`XLSX_MACROS` — a workbook with macros.\n`XLSX_ENCRYPTED` — a workbook with a password.\n`PASSWORD_SIGN_IN_DISABLED` — `sheet` while the centre has turned\npassword sign-in off.\n",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "WordImportRefused": {
+        "description": "The whole file or text cannot be read, and nothing is added.\n`WORD_IMPORT_FILE_UNREADABLE` — not a table this reader opens: damaged,\nor too large once unpacked. `WORD_IMPORT_EMPTY` — no row but the header.\n`WORD_IMPORT_TOO_MANY_ROWS` — more than 2,000 rows. `CSV_NOT_UTF8`,\n`XLSX_MACROS`, `XLSX_ENCRYPTED` — as `UserImportRefused` has them.\n`WORD_LIST_FULL` — the list would hold more than 2,000 words.\n",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "WordListReadOnly": {
+        "description": "`SHARE_READ_ONLY` — the caller holds a Can use grant.",
         "content": {
           "application/json": {
             "schema": {
@@ -2105,6 +2129,13 @@
           "UPLOAD_BUSY",
           "MEDIA_QUOTA_EXCEEDED",
           "IMAGE_DIMENSIONS",
+          "WORD_EXISTS",
+          "WORD_LIST_IN_USE",
+          "WORD_LIST_FULL",
+          "WORD_IMPORT_FILE_UNREADABLE",
+          "WORD_IMPORT_EMPTY",
+          "WORD_IMPORT_TOO_LARGE",
+          "WORD_IMPORT_TOO_MANY_ROWS",
           "SHARE_OWNER_ONLY",
           "SHARE_READ_ONLY",
           "EDIT_CONTEXT_REQUIRED",
@@ -17635,6 +17666,596 @@
           }
         }
       },
+      "PartOfSpeech": {
+        "type": "string",
+        "enum": [
+          "noun",
+          "verb",
+          "adjective",
+          "adverb",
+          "phrasal_verb"
+        ]
+      },
+      "WordBand": {
+        "type": "string",
+        "enum": [
+          "not_started",
+          "learning",
+          "hard",
+          "mastered"
+        ],
+        "description": "How a word is going with the students practising it, tested in this\norder: `not_started`, none of them has graded it; `mastered`, 70% or\nmore know it; `hard`, at least three have graded it and half or more of\ntheir last grades are Again or Hard; `learning`, the rest. A student\nknows a word whose interval is at least seven days and whose last grade\nwas not Again.\n"
+      },
+      "WordListSummary": {
+        "type": "object",
+        "description": "A card on Vocabulary.",
+        "required": [
+          "id",
+          "name",
+          "level",
+          "wordCount",
+          "classes",
+          "masteredPercent",
+          "access",
+          "owner",
+          "updatedAt"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "level": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wordCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000
+          },
+          "classes": {
+            "type": "array",
+            "description": "The caller's classes that have the list, by name. Another teacher's are not named.",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            }
+          },
+          "masteredPercent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "The average, over the active students of those classes, of the share of\nthe list's words each knows. `null` when no class has the list, when it\nhas no word, and for a caller without `people.students.read`.\n"
+          },
+          "access": {
+            "$ref": "#/components/schemas/ContentAccess"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "WordList": {
+        "type": "object",
+        "description": "A teacher's list of words, which classes practise as flashcards. Its words are read with `listWords`.",
+        "required": [
+          "id",
+          "name",
+          "level",
+          "description",
+          "wordCount",
+          "access",
+          "owner",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "level": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "wordCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000
+          },
+          "access": {
+            "$ref": "#/components/schemas/ContentAccess"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "Word": {
+        "type": "object",
+        "required": [
+          "id",
+          "term",
+          "partOfSpeech",
+          "meaning",
+          "example",
+          "audioAssetId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "term": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "partOfSpeech": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PartOfSpeech"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meaning": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 300
+          },
+          "example": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "audioAssetId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The word's recording. A client reads the word with the browser's own voice when there is none."
+          }
+        }
+      },
+      "WordRow": {
+        "type": "object",
+        "description": "A `Word` with how it is going with the active students of the caller's\nclasses that have the list. Both figures are `null` when no class has\nthe list, and for a caller without `people.students.read`.\n",
+        "required": [
+          "id",
+          "term",
+          "partOfSpeech",
+          "meaning",
+          "example",
+          "audioAssetId",
+          "knownPercent",
+          "band"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "term": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "partOfSpeech": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PartOfSpeech"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meaning": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 300
+          },
+          "example": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "audioAssetId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The word's recording. A client reads the word with the browser's own voice when there is none."
+          },
+          "knownPercent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100
+          },
+          "band": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WordBand"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "WordListStats": {
+        "type": "object",
+        "description": "How a list is going with the active students of the caller's classes that\nhave it, or of one of them. `bands` counts the list's words, and its four\nfigures add up to `wordCount`.\n",
+        "required": [
+          "studentsAssigned",
+          "studentsPractising",
+          "masteredPercent",
+          "wordCount",
+          "bands"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "studentsAssigned": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "studentsPractising": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Those who have graded at least one of its words."
+          },
+          "masteredPercent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "As on `WordListSummary`."
+          },
+          "wordCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000
+          },
+          "bands": {
+            "type": "object",
+            "required": [
+              "notStarted",
+              "learning",
+              "hard",
+              "mastered"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "notStarted": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "learning": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "hard": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "mastered": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      },
+      "WordListClass": {
+        "type": "object",
+        "description": "A class of the caller's that has the list, with its own settings. The\nlast three figures are `null` for a caller without `people.students.read`.\n",
+        "required": [
+          "class",
+          "newWordsPerDay",
+          "dailyReminder",
+          "students",
+          "practisedThisWeek",
+          "knownPercent"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "class": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "newWordsPerDay": {
+            "type": "integer",
+            "enum": [
+              5,
+              10,
+              15,
+              20
+            ]
+          },
+          "dailyReminder": {
+            "type": "boolean"
+          },
+          "students": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "practisedThisWeek": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Students with a practised day since Monday, in each one's own time zone."
+          },
+          "knownPercent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "As `masteredPercent`",
+            "for this class. `null` too when the class has no student or the list no word.": null
+          }
+        }
+      },
+      "WordListStudent": {
+        "type": "object",
+        "description": "How one student of a class stands with a list.",
+        "required": [
+          "student",
+          "wordsMet",
+          "wordsKnown",
+          "lastPractisedOn",
+          "practisedThisWeek"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "student": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "wordsMet": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Words of the list the student has graded at least once."
+          },
+          "wordsKnown": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lastPractisedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day the student graded a word of any list, in their own time zone; `null` when never."
+          },
+          "practisedThisWeek": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WordImportReason": {
+        "type": "string",
+        "enum": [
+          "TERM_EMPTY",
+          "TERM_TOO_LONG",
+          "PART_OF_SPEECH_UNKNOWN",
+          "MEANING_TOO_LONG",
+          "EXAMPLE_TOO_LONG"
+        ]
+      },
+      "WordImportRow": {
+        "type": "object",
+        "required": [
+          "row",
+          "term",
+          "partOfSpeech",
+          "meaning",
+          "outcome",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "row": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The line it sits on, counting from 1 and counting the header."
+          },
+          "term": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "As read; cut at 120 characters on a refused row."
+          },
+          "partOfSpeech": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120,
+            "description": "A `PartOfSpeech`, or on a refused row the text that is not one."
+          },
+          "meaning": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 300
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "added",
+              "skipped",
+              "rejected"
+            ],
+            "description": "`skipped` is a word the list has already, or an earlier row has."
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WordImportReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set only on a rejected row."
+          }
+        }
+      },
+      "WordImportResult": {
+        "type": "object",
+        "description": "What an import did, or with `preview` would do. The three counts cover\nevery row. `rows` holds at most 100 of them in the file's order: every\nrejected row up to that number, and then the first of the others.\n",
+        "required": [
+          "listId",
+          "added",
+          "skipped",
+          "rejected",
+          "rows",
+          "rowsTruncated"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "listId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The list the words went into; `null` for the preview of a new list."
+          },
+          "added": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000
+          },
+          "skipped": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000
+          },
+          "rejected": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000
+          },
+          "rows": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/WordImportRow"
+            }
+          },
+          "rowsTruncated": {
+            "type": "boolean",
+            "description": "Some rows are not in `rows`."
+          }
+        }
+      },
+      "WordBulkResult": {
+        "type": "object",
+        "description": "What a bulk action did, word by word.",
+        "required": [
+          "done",
+          "failed"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "done": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 200
+          },
+          "failed": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "required": [
+                "wordId",
+                "reason"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "wordId": {
+                  "$ref": "#/components/schemas/Uuid"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "not_in_list",
+                    "already_in_target",
+                    "target_full"
+                  ],
+                  "description": "`not_in_list` — the list does not hold it. The other two are a move the target list refused."
+                }
+              }
+            }
+          }
+        }
+      },
       "QuestionSetSummary": {
         "type": "object",
         "required": [
@@ -23203,6 +23824,1159 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/teacher/word-lists": {
+      "get": {
+        "operationId": "listWordLists",
+        "x-resource-list": "word-list",
+        "x-permission": "content.questions.write",
+        "tags": [
+          "teacher-vocabulary"
+        ],
+        "summary": "The word lists of the caller's own",
+        "description": "The lists the caller owns, most recently changed first. Lists other teachers\nshared with the caller are in `listSharedWithMe`.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Query"
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 24
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PageInfo"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "items"
+                      ],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/WordListSummary"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createWordList",
+        "x-permission": "content.questions.write",
+        "tags": [
+          "teacher-vocabulary"
+        ],
+        "summary": "Make an empty word list",
+        "description": "Audited as `word_list.created`.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "Trimmed; 1 to 120 characters after trimming."
+                  },
+                  "level": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/QuestionLevel"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500,
+                    "description": "Trimmed; empty is none."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WordList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/teacher/word-lists/import": {
+      "post": {
+        "operationId": "importNewWordList",
+        "x-permission": "content.questions.write",
+        "tags": [
+          "teacher-vocabulary"
+        ],
+        "summary": "Make a word list from a file or pasted text",
+        "description": "Reads `file` or `text`, exactly one of them, and makes a list with the words\nit holds, all or nothing. The columns are the word, its part of speech, its\nmeaning and an example, in that order; only the first is needed. A part of\nspeech is read in Vietnamese or in English. A word an earlier row has is\nskipped, and a refused row is reported and left out. Cells are stored as\ntyped and never evaluated. At most 2,000 rows.\n\nWith `preview` the answer is the same and nothing is written. A client\nshows it before it sends the same request without. An import that would add\nno word makes no list and answers `listId: null`. Audited as\n`word_list.imported`. Limited to 10 a minute per signed-in user.\n",
+        "x-max-body-bytes": 2113536,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "firstRowIsHeader",
+                  "preview"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "level": {
+                    "$ref": "#/components/schemas/QuestionLevel"
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "CSV in UTF-8 or XLSX",
+                    "at most 2 MiB.": null
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 400000,
+                    "description": "One word a line, its columns separated by tabs."
+                  },
+                  "firstRowIsHeader": {
+                    "type": "boolean"
+                  },
+                  "preview": {
+                    "type": "boolean",
+                    "description": "Answer what the import would do",
+                    "and write nothing.": null
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What it did, or with `preview` would do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WordImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "description": "`WORD_IMPORT_TOO_LARGE` — over 2 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/WordImportRefused"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/teacher/word-lists/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdPath"
+        }
+      ],
+      "get": {
+        "operationId": "getWordList",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "word-list"
+          }
+        ],
+        "x-permission": "content.questions.write",
+        "tags": [
+          "teacher-vocabulary"
+        ],
+        "summary": "One word list",
+        "description": "A list its owner, a grantee or `scope.all` can read.\n",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WordList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateWordList",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "word-list"
+          }
+        ],
+        "x-permission": "content.questions.write",
+        "tags": [
+          "teacher-vocabulary"
+        ],
+        "summary": "Change a list's name, level or description",
+        "description": "For its owner or an edit grantee. Audited as `word_list.updated`.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "level": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/QuestionLevel"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "`null` removes it.",
+                    "x-go-type": "json.RawMessage",
+                    "x-go-type-skip-optional-pointer": true
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500,
+                    "description": "`null` removes it.",
+                    "x-go-type": "json.RawMessage",
+                    "x-go-type-skip-optional-pointer": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WordList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/WordListReadOnly"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteWordList",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "word-list"
+          }
+        ],
+        "x-permission": "content.questions.write",
+        "tags": [
+          "teacher-vocabulary"
+        ],
+        "summary": "Delete a word list",
+        "description": "Owner only. The list and its words leave every page. Refused while a class\npractises it or a lesson uses it. Audited as `word_list.deleted`.\n",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/NoContent"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "description": "`SHARE_OWNER_ONLY` — the caller holds a grant, not the list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "`WORD_LIST_IN_USE`. `details.classes` and `details.lessons` name the\nclasses and lessons the caller can read as `PersonRef[]`, and\n`details.others` counts the rest.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teacher/word-lists/{id}/import": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdPath"
+        }
+      ],
+      "post": {
+        "operationId": "importWords",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "word-list"
+          }
+        ],
+        "x-permission": "content.questions.write",
+        "tags": [
+          "teacher-vocabulary"
+        ],
+        "summary": "Add words to a list from a file or pasted text",
+        "description": "As `importNewWordList`, into a list the caller owns or may edit. A word the\nlist has already is skipped and never changed. New words go to the end, in\nthe file's order. Audited as `word_list.imported`.\n",
+        "x-max-body-bytes": 2113536,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "firstRowIsHeader",
+                  "preview"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "CSV in UTF-8 or XLSX",
+                    "at most 2 MiB.": null
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 400000,
+                    "description": "One word a line, its columns separated by tabs."
+                  },
+                  "firstRowIsHeader": {
+                    "type": "boolean"
+                  },
+                  "preview": {
+                    "type": "boolean",
+                    "description": "Answer what the import would do",
+                    "and write nothing.": null
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What it did, or with `preview` would do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WordImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/WordListReadOnly"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "description": "`WORD_IMPORT_TOO_LARGE` — over 2 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/WordImportRefused"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        }
+      }
+    },
+    "/teacher/word-lists/{id}/words": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdPath"
+        }
+      ],
+      "get": {
+        "operationId": "listWords",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "word-list"
+          }
+        ],
+        "x-resource-list": "word",
+        "x-permission": "content.questions.write",
+        "tags": [
+          "teacher-vocabulary"
+        ],
+        "summary": "A page of a list's words",
+        "description": "In the list's order. `band` keeps the words in that band, and `total` counts them.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Query"
+          },
+          {
+            "name": "band",
+            "in": "query",
+            "required": false,
+            "description": "Needs `people.students.read`; without it the operation answers 403.",
+            "schema": {
+              "$ref": "#/components/schemas/WordBand"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PageInfo"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "items"
+                      ],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/WordRow"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addWord",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "word-list"
+          },
+          {
+            "in": "body",
+            "name": "/audioAssetId",
+            "kind": "media"
+          }
+        ],
+        "x-permission": "content.questions.write",
+        "tags": [
+          "teacher-vocabulary"
+        ],
+        "summary": "Add a word to a list",
+        "description": "For its owner or an edit grantee. The word goes to the end. Audited as\n`word.created`.\n\n`VALIDATION_FAILED` with `details.audioAssetId` — no such recording among the files the caller can read, or the file is not audio.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "term"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "term": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "Trimmed; 1 to 120 characters after trimming."
+                  },
+                  "partOfSpeech": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/PartOfSpeech"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "meaning": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 300
+                  },
+                  "example": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  },
+                  "audioAssetId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Added.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Word"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/WordListReadOnly"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "`WORD_EXISTS` — the list has this word already, whatever its letter case.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`WORD_LIST_FULL` — the list holds 2,000 words.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teacher/word-lists/{id}/words/bulk": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdPath"
+        }
+      ],
+      "post": {
+        "operationId": "bulkWords",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "word-list"
+          },
+          {
+            "in": "body",
+            "name": "/wordIds/-",
+            "kind": "word"
+          },
+          {
+            "in": "body",
+            "name": "/targetListId",
+            "kind": "word-list"
+          }
+        ],
+        "x-permission": "content.questions.write",
+        "tags": [
+          "teacher-vocabulary"
+        ],
+        "summary": "Move, reset or delete some of a list's words",
+        "description": "For its owner or an edit grantee. `move` needs `targetListId`, another list\nof the same owner that the caller may edit; a word keeps what students know\nof it. `reset_progress` makes students start the words again, only those of\nthe caller's classes that have the list. `delete` removes the words and what\nstudents know of them. Audited as `word.moved`, `word.progress_reset` and\n`word.deleted`.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action",
+                  "wordIds"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "move",
+                      "reset_progress",
+                      "delete"
+                    ]
+                  },
+                  "wordIds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "uniqueItems": true,
+                    "items": {
+                      "$ref": "#/components/schemas/Uuid"
+                    }
+                  },
+                  "targetListId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "For `move` alone."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done; `failed` names the words left as they were.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WordBulkResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/WordListReadOnly"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/teacher/words/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdPath"
+        }
+      ],
+      "patch": {
+        "operationId": "updateWord",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "word"
+          },
+          {
+            "in": "body",
+            "name": "/audioAssetId",
+            "kind": "media"
+          }
+        ],
+        "x-permission": "content.questions.write",
+        "tags": [
+          "teacher-vocabulary"
+        ],
+        "summary": "Change a word",
+        "description": "For the owner of its list or an edit grantee. Audited as `word.updated`.\n\n`VALIDATION_FAILED` with `details.audioAssetId` — no such recording among the files the caller can read, or the file is not audio.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "term": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "Trimmed; 1 to 120 characters after trimming."
+                  },
+                  "partOfSpeech": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/PartOfSpeech"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "`null` removes it.",
+                    "x-go-type": "json.RawMessage",
+                    "x-go-type-skip-optional-pointer": true
+                  },
+                  "meaning": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 300,
+                    "description": "`null` removes it.",
+                    "x-go-type": "json.RawMessage",
+                    "x-go-type-skip-optional-pointer": true
+                  },
+                  "example": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500,
+                    "description": "`null` removes it.",
+                    "x-go-type": "json.RawMessage",
+                    "x-go-type-skip-optional-pointer": true
+                  },
+                  "audioAssetId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid",
+                    "description": "`null` removes it.",
+                    "x-go-type": "json.RawMessage",
+                    "x-go-type-skip-optional-pointer": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Word"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/WordListReadOnly"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "`WORD_EXISTS` — the list has this word already, whatever its letter case.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteWord",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "word"
+          }
+        ],
+        "x-permission": "content.questions.write",
+        "tags": [
+          "teacher-vocabulary"
+        ],
+        "summary": "Delete a word",
+        "description": "For the owner of its list or an edit grantee. What students know of it goes with it. Audited as `word.deleted`.\n",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/NoContent"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/WordListReadOnly"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/teacher/word-lists/{id}/stats": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdPath"
+        }
+      ],
+      "get": {
+        "operationId": "getWordListStats",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "word-list"
+          },
+          {
+            "in": "query",
+            "name": "classId",
+            "kind": "class"
+          }
+        ],
+        "x-permission": "people.students.read",
+        "tags": [
+          "teacher-vocabulary"
+        ],
+        "summary": "How a list is going",
+        "description": "For a list the caller can read, over the caller's own classes.\n",
+        "parameters": [
+          {
+            "name": "classId",
+            "in": "query",
+            "required": false,
+            "description": "One class alone. 404 when it is not one of the caller's classes that have the list.",
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WordListStats"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/teacher/word-lists/{id}/classes": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdPath"
+        }
+      ],
+      "get": {
+        "operationId": "listWordListClasses",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "word-list"
+          }
+        ],
+        "x-resource-list": "class",
+        "x-permission": "content.questions.write",
+        "tags": [
+          "teacher-vocabulary"
+        ],
+        "summary": "The caller's classes that have a list",
+        "description": "By name. Other teachers' classes are not here.\n",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WordListClass"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/teacher/word-lists/{id}/classes/{classId}/students": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdPath"
+        },
+        {
+          "name": "classId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listWordListStudents",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "word-list"
+          },
+          {
+            "in": "path",
+            "name": "classId",
+            "kind": "class"
+          }
+        ],
+        "x-resource-list": "student",
+        "x-permission": "people.students.read",
+        "tags": [
+          "teacher-vocabulary"
+        ],
+        "summary": "How a class's students stand with a list",
+        "description": "The active students of one of the caller's classes that have the list: those\nwho have not practised this week first, then the one who practised longest\nago, then by name.\n",
+        "parameters": [
+          {
+            "name": "practised",
+            "in": "query",
+            "required": false,
+            "description": "`false` keeps the students who have not practised this week, `true` the others.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PageInfo"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "items"
+                      ],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/WordListStudent"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           }
         }
       }

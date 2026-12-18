@@ -48,7 +48,7 @@ func TestTheEntitiesTheBriefNamesAreInTheirFamilies(t *testing.T) {
 		"user_identity": domain.Accounts, "refresh_token_family": domain.Accounts,
 		"class": domain.Classes, "class_member": domain.Classes, "class_join_code": domain.Classes,
 		"attempt": domain.Attempts, "assignment": domain.Attempts,
-		"test": domain.Tests, "test_version": domain.Tests, "question": domain.Tests, "question_group": domain.Tests,
+		"test": domain.Tests, "test_version": domain.Tests, "question": domain.Tests, "question_group": domain.Tests, "word_list": domain.Tests, "word": domain.Tests,
 		"media_asset": domain.Media, "word_import": domain.Imports, "user_import": domain.Imports,
 	}
 	for entity, want := range cases {

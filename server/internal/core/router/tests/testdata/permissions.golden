@@ -18,6 +18,8 @@ DELETE /teacher/shared-with-me/{shareId} workspace.teacher
 DELETE /teacher/shares/{shareId} content.share
 DELETE /teacher/tests/{id} content.tests.write
 DELETE /teacher/tests/{id}/versions/{version} content.tests.publish
+DELETE /teacher/word-lists/{id} content.questions.write
+DELETE /teacher/words/{id} content.questions.write
 GET /admin/ai/credits ai.credits.manage
 GET /admin/api-reference system.api_reference
 GET /admin/api-reference/openapi.json system.api_reference
@@ -109,6 +111,12 @@ GET /teacher/tests/{id} workspace.teacher
 GET /teacher/tests/{id}/preview workspace.teacher
 GET /teacher/tests/{id}/versions workspace.teacher
 GET /teacher/tests/{id}/versions/{version}/diff workspace.teacher
+GET /teacher/word-lists content.questions.write
+GET /teacher/word-lists/{id} content.questions.write
+GET /teacher/word-lists/{id}/classes content.questions.write
+GET /teacher/word-lists/{id}/classes/{classId}/students people.students.read
+GET /teacher/word-lists/{id}/stats people.students.read
+GET /teacher/word-lists/{id}/words content.questions.write
 PATCH /admin/ai/rules ai.credits.manage
 PATCH /admin/leads/{id} system.leads
 PATCH /admin/roles/{id} people.roles.manage
@@ -129,6 +137,8 @@ PATCH /teacher/shares/{shareId} content.share
 PATCH /teacher/students/{id} people.students.create
 PATCH /teacher/tests/{id} content.tests.write
 PATCH /teacher/tests/{id}/questions/{questionId} content.tests.write
+PATCH /teacher/word-lists/{id} content.questions.write
+PATCH /teacher/words/{id} content.questions.write
 POST /admin/ai/credit-requests/{id}/approve ai.credits.manage
 POST /admin/ai/credit-requests/{id}/decline ai.credits.manage
 POST /admin/ai/credits/additions ai.credits.manage
@@ -227,6 +237,11 @@ POST /teacher/tests/{id}/question-copies content.tests.write
 POST /teacher/tests/{id}/questions/move content.tests.write
 POST /teacher/tests/{id}/versions/{version}/current content.tests.publish
 POST /teacher/tests/{id}/versions/{version}/draft content.tests.write
+POST /teacher/word-lists content.questions.write
+POST /teacher/word-lists/import content.questions.write
+POST /teacher/word-lists/{id}/import content.questions.write
+POST /teacher/word-lists/{id}/words content.questions.write
+POST /teacher/word-lists/{id}/words/bulk content.questions.write
 PUT /admin/ai/teachers/{userId}/allowance ai.credits.manage
 PUT /admin/classes/{id}/teacher scope.all
 PUT /admin/roles/permissions people.roles.manage

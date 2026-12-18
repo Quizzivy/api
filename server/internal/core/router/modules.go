@@ -22,6 +22,7 @@ import (
 	sharinghttp "quizzivy/internal/modules/sharing/http"
 	testshttp "quizzivy/internal/modules/tests/http"
 	timetablehttp "quizzivy/internal/modules/timetable/http"
+	vocabularyhttp "quizzivy/internal/modules/vocabulary/http"
 )
 
 // Modules is every module's transport, as core assembled it.
@@ -47,6 +48,7 @@ type Modules struct {
 	Messaging     messaginghttp.Staff
 	Timetable     timetablehttp.Timetable
 	Gradebook     gradebookhttp.Gradebook
+	Vocabulary    vocabularyhttp.Vocabulary
 	// StudentMessaging is the student side of messaging, /app/messages.
 	StudentMessaging messaginghttp.Student
 }

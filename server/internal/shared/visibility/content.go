@@ -18,6 +18,14 @@ func SetAccess(alias string, all, user int) string {
 	return contentAccess(alias, "question_set_id", all, user)
 }
 
+// WordListAccess is the one definition of what a caller may do with a word
+// list, over the word_lists row named by alias: 'owner' for its owner and for
+// scope.all, and NULL for anyone else. Grants join it with T-R10.10. all and
+// user are the placeholders of the caller's scope.all and user id.
+func WordListAccess(alias string, all, user int) string {
+	return fmt.Sprintf(`(CASE WHEN $%d::boolean OR %s.owner_id = $%d::uuid THEN 'owner' END)`, all, alias, user)
+}
+
 func contentAccess(alias, column string, all, user int) string {
 	return fmt.Sprintf(`(CASE WHEN $%[3]d::boolean OR %[1]s.owner_id = $%[4]d::uuid THEN 'owner'
 	  ELSE (SELECT g.access FROM app.content_shares g WHERE g.%[2]s = %[1]s.id AND g.grantee_id = $%[4]d::uuid) END)`,

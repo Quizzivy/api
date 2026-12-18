@@ -145,6 +145,15 @@ var catalogue = []Action{
 	{"user.signed_out_everywhere", "Đã đăng xuất tài khoản khỏi mọi thiết bị", "Signed an account out everywhere"},
 	{"user_import.requested", "Đã yêu cầu nhập người dùng từ tệp", "Requested an import of users from a file"},
 	{"user_import.sheet_downloaded", "Đã tải bảng mật khẩu tạm của lần nhập người dùng", "Downloaded the temporary-password sheet of a user import"},
+	{"word.created", "Đã thêm từ", "Added a word"},
+	{"word.deleted", "Đã xoá từ", "Deleted a word"},
+	{"word.moved", "Đã chuyển từ sang danh sách khác", "Moved a word to another list"},
+	{"word.progress_reset", "Đã đặt lại tiến độ học từ", "Reset progress on a word"},
+	{"word.updated", "Đã cập nhật từ", "Updated a word"},
+	{"word_list.created", "Đã tạo danh sách từ", "Created a word list"},
+	{"word_list.deleted", "Đã xoá danh sách từ", "Deleted a word list"},
+	{"word_list.imported", "Đã nhập từ vào danh sách", "Imported words into a list"},
+	{"word_list.updated", "Đã cập nhật danh sách từ", "Updated a word list"},
 }
 
 // Actions lists every action the server writes, in key order, each with its
