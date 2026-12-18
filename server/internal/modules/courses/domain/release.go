@@ -163,7 +163,7 @@ func unitDay(unit UnitOutline, taking Taking, i int) (Date, LockReason) {
 // lock says why a unit is closed. One that waits for the unit before it names
 // no day, since none would open it by itself.
 func lock(units []UnitOutline, finished map[string]time.Time, i int, previous opening, day Date, reason LockReason) (LockReason, Date) {
-	if units[i].Rule == ReleaseAfterPrevious && i > 0 && !(previous.ok && allDone(units[i-1].Lessons, finished)) {
+	if units[i].Rule == ReleaseAfterPrevious && i > 0 && (!previous.ok || !allDone(units[i-1].Lessons, finished)) {
 		return LockedAfterUnit, Date{}
 	}
 	return reason, day
