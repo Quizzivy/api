@@ -90,7 +90,12 @@ func selectAssignment(all, viewer int) string {
 		        JOIN app.users u ON u.id = roster.user_id AND u.disabled_at IS NULL),
 		       (SELECT count(*) FROM app.test_version_sections vs
 		          JOIN app.test_version_questions vq ON vq.test_version_section_id = vs.id
-		         WHERE vs.test_version_id = a.test_version_id)
+		         WHERE vs.test_version_id = a.test_version_id),
+		       (SELECT jsonb_build_object('courseId', k.id::text, 'courseTitle', k.title, 'lessonNo',
+		               (SELECT count(*) FROM app.course_lessons ol JOIN app.course_units ou ON ou.id = ol.unit_id
+		                 WHERE ou.course_id = k.id AND (ou.ordinal, ol.ordinal) <= (cu.ordinal, cl.ordinal)))
+		          FROM app.course_lessons cl JOIN app.course_units cu ON cu.id = cl.unit_id JOIN app.courses k ON k.id = cu.course_id
+		         WHERE cl.id = a.course_lesson_id)
 		  FROM app.assignments a
 		  JOIN app.tests t ON t.id = a.test_id
 		  JOIN app.test_versions v ON v.id = a.test_version_id
@@ -107,7 +112,7 @@ func scanAssignment(row pgx.Row) (domain.Assignment, error) {
 		&a.Integrity.RequireFullscreen, &a.Integrity.BlockCopyPaste,
 		&a.Integrity.MaxFocusLoss, &a.Integrity.OnLimitExceeded, &a.Integrity.MinAwayMs,
 		&a.StudentNote, &a.Mode, &a.Gradebook.Category, &a.Gradebook.Weight, &a.Classes, &a.Students, &a.UpdatedAt, &a.PendingGradingCount, &a.PendingManualCount,
-		&a.SubmittedCount, &a.FlaggedCount, &a.TargetCount, &a.QuestionCount)
+		&a.SubmittedCount, &a.FlaggedCount, &a.TargetCount, &a.QuestionCount, &a.CourseLesson)
 	return a, err
 }
 

@@ -29,7 +29,7 @@ func TestTheStudentPayloadsGainedTheModeAlone(t *testing.T) {
 		keys string
 	}{
 		{openapi.StudentAssignmentCard{}, "attemptsUsed classId classIds className closesAt durationMinutes hasLiveAttempt id lastAttemptId lastSubmittedAt liveAnsweredCount liveDeadlineAt maxAttempts mode opensAt questionCount score status testTitle totalPoints"},
-		{openapi.StudentAssignmentDetail{}, "attemptsUsed audioMaxPlays className closesAt durationMinutes hasAudio hasLiveAttempt hasSharedAudio id integrity lastAttemptId lastSubmittedAt liveDeadlineAt maxAttempts mode opensAt questionCount review score showsTranscript status studentNote teacherName testTitle totalPoints"},
+		{openapi.StudentAssignmentDetail{}, "attemptsUsed audioMaxPlays className closesAt courseLesson durationMinutes hasAudio hasLiveAttempt hasSharedAudio id integrity lastAttemptId lastSubmittedAt liveDeadlineAt maxAttempts mode opensAt questionCount review score showsTranscript status studentNote teacherName testTitle totalPoints"},
 		{openapi.AttemptSession{}, "answers attempt audioPlays beaconToken groupAudioPlays groups integrity mode questions remainingAttempts sections serverTime sessionId superseded testTitle"},
 	} {
 		of := reflect.TypeOf(c.of)

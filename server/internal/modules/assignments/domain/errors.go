@@ -16,6 +16,9 @@ var (
 	// ErrModeLocked is a change to the mode of an assignment that is open or
 	// has an attempt (ModeLocked). It is an ErrAssignmentLocked.
 	ErrModeLocked = fmt.Errorf("%w: the mode", ErrAssignmentLocked)
+	// ErrManagedByCourse is a teacher's change to what the course decides of an
+	// assignment that delivers one of its lessons.
+	ErrManagedByCourse = errors.New("assignments: the course decides this field")
 )
 
 var (
