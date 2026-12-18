@@ -260,3 +260,39 @@ func TestTwoTeachersGiveACourseAtOnce(t *testing.T) {
 		t.Errorf("delivered as %q, want %q", got, want)
 	}
 }
+
+// A teacher may close a lesson's assignment, and its classes may have handed
+// papers in. Neither stops the course from being given and taken away.
+func TestAnAssignmentClosedByHandStaysClosedAsClassesComeAndGo(t *testing.T) {
+	w := newWorld(t)
+	yesterday := w.onTheClock()
+	course := w.published(w.a, 1)
+	unit := w.read(by(w.a), course).Units[0]
+	lesson, student := w.testLesson(w.a, unit.ID), w.user("student", "Lan")
+	one, two := w.class(w.a, "A1", student), w.class(w.a, "A2")
+	give := func(class string) {
+		t.Helper()
+		if _, err := w.add(by(w.a), course, settings(yesterday, domain.SelfPaced), class); err != nil {
+			t.Fatal(err)
+		}
+	}
+	give(one)
+	for _, before := range unit.Lessons {
+		w.finish(before.ID, student)
+	}
+	attempt := must[string](t)(w.start(lesson, student))
+	w.exec(`UPDATE app.attempts SET status = 'submitted', submitted_at = $2 WHERE id = $1`, attempt, w.now)
+	w.exec(`UPDATE app.assignments SET closed_at = $2 WHERE course_lesson_id = $1`, lesson, w.now)
+	for _, step := range []struct {
+		do   func()
+		want string
+	}{
+		{func() { give(two) }, "Cô An closed A1+A2"},
+		{func() { w.remove(w.a, course, two) }, "Cô An closed A1"},
+	} {
+		step.do()
+		if got := w.delivered(lesson); got != step.want {
+			t.Errorf("delivered as %q, want %q", got, step.want)
+		}
+	}
+}
