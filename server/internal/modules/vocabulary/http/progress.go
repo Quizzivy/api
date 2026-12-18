@@ -42,18 +42,22 @@ func (h Vocabulary) ListWordListClasses(ctx context.Context, request openapi.Lis
 	if err != nil {
 		return refuse(ctx, err)
 	}
-	out := openapi.ListWordListClasses200JSONResponse{Items: make([]openapi.WordListClass, len(classes))}
+	return openapi.ListWordListClasses200JSONResponse{Items: toClasses(ctx, classes)}, nil
+}
+
+func toClasses(ctx context.Context, classes []domain.ClassProgress) []openapi.WordListClass {
+	out := make([]openapi.WordListClass, len(classes))
 	figures := readsFigures(ctx)
 	for i, class := range classes {
-		out.Items[i] = openapi.WordListClass{
+		out[i] = openapi.WordListClass{
 			Class: ref(class.Class), NewWordsPerDay: openapi.WordListClassNewWordsPerDay(class.NewWordsPerDay), DailyReminder: class.DailyReminder,
 		}
 		if figures {
-			out.Items[i].Students, out.Items[i].PractisedThisWeek = &class.Students, &class.PractisedThisWeek
-			out.Items[i].KnownPercent = class.KnownPercent
+			out[i].Students, out[i].PractisedThisWeek = &class.Students, &class.PractisedThisWeek
+			out[i].KnownPercent = class.KnownPercent
 		}
 	}
-	return out, nil
+	return out
 }
 
 // ListWordListStudents implements GET

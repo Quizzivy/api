@@ -120,6 +120,8 @@ func TestEveryRefusalHasItsAnswer(t *testing.T) {
 		{domain.ErrListNotFound, 404, "NOT_FOUND"},
 		{domain.ErrWordNotFound, 404, "NOT_FOUND"},
 		{domain.ErrClassNotFound, 404, "NOT_FOUND"},
+		{domain.ErrLessonNotFound, 404, "NOT_FOUND"},
+		{domain.ErrClassArchived, 409, "CLASS_ARCHIVED"},
 		{domain.ErrReadOnly, 403, "SHARE_READ_ONLY"},
 		{domain.ErrOwnerOnly, 403, "SHARE_OWNER_ONLY"},
 		{domain.ErrWordExists, 409, "WORD_EXISTS"},

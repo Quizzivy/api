@@ -12,3 +12,10 @@ import (
 type Recordings interface {
 	Readable(ctx context.Context, scope access.Scope, assetID string) (bool, error)
 }
+
+// Lessons tells which word list a flashcards lesson is about. A lesson that is
+// missing, of another kind or not open to the student is
+// domain.ErrLessonNotFound.
+type Lessons interface {
+	ListOf(ctx context.Context, studentID, lessonID string) (listID string, err error)
+}

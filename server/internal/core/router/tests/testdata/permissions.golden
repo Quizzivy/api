@@ -19,6 +19,7 @@ DELETE /teacher/shares/{shareId} content.share
 DELETE /teacher/tests/{id} content.tests.write
 DELETE /teacher/tests/{id}/versions/{version} content.tests.publish
 DELETE /teacher/word-lists/{id} content.questions.write
+DELETE /teacher/word-lists/{id}/classes/{classId} teaching.assignments.write
 DELETE /teacher/words/{id} content.questions.write
 GET /admin/ai/credits ai.credits.manage
 GET /admin/api-reference system.api_reference
@@ -44,6 +45,8 @@ GET /app/assignments/{id} learning.take_tests
 GET /app/attempts/{id} learning.take_tests
 GET /app/attempts/{id}/result learning.take_tests
 GET /app/classes learning.take_tests
+GET /app/flashcards learning.take_tests
+GET /app/flashcards/session learning.take_tests
 GET /app/grades learning.take_tests
 GET /app/media/{assetId}/url learning.take_tests
 GET /app/messages/attachments/{id} learning.take_tests
@@ -138,6 +141,7 @@ PATCH /teacher/students/{id} people.students.create
 PATCH /teacher/tests/{id} content.tests.write
 PATCH /teacher/tests/{id}/questions/{questionId} content.tests.write
 PATCH /teacher/word-lists/{id} content.questions.write
+PATCH /teacher/word-lists/{id}/classes/{classId} teaching.assignments.write
 PATCH /teacher/words/{id} content.questions.write
 POST /admin/ai/credit-requests/{id}/approve ai.credits.manage
 POST /admin/ai/credit-requests/{id}/decline ai.credits.manage
@@ -167,6 +171,7 @@ POST /app/attempts/{id}/audio-play learning.take_tests
 POST /app/attempts/{id}/group-audio-play learning.take_tests
 POST /app/attempts/{id}/submit learning.take_tests
 POST /app/classes/join learning.take_tests
+POST /app/flashcards/reviews learning.take_tests
 POST /app/messages/classes/{classId}/read learning.take_tests
 POST /app/messages/teachers/{teacherId} learning.take_tests
 POST /app/messages/teachers/{teacherId}/read learning.take_tests
@@ -239,6 +244,7 @@ POST /teacher/tests/{id}/versions/{version}/current content.tests.publish
 POST /teacher/tests/{id}/versions/{version}/draft content.tests.write
 POST /teacher/word-lists content.questions.write
 POST /teacher/word-lists/import content.questions.write
+POST /teacher/word-lists/{id}/classes teaching.assignments.write
 POST /teacher/word-lists/{id}/import content.questions.write
 POST /teacher/word-lists/{id}/words content.questions.write
 POST /teacher/word-lists/{id}/words/bulk content.questions.write

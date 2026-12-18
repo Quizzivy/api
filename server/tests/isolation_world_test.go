@@ -339,10 +339,7 @@ func (w *world) teacherWorld(name string) *party {
 	p.ids["word-list"] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/word-lists", map[string]any{"name": "Từ vựng " + name}))
 	p.ids["second-word-list"] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/word-lists", map[string]any{"name": "Từ vựng khác " + name}))
 	p.ids["word"] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/word-lists/"+p.ids["word-list"]+"/words", map[string]any{"term": "cách ly", "audioAssetId": p.ids["audio"]}))
-	if _, err := w.pool.Exec(context.Background(), `INSERT INTO app.flashcard_assignments (word_list_id, class_id, assigned_by) VALUES ($1::uuid, $2::uuid, $3::uuid)`,
-		p.ids["word-list"], p.ids["class"], p.userID); err != nil {
-		w.t.Fatalf("%s's class and word list: %v", name, err)
-	}
+	c.must(http.StatusOK, http.MethodPost, "/teacher/word-lists/"+p.ids["word-list"]+"/classes", map[string]any{"classIds": []string{p.ids["class"]}, "newWordsPerDay": 10, "dailyReminder": true})
 
 	assignment := c.assign(versionID, p.ids["class"])
 	p.ids["assignment"] = id(assignment)
@@ -376,6 +373,9 @@ func (w *world) teacherWorld(name string) *party {
 		"version-recording": stimulus["recordings"].([]any)[0].(map[string]any)["id"].(string),
 		"media":             p.ids["media"],
 		"class":             p.ids["class"],
+		"word-list":         p.ids["word-list"],
+		"word":              p.ids["word"],
+		"lesson":            uuid.NewString(),
 	}}
 	// The student's Messages hold their teacher's thread and their class's
 	// announcement, so the walk compares a list that is not empty.

@@ -11,11 +11,12 @@ import (
 	"quizzivy/internal/shared/actor"
 )
 
-// Service carries the store, the recordings (nil: no word can have one) and the
-// clock.
+// Service carries the store, the recordings (nil: no word can have one), the
+// lessons (nil: there is none) and the clock.
 type Service struct {
 	Repo       domain.Repository
 	Recordings ports.Recordings
+	Lessons    ports.Lessons
 	Now        func() time.Time
 }
 
@@ -39,4 +40,12 @@ func (s *Service) CheckRecording(ctx context.Context, by actor.Actor, fields dom
 		return domain.ErrRecordingNotFound
 	}
 	return nil
+}
+
+// LessonList is the word list of a flashcards lesson open to the student.
+func (s *Service) LessonList(ctx context.Context, studentID, lessonID string) (string, error) {
+	if s.Lessons == nil {
+		return "", domain.ErrLessonNotFound
+	}
+	return s.Lessons.ListOf(ctx, studentID, lessonID)
 }

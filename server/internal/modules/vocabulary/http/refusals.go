@@ -46,6 +46,11 @@ func (r *refusal) VisitListWordListClassesResponse(w nethttp.ResponseWriter) err
 func (r *refusal) VisitListWordListStudentsResponse(w nethttp.ResponseWriter) error {
 	return r.write(w)
 }
+func (r *refusal) VisitAddWordListClassesResponse(w nethttp.ResponseWriter) error  { return r.write(w) }
+func (r *refusal) VisitUpdateWordListClassResponse(w nethttp.ResponseWriter) error { return r.write(w) }
+func (r *refusal) VisitRemoveWordListClassResponse(w nethttp.ResponseWriter) error { return r.write(w) }
+func (r *refusal) VisitGetFlashcardSessionResponse(w nethttp.ResponseWriter) error { return r.write(w) }
+func (r *refusal) VisitReviewFlashcardResponse(w nethttp.ResponseWriter) error     { return r.write(w) }
 
 type answer struct {
 	err     error
@@ -58,7 +63,9 @@ func answers(ctx context.Context) []answer {
 	return []answer{
 		{domain.ErrListNotFound, 404, openapi.NOTFOUND, httpx.Text(ctx, "Không tìm thấy danh sách từ.", "The word list was not found.")},
 		{domain.ErrWordNotFound, 404, openapi.NOTFOUND, httpx.Text(ctx, "Không tìm thấy từ.", "The word was not found.")},
-		{domain.ErrClassNotFound, 404, openapi.NOTFOUND, httpx.Text(ctx, "Không tìm thấy lớp nào của bạn đang học danh sách này.", "None of your classes with this id has the list.")},
+		{domain.ErrClassNotFound, 404, openapi.NOTFOUND, httpx.Text(ctx, "Không tìm thấy lớp này trong các lớp của bạn.", "No such class is among yours.")},
+		{domain.ErrLessonNotFound, 404, openapi.NOTFOUND, httpx.Text(ctx, "Không tìm thấy bài học.", "The lesson was not found.")},
+		{domain.ErrClassArchived, 409, openapi.CLASSARCHIVED, httpx.Text(ctx, "Lớp đã được lưu trữ. Hãy khôi phục lớp trước khi giao danh sách từ.", "The class is archived. Restore it before giving it a word list.")},
 		{domain.ErrReadOnly, 403, openapi.SHAREREADONLY, httpx.Text(ctx, "Bạn chỉ có quyền dùng danh sách từ này, không được sửa.", "You can use this word list but not change it.")},
 		{domain.ErrOwnerOnly, 403, openapi.SHAREOWNERONLY, httpx.Text(ctx, "Chỉ chủ sở hữu danh sách từ mới làm được việc này.", "Only the word list's owner can do this.")},
 		{errFigures, 403, openapi.FORBIDDEN, httpx.Text(ctx, "Bạn không có quyền xem tiến độ của học sinh.", "You may not see how students are doing.")},
