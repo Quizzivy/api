@@ -22,40 +22,34 @@ func (p *Postgres) Taken(ctx context.Context, studentID, lessonID string) (domai
 	if err != nil {
 		return domain.Taken{}, fmt.Errorf("courses: read the lesson's course: %w", err)
 	}
-	takings, err := takingsOf(ctx, p, studentID, courseID)
-	if err != nil || len(takings) == 0 {
+	taking, err := takingOf(ctx, p, studentID, courseID)
+	if err != nil || taking == nil {
 		return domain.Taken{}, err
 	}
 	units, err := outlineOf(ctx, p, courseID)
-	return domain.Taken{Units: units, Takings: takings}, err
+	return domain.Taken{Units: units, Taking: taking}, err
 }
 
-func takingsOf(ctx context.Context, q db.Querier, studentID, courseID string) ([]domain.Taking, error) {
-	finished, err := finishedBy(ctx, q, studentID, courseID)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := q.Query(ctx, `SELECT cc.starts_on, cc.assigned_at, cc.pace, cc.started_units, coalesce(s.time_zone, '')
+func takingOf(ctx context.Context, q db.Querier, studentID, courseID string) (*domain.Taking, error) {
+	var taking domain.Taking
+	var on time.Time
+	var zone string
+	err := q.QueryRow(ctx, `SELECT cc.starts_on, cc.assigned_at, cc.pace, cc.started_units, coalesce(s.time_zone, '')
 		  FROM app.course_classes cc
 		  JOIN app.classes c ON c.id = cc.class_id AND c.archived_at IS NULL
 		  JOIN app.class_members m ON m.class_id = c.id AND m.user_id = $1::uuid
 		  JOIN app.users s ON s.id = m.user_id
-		 WHERE cc.course_id = $2::uuid ORDER BY lower(c.name), c.id`, studentID, courseID)
-	if err != nil {
-		return nil, fmt.Errorf("courses: read the student's classes: %w", err)
+		 WHERE cc.course_id = $2::uuid ORDER BY cc.starts_on, cc.assigned_at, c.id LIMIT 1`, studentID, courseID).
+		Scan(&on, &taking.AssignedAt, &taking.Pace, &taking.StartedUnits, &zone)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
 	}
-	takings, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Taking, error) {
-		taking := domain.Taking{Finished: finished}
-		var on time.Time
-		var zone string
-		err := row.Scan(&on, &taking.AssignedAt, &taking.Pace, &taking.StartedUnits, &zone)
-		taking.StartsOn, taking.Zone = domain.DateOf(on), domain.ZoneOf(zone)
-		return taking, err
-	})
 	if err != nil {
-		return nil, fmt.Errorf("courses: read the student's classes: %w", err)
+		return nil, fmt.Errorf("courses: read the student's class: %w", err)
 	}
-	return takings, nil
+	taking.StartsOn, taking.Zone = domain.DateOf(on), domain.ZoneOf(zone)
+	taking.Finished, err = finishedBy(ctx, q, studentID, courseID)
+	return &taking, err
 }
 
 // finishedWith is when a student first handed in a paper of each test lesson,

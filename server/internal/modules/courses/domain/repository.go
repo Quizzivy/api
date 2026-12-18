@@ -69,8 +69,7 @@ type Repository interface {
 	UpdateClass(ctx context.Context, w Write, courseID, classID string, settings ClassSettings) (CourseClass, error)
 	RemoveClass(ctx context.Context, w Write, courseID, classID string) error
 
-	// Taken is the lesson's course as the student has it, with no Taking when
-	// none of their classes does.
+	// Taken is the lesson's course as the student has it.
 	Taken(ctx context.Context, studentID, lessonID string) (Taken, error)
 
 	// ExtendWindows gives AssignmentWindow more to every assignment of a test

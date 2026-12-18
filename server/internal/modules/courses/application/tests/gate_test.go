@@ -75,7 +75,7 @@ func TestALockedTestLessonStartsNoAttemptAndStopsNone(t *testing.T) {
 	}
 }
 
-func TestALessonIsOpenThroughAnyOfTheStudentsClasses(t *testing.T) {
+func TestALessonOpensWithTheStudentsClassThatStartsFirst(t *testing.T) {
 	w := newWorld(t)
 	course := w.published(w.a, 1)
 	lesson := w.read(by(w.a), course).Units[0].Lessons[0].ID
