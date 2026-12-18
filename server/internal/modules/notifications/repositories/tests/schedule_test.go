@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -526,5 +527,58 @@ func TestAWeeklyItemIsPublishedOnlyUnderItsSwitchAndLeftAsItIs(t *testing.T) {
 	}
 	if unread != 0 {
 		t.Error("a second write made the read item unread")
+	}
+}
+
+// ofACourse turns an assignment into the one that delivers a course's lesson.
+func (w *dueWorld) ofACourse(assignment string) {
+	w.t.Helper()
+	course := w.id(`INSERT INTO app.courses (title, owner_id, created_by) VALUES ('Khoá học', $1, $1) RETURNING id::text`, w.creator)
+	unit := w.id(`INSERT INTO app.course_units (course_id, ordinal, title, release_rule) VALUES ($1, 0, 'Chương', 'open') RETURNING id::text`, course)
+	lesson := w.id(`INSERT INTO app.course_lessons (unit_id, ordinal, kind, title) VALUES ($1, 0, 'test', 'Bài') RETURNING id::text`, unit)
+	w.exec(`UPDATE app.assignments SET course_lesson_id = $2 WHERE id = $1`, assignment, lesson)
+}
+
+func TestACoursesLessonSendsNoReminderNoWarningAndNoRelease(t *testing.T) {
+	w := newFarWorld(t)
+	lesson := w.assignment(spec{opens: far.Add(-72 * time.Hour), closes: far.Add(time.Hour), release: "after_close"})
+	w.ofACourse(lesson)
+	ordinary := w.assignment(spec{opens: far.Add(-72 * time.Hour), closes: far.Add(30 * time.Hour), release: "after_close"})
+
+	u := w.upcoming(far)
+	sameMoment(t, "the closing warning", u.Closing, far.Add(29*time.Hour))
+	sameMoment(t, "the release", u.Release, far.Add(30*time.Hour))
+
+	app := w.scheduler(nil)
+	if got := w.runDue(app, far); got.Emails != 0 {
+		t.Errorf("an hour before the lesson's close the run wrote %d emails", got.Emails)
+	}
+	w.attempt(lesson, w.student, "graded", far.Add(30*time.Minute))
+	if got := w.runDue(app, far.Add(61*time.Minute)); got.Emails != 0 {
+		t.Errorf("once the lesson's window ends the run wrote %d emails", got.Emails)
+	}
+	if got := w.runDue(app, far.Add(6*time.Hour)); got.Emails != 1 {
+		t.Errorf("a day before the ordinary assignment's close the run wrote %d emails, want its reminder", got.Emails)
+	}
+	for _, notice := range append(w.dueAt(w.student, far.Add(6*time.Hour)), w.dueAt(w.creator, far.Add(29*time.Hour))...) {
+		if !strings.Contains(notice.DedupeKey, ordinary) {
+			t.Errorf("a notice of the lesson: %+v", notice)
+		}
+	}
+}
+
+func TestTheWeeklySummaryLeavesACoursesLessonsOut(t *testing.T) {
+	w := newFarWorld(t)
+	seven := time.Date(2041, 3, 11, 0, 0, 0, 0, time.UTC)
+	for _, course := range []bool{false, true} {
+		a := w.assignment(spec{opens: seven.Add(-10 * 24 * time.Hour), closes: seven.Add(10 * 24 * time.Hour)})
+		if course {
+			w.ofACourse(a)
+		}
+		w.attempt(a, w.student, "submitted", seven.Add(-48*time.Hour))
+	}
+	w.runWeekly(w.scheduler(nil), seven)
+	if params := w.weeklyParams(w.creator); params.Count != 1 {
+		t.Errorf("the summary counts %d papers, want the ordinary assignment's alone", params.Count)
 	}
 }

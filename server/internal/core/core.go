@@ -120,7 +120,9 @@ func (a *App) Serve(ctx context.Context) error {
 	go a.assembly.Identity.RunActivity(ctx)
 	go jobs.PruneNotifications(ctx, a.logger, a.assembly.Notifications)
 	go a.assembly.Mail.Run(ctx, a.logger)
-	go jobs.RunNotifySchedule(ctx, a.logger, jobs.NotificationSchedule(a.assembly.Notifications, notifyBudget, a.logger), jobs.NotifySchedule{
+	scheduler := jobs.WithCourseWindows(jobs.NotificationSchedule(a.assembly.Notifications, notifyBudget, a.logger),
+		a.assembly.Courses.Commands.ExtendCourseWindows, a.assembly.Courses.Queries.NextExtension, a.logger)
+	go jobs.RunNotifySchedule(ctx, a.logger, scheduler, jobs.NotifySchedule{
 		Nudge: a.assembly.ScheduleNudge.C(), Idle: notificationsdomain.ScheduleIdle, Retry: notifyRetry, Busy: notifyBusy, Floor: time.Second,
 	})
 	if a.assembly.AI != nil {

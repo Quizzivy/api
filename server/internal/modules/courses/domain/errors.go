@@ -26,6 +26,13 @@ var (
 	ErrOutlineMismatch = errors.New("courses: the outline does not match the course")
 	// ErrNoLesson is a course published with no lesson to show.
 	ErrNoLesson = errors.New("courses: no lesson would be published")
+	// ErrCourseNotPublished is a draft course given to a class.
+	ErrCourseNotPublished = errors.New("courses: the course is not published")
+	// ErrClassNotFound is a class the caller does not teach or that does not have
+	// the course, or that does not exist, answered alike.
+	ErrClassNotFound = errors.New("courses: class not found")
+	// ErrClassArchived is an archived class given a course.
+	ErrClassArchived = errors.New("courses: the class is archived")
 	// ErrTestNotPublished is a test with no published version.
 	ErrTestNotPublished = errors.New("courses: the test has no published version")
 )

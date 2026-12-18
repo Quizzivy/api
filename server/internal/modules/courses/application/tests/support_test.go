@@ -69,7 +69,7 @@ func connect(t *testing.T) *pgxpool.Pool {
 func worldOn(t *testing.T, q db.Querier, dbx db.Context) *world {
 	t.Helper()
 	w := &world{t: t, ctx: context.Background(), q: q, files: library{}, now: time.Date(2026, 12, 18, 3, 0, 0, 0, time.UTC)}
-	w.app = application.New(repositories.NewPostgres(dbx, adapters.LessonFiles{}), w.files)
+	w.app = application.New(repositories.NewPostgres(dbx, adapters.LessonFiles{}, adapters.NewLessonAssignments()), w.files)
 	w.app.SetClock(func() time.Time { return w.now })
 	w.a, w.b = w.user("teacher", "Cô An"), w.user("teacher", "Thầy Bình")
 	return w

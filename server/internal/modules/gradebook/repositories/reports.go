@@ -39,7 +39,7 @@ func reportScope() string {
 		), pairs AS MATERIALIZED (
 		  SELECT DISTINCT m.user_id AS student_id, ac.assignment_id
 		    FROM app.assignment_classes ac
-		    JOIN app.assignments a ON a.id = ac.assignment_id AND a.published_at IS NOT NULL
+		    JOIN app.assignments a ON a.id = ac.assignment_id AND a.published_at IS NOT NULL AND a.course_lesson_id IS NULL
 		    JOIN app.class_members m ON m.class_id = ac.class_id
 		   WHERE ac.class_id = ANY($1::uuid[]) AND m.user_id IN (SELECT id FROM pupils)
 		)`

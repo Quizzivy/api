@@ -166,7 +166,7 @@ func movers(scoped db.Context) adapters.ContentMovers {
 	return adapters.ContentMovers{
 		Ledger:      identityrepo.NewTransferLedger(scoped),
 		Classes:     classescmd.TransferOwnershipHandler{Repo: classesrepo.NewPostgres(scoped)},
-		Courses:     coursescmd.TransferOwnershipHandler{Repo: coursesrepo.NewPostgres(scoped, nil)},
+		Courses:     coursescmd.TransferOwnershipHandler{Repo: coursesrepo.NewPostgres(scoped, nil, nil)},
 		WordLists:   vocabularycmd.TransferOwnershipHandler{Repo: vocabularyrepo.NewPostgres(scoped)},
 		Tests:       testscmd.TransferOwnershipHandler{Repo: testsrepo.NewPostgres(scoped, nil, nil)},
 		Questions:   questionscmd.TransferOwnershipHandler{Repo: questionsrepo.NewPostgres(scoped)},

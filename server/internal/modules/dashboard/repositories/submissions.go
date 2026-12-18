@@ -12,7 +12,7 @@ func submissionsSQL() string {
  ), papers AS (
  SELECT (at.submitted_at AT TIME ZONE $4)::date AS day,at.status,
         at.score_earned / at.score_total AS ratio
- FROM app.attempts at CROSS JOIN bounds b
+ FROM app.attempts at JOIN app.assignments a ON a.id=at.assignment_id AND a.course_lesson_id IS NULL CROSS JOIN bounds b
  WHERE ` + ownPapers() + ` AND at.status IN ('submitted','timed_out','graded')
  AND at.submitted_at >= ((b.today-$5::integer+1)::timestamp AT TIME ZONE $4)
  AND at.submitted_at < ((b.today+1)::timestamp AT TIME ZONE $4)

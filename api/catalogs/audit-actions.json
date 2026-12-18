@@ -176,6 +176,21 @@
       "en": "Changed a class's teacher"
     },
     {
+      "key": "course.class_added",
+      "vi": "Đã giao khoá học cho lớp",
+      "en": "Gave a course to a class"
+    },
+    {
+      "key": "course.class_removed",
+      "vi": "Đã gỡ khoá học khỏi lớp",
+      "en": "Took a course away from a class"
+    },
+    {
+      "key": "course.class_updated",
+      "vi": "Đã đổi ngày bắt đầu hoặc nhịp học của lớp",
+      "en": "Changed when a class starts a course, or its pace"
+    },
+    {
       "key": "course.created",
       "vi": "Đã tạo khoá học",
       "en": "Created a course"

@@ -16,6 +16,7 @@ import (
 	attemptsrepo "quizzivy/internal/modules/attempts/repositories"
 	classesapp "quizzivy/internal/modules/classes/application"
 	classesdomain "quizzivy/internal/modules/classes/domain"
+	coursesapp "quizzivy/internal/modules/courses/application"
 	exportsapp "quizzivy/internal/modules/exports/application"
 	identityapp "quizzivy/internal/modules/identity/application"
 	identitytoken "quizzivy/internal/modules/identity/application/token"
@@ -40,6 +41,8 @@ type Assembly struct {
 	Identity      *identityapp.Application
 	Classes       *classesapp.Application
 	Notifications *notificationsapp.Application
+	// Courses is the courses, whose windows the notification scheduler extends.
+	Courses       *coursesapp.Application
 	Organization  *organizationapp.Application
 	ImportSweeper *importsworker.Sweeper
 	// Exports is the data export, nil without import storage and the worker.
@@ -145,7 +148,8 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *db
 	questionsApp, questionsRepo := questions(dbx, mediaApp)
 	testsApp := tests(dbx, questionsRepo, mediaRepo, mediaApp).WithNotifier(notificationsApp.Commands.Notify, logger)
 	questionsApp.WithTests(adapters.EditableTests{Tests: testsApp.Queries.Ownership})
-	attemptsApp := attempts(dbx, notificationsApp.Commands.Notify, logger).WithGroupContexts(testsApp.Queries.GroupContexts).WithZones(adapters.ProfileZone{Query: identityApp.Queries.EffectiveZone})
+	coursesApp := courses(dbx, mediaApp)
+	attemptsApp := attempts(dbx, notificationsApp.Commands.Notify, logger).WithGroupContexts(testsApp.Queries.GroupContexts).WithLessons(coursesApp.Queries.LessonOpenFor).WithZones(adapters.ProfileZone{Query: identityApp.Queries.EffectiveZone})
 	availabilityApp, availabilityTransport := availability(dbx, logger, cfg.AIEnabled())
 	aiApp, aiTransport, err := aiAssistant(cfg, dbx, notificationsApp.Commands.Notify, logger, completer, aiModules{
 		access: principals, identity: identityApp, questions: questionsApp, tests: testsApp, attempts: attemptsApp,
@@ -195,7 +199,7 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *db
 			Timetable:     timetableTransport,
 			Gradebook:     gradebook(dbx, identityApp),
 			Vocabulary:    vocabulary(dbx, mediaApp, notificationsApp),
-			Courses:       courses(dbx, mediaApp),
+			Courses:       coursesTransport(coursesApp, mediaApp),
 
 			StudentMessaging: studentMessagingTransport,
 		},
@@ -212,6 +216,7 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *db
 		Identity:      identityApp,
 		Classes:       classesApp,
 		Notifications: notificationsApp,
+		Courses:       coursesApp,
 		Organization:  organizationApp,
 	}, nil
 }

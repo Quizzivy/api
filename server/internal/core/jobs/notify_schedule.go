@@ -5,9 +5,12 @@ import (
 	"log/slog"
 	"time"
 
+	coursescommand "quizzivy/internal/modules/courses/application/command"
+	coursesquery "quizzivy/internal/modules/courses/application/query"
 	notificationsapp "quizzivy/internal/modules/notifications/application"
 	notificationscommand "quizzivy/internal/modules/notifications/application/command"
 	notificationsquery "quizzivy/internal/modules/notifications/application/query"
+	"quizzivy/internal/shared/cqrs"
 )
 
 // NotifyScheduler is the work of the notification scheduler (T-R7.14): Run
@@ -142,4 +145,52 @@ func (n notificationSchedule) NextDue(ctx context.Context, now time.Time) (time.
 	defer cancel()
 	due, err := n.app.Queries.NextDue.Handle(ctx, notificationsquery.NextDue{Now: now})
 	return due.At, due.Any, err
+}
+
+// WithCourseWindows adds to a scheduler the rule that keeps the tests of a
+// course open while a class has it (T-R10.8b): extend runs after the
+// scheduler's own work, and next joins its next moments, so the rule adds no
+// wake of its own.
+func WithCourseWindows(s NotifyScheduler, extend cqrs.CommandHandler[coursescommand.ExtendCourseWindows, coursescommand.Extended], next cqrs.QueryHandler[coursesquery.NextExtension, *time.Time], logger *slog.Logger) NotifyScheduler {
+	return courseWindows{NotifyScheduler: s, extend: extend, next: next, logger: logger}
+}
+
+type courseWindows struct {
+	NotifyScheduler
+	extend cqrs.CommandHandler[coursescommand.ExtendCourseWindows, coursescommand.Extended]
+	next   cqrs.QueryHandler[coursesquery.NextExtension, *time.Time]
+	logger *slog.Logger
+}
+
+const courseWindowsBudget = time.Minute
+
+func (c courseWindows) Run(ctx context.Context, now time.Time) (bool, error) {
+	busy, err := c.NotifyScheduler.Run(ctx, now)
+	if busy || err != nil {
+		return busy, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, courseWindowsBudget)
+	defer cancel()
+	done, err := c.extend.Handle(ctx, coursescommand.ExtendCourseWindows{Now: now})
+	if err != nil {
+		return false, err
+	}
+	if done.Assignments > 0 {
+		c.logger.Info("course windows extended", "assignments", done.Assignments)
+	}
+	return done.Busy, nil
+}
+
+func (c courseWindows) NextDue(ctx context.Context, now time.Time) (time.Time, bool, error) {
+	due, any, err := c.NotifyScheduler.NextDue(ctx, now)
+	if err != nil {
+		return due, any, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, courseWindowsBudget)
+	defer cancel()
+	at, err := c.next.Handle(ctx, coursesquery.NextExtension{Now: now})
+	if err != nil || at == nil || (any && due.Before(*at)) {
+		return due, any, err
+	}
+	return *at, true, nil
 }

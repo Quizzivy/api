@@ -36,6 +36,9 @@ func (r *refusal) VisitAddCourseLessonResponse(w nethttp.ResponseWriter) error  
 func (r *refusal) VisitGetCourseLessonResponse(w nethttp.ResponseWriter) error    { return r.write(w) }
 func (r *refusal) VisitUpdateCourseLessonResponse(w nethttp.ResponseWriter) error { return r.write(w) }
 func (r *refusal) VisitDeleteCourseLessonResponse(w nethttp.ResponseWriter) error { return r.write(w) }
+func (r *refusal) VisitAddCourseClassesResponse(w nethttp.ResponseWriter) error   { return r.write(w) }
+func (r *refusal) VisitUpdateCourseClassResponse(w nethttp.ResponseWriter) error  { return r.write(w) }
+func (r *refusal) VisitRemoveCourseClassResponse(w nethttp.ResponseWriter) error  { return r.write(w) }
 
 type answer struct {
 	err     error
@@ -53,6 +56,9 @@ func answers(ctx context.Context) []answer {
 		{domain.ErrOwnerOnly, 403, openapi.SHAREOWNERONLY, httpx.Text(ctx, "Chỉ chủ sở hữu khoá học mới làm được việc này.", "Only the course's owner can do this.")},
 		{domain.ErrNoLesson, 422, openapi.COURSEHASNOLESSON, httpx.Text(ctx, "Khoá học cần ít nhất một bài học đã hoàn chỉnh trước khi phát hành.", "The course needs at least one finished lesson before it can be published.")},
 		{domain.ErrOutlineMismatch, 422, openapi.OUTLINEMISMATCH, httpx.Text(ctx, "Khoá học vừa thay đổi ở nơi khác. Hãy tải lại trang rồi sắp xếp lại.", "The course has just changed elsewhere. Reload the page and put it in order again.")},
+		{domain.ErrCourseNotPublished, 409, openapi.COURSENOTPUBLISHED, httpx.Text(ctx, "Hãy phát hành khoá học trước khi giao cho lớp.", "Publish the course before giving it to a class.")},
+		{domain.ErrClassNotFound, 404, openapi.NOTFOUND, httpx.Text(ctx, "Không tìm thấy lớp.", "The class was not found.")},
+		{domain.ErrClassArchived, 409, openapi.CLASSARCHIVED, httpx.Text(ctx, "Lớp đã lưu trữ. Hãy khôi phục lớp trước.", "The class is archived. Restore it first.")},
 		{domain.ErrTestNotPublished, 409, openapi.TESTNOTPUBLISHED, httpx.Text(ctx, "Đề này chưa được phát hành.", "This test has not been published.")},
 	}
 }

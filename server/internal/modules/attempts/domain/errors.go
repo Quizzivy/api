@@ -11,6 +11,9 @@ var (
 	ErrForbidden        = errors.New("attempts: not yours")
 	ErrAssignmentClosed = errors.New("attempts: assignment is not open")
 	ErrLimitReached     = errors.New("attempts: attempt limit reached")
+	// ErrLessonLocked is a start on a course's test lesson that is not open to
+	// the student yet.
+	ErrLessonLocked = errors.New("attempts: lesson locked")
 
 	// ErrSessionSuperseded is how the tab that lost finds out.
 	ErrSessionSuperseded = errors.New("attempts: session superseded")

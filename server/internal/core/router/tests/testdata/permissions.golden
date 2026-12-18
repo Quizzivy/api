@@ -10,6 +10,7 @@ DELETE /teacher/classes/{id} teaching.classes.write
 DELETE /teacher/classes/{id}/join-code teaching.classes.write
 DELETE /teacher/classes/{id}/members/{userId} teaching.classes.write
 DELETE /teacher/courses/{id} content.tests.write
+DELETE /teacher/courses/{id}/classes/{classId} teaching.assignments.write
 DELETE /teacher/lessons/{id} content.tests.write
 DELETE /teacher/media/{id} content.media.write
 DELETE /teacher/question-groups/{id} content.questions.write | content.tests.write
@@ -137,6 +138,7 @@ PATCH /teacher/assignments/{id} teaching.assignments.write
 PATCH /teacher/attempts/{id}/note teaching.grading
 PATCH /teacher/classes/{id} teaching.classes.write
 PATCH /teacher/courses/{id} content.tests.write
+PATCH /teacher/courses/{id}/classes/{classId} teaching.assignments.write
 PATCH /teacher/lessons/{id} content.tests.write
 PATCH /teacher/media/{id} content.media.write
 PATCH /teacher/question-groups/{id}/archive content.questions.write
@@ -214,6 +216,7 @@ POST /teacher/classes/{id}/join-code teaching.classes.write
 POST /teacher/classes/{id}/members teaching.classes.write
 POST /teacher/classes/{id}/sessions teaching.classes.write
 POST /teacher/courses content.tests.write
+POST /teacher/courses/{id}/classes teaching.assignments.write
 POST /teacher/courses/{id}/publish content.tests.write
 POST /teacher/courses/{id}/units content.tests.write
 POST /teacher/imports content.tests.write

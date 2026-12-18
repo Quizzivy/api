@@ -145,6 +145,11 @@ func toAPIAssignment(a domain.Assignment) openapi.Assignment {
 	out.Window.OpensAt = a.OpensAt
 	out.Window.ClosesAt = a.ClosesAt
 	out.Window.ClosedAt = a.ClosedAt
+	if lesson := a.CourseLesson; lesson != nil {
+		out.CourseLesson = &openapi.AssignmentCourseLesson{
+			CourseId: httpapi.ParseUUID(lesson.CourseID), CourseTitle: lesson.CourseTitle, LessonNo: lesson.LessonNo,
+		}
+	}
 	return out
 }
 
@@ -236,6 +241,10 @@ func (h Assignments) UpdateAssignment(ctx context.Context, request openapi.Updat
 	case errors.Is(err, domain.ErrTestNotPublished):
 		return openapi.UpdateAssignment409JSONResponse(httpapi.Error(ctx, openapi.TESTNOTPUBLISHED,
 			httpx.Text(ctx, "Chỉ có thể giao một phiên bản đề đã xuất bản.", "Only a published version of a test can be assigned."))), nil
+	case errors.Is(err, domain.ErrManagedByCourse):
+		return openapi.UpdateAssignment409JSONResponse(httpapi.Error(ctx, openapi.ASSIGNMENTMANAGEDBYCOURSE,
+			httpx.Text(ctx, "Bài giao này thuộc một khoá học. Đề, thời gian, lớp và cách làm bài do khoá học quyết định.",
+				"This assignment belongs to a course, which decides its test, window, classes and timing."))), nil
 	case errors.Is(err, domain.ErrModeLocked):
 		return openapi.UpdateAssignment409JSONResponse(httpapi.Error(ctx, openapi.ASSIGNMENTLOCKED,
 			httpx.Text(ctx, "Bài giao đang mở hoặc đã có học viên làm bài nên không thể đổi chế độ.",
