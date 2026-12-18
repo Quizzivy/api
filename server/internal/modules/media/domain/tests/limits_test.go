@@ -34,6 +34,9 @@ func TestLimitsMatchTheContract(t *testing.T) {
 		"audioBytes": domain.MaxAudioBytes,
 		"imageBytes": domain.MaxImageBytes,
 		"durationMs": int64(domain.MaxDurationMs),
+
+		"videoBytes":      domain.MaxVideoBytes,
+		"videoDurationMs": int64(domain.MaxVideoDurationMs),
 	}
 	if !maps.Equal(contract, limits) {
 		t.Errorf("the domain's limits %v differ from MediaAsset's x-media-limits %v", limits, contract)
@@ -43,8 +46,8 @@ func TestLimitsMatchTheContract(t *testing.T) {
 		field string
 		want  int64
 	}{
-		{"bytes", domain.MaxAudioBytes},
-		{"durationMs", int64(domain.MaxDurationMs)},
+		{"bytes", domain.MaxVideoBytes},
+		{"durationMs", int64(domain.MaxVideoDurationMs)},
 	} {
 		property, ok := asset.Value.Properties[tc.field]
 		if !ok || property.Value == nil {
@@ -61,22 +64,23 @@ func TestLimitsMatchTheContract(t *testing.T) {
 	}
 }
 
-func TestTheTransportCapLeavesRoomForTheLargestAudio(t *testing.T) {
+func TestTheTransportCapLeavesRoomForTheLargestVideo(t *testing.T) {
 	spec, err := gen.GetSpec()
 	if err != nil {
 		t.Fatal(err)
 	}
-	upload := spec.Paths.Find("/teacher/media").Post
-	raw, err := json.Marshal(upload.Extensions["x-max-body-bytes"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	var limit int64
-	if err := json.Unmarshal(raw, &limit); err != nil {
-		t.Fatalf("uploadMedia's x-max-body-bytes is not a number: %v", err)
-	}
-	if want := domain.MaxAudioBytes + 128<<10; limit != want {
-		t.Errorf("uploadMedia lets %d bytes through, want the audio limit and 128 KiB of multipart framing, %d", limit, want)
+	for _, path := range []string{"/teacher/media", "/teacher/media/{id}/replace"} {
+		raw, err := json.Marshal(spec.Paths.Find(path).Post.Extensions["x-max-body-bytes"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var limit int64
+		if err := json.Unmarshal(raw, &limit); err != nil {
+			t.Fatalf("%s's x-max-body-bytes is not a number: %v", path, err)
+		}
+		if want := domain.MaxVideoBytes + 128<<10; limit != want {
+			t.Errorf("%s lets %d bytes through, want the video limit and 128 KiB of multipart framing, %d", path, limit, want)
+		}
 	}
 }
 
@@ -113,6 +117,8 @@ func TestASizeIsMeasuredAgainstTheLimitOfItsKind(t *testing.T) {
 		"an image a byte over":          {domain.KindImage, domain.MaxImageBytes + 1, domain.ErrImageTooLarge},
 		"audio between the two limits":  {domain.KindAudio, domain.MaxImageBytes + 1, nil},
 		"an image over the audio limit": {domain.KindImage, domain.MaxAudioBytes + 1, domain.ErrImageTooLarge},
+		"a video at its limit":          {domain.KindVideo, domain.MaxVideoBytes, nil},
+		"a video a byte over":           {domain.KindVideo, domain.MaxVideoBytes + 1, domain.ErrVideoTooLarge},
 	} {
 		got := domain.Assets.CheckSize(c.kind, c.bytes)
 		if !errors.Is(got, c.want) || (c.want == nil && got != nil) {
@@ -142,6 +148,7 @@ func TestAPlayLimitIsZeroToThreeAndForAudioOnly(t *testing.T) {
 		"audio, below zero":      {domain.KindAudio, limit(-1), domain.ErrInvalidPlayLimit},
 		"an image, unlimited":    {domain.KindImage, limit(0), domain.ErrPlayLimitOnImage},
 		"an image, two":          {domain.KindImage, limit(2), domain.ErrPlayLimitOnImage},
+		"a video, two":           {domain.KindVideo, limit(2), domain.ErrPlayLimitOnImage},
 		"an image, out of range": {domain.KindImage, limit(9), domain.ErrInvalidPlayLimit},
 	} {
 		got := domain.Assets.CheckPlayLimit(c.kind, c.plays)
@@ -187,6 +194,30 @@ func TestTheQuotaAllowsALibraryUpToItAndNoFurther(t *testing.T) {
 	} {
 		if err := domain.Assets.CheckQuota(c.held, c.add, c.quota); c.refused != errors.Is(err, domain.ErrQuotaExceeded) || (!c.refused && err != nil) {
 			t.Errorf("%s: %v, want refused %v", name, err, c.refused)
+		}
+	}
+}
+
+func TestADurationIsMeasuredAgainstTheLimitOfItsKind(t *testing.T) {
+	ms := func(n int) *int { return &n }
+	for name, c := range map[string]struct {
+		kind domain.Kind
+		ms   *int
+		want error
+	}{
+		"audio at its limit":         {domain.KindAudio, ms(domain.MaxDurationMs), nil},
+		"audio a millisecond over":   {domain.KindAudio, ms(domain.MaxDurationMs + 1), domain.ErrTooLong},
+		"a video over audio's limit": {domain.KindVideo, ms(domain.MaxDurationMs + 1), nil},
+		"a video at its limit":       {domain.KindVideo, ms(domain.MaxVideoDurationMs), nil},
+		"a video a millisecond over": {domain.KindVideo, ms(domain.MaxVideoDurationMs + 1), domain.ErrVideoTooLong},
+		"an image, which has none":   {domain.KindImage, nil, nil},
+	} {
+		got := domain.Assets.CheckDuration(c.kind, c.ms)
+		if !errors.Is(got, c.want) || (c.want == nil && got != nil) {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+		if c.want == domain.ErrTooLong && errors.Is(got, domain.ErrVideoTooLong) {
+			t.Errorf("%s is refused as a video is", name)
 		}
 	}
 }

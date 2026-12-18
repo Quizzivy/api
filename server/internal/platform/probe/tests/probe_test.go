@@ -304,3 +304,66 @@ func TestAnHonestXingHeaderIsStillTrusted(t *testing.T) {
 		t.Errorf("duration = %d ms, want ~%d ms", ms, want)
 	}
 }
+
+func TestAnMP4WithAPictureIsAVideoAndOneWithoutIsAudio(t *testing.T) {
+	r, size := open(t, "lesson.mp4")
+	if ms, ok, err := probe.Video(r, size); err != nil || !ok || ms != 12_500 {
+		t.Errorf("an MP4 with a picture track: %d ms, video %v (%v), want a video of 12500 ms", ms, ok, err)
+	}
+	for name, why := range map[string]string{
+		"voice-memo.m4a":  "an MP4 of sound alone under a video's brand, as Android's recorder writes it",
+		"mvhd-v0.m4a":     "an M4A file",
+		"cbr-128k.mp3":    "an MP3 file",
+		"wav-renamed.mp3": "a WAV file",
+	} {
+		r, size := open(t, name)
+		if _, ok, err := probe.Video(r, size); ok || err != nil {
+			t.Errorf("%s (%s): video %v (%v), want it left to the audio probe", name, why, ok, err)
+		}
+	}
+	r, size = open(t, "voice-memo.m4a")
+	if mime, ms, err := probe.Audio(r, size); err != nil || mime != probe.MIMEMP4 || ms != 10_000 {
+		t.Errorf("the voice memo as audio: %s of %d ms (%v), want audio/mp4 of 10000 ms", mime, ms, err)
+	}
+}
+
+func TestOnlyAVideosHeaderMayBeAVideo(t *testing.T) {
+	box := func(brand string) []byte { return append([]byte{0, 0, 0, 0x18}, []byte("ftyp"+brand)...) }
+	for _, brand := range []string{"isom", "iso2", "mp41", "mp42", "avc1", "M4V ", "dash"} {
+		if !probe.MayBeVideo(box(brand)) {
+			t.Errorf("an ftyp of brand %q may not be a video", brand)
+		}
+	}
+	for name, head := range map[string][]byte{
+		"M4A": box("M4A "), "M4B": box("M4B "), "QuickTime": box("qt  "), "HEIC": box("heic"),
+		"WebM": []byte("\x1a\x45\xdf\xa3\x01\x00\x00\x00\x00\x00\x00\x1f"), "a short head": box("isom")[:11], "nothing": nil,
+	} {
+		if probe.MayBeVideo(head) {
+			t.Errorf("%s may be a video", name)
+		}
+	}
+}
+
+func TestADamagedVideoIsUnreadableAndNeverLoops(t *testing.T) {
+	r, size := open(t, "lesson.mp4")
+	whole := make([]byte, size)
+	if _, err := r.ReadAt(whole, 0); err != nil {
+		t.Fatal(err)
+	}
+	ftyp := whole[:28]
+	box := func(name string, body []byte) []byte {
+		return append(binary.BigEndian.AppendUint32(nil, uint32(8+len(body))), append([]byte(name), body...)...)
+	}
+	for name, data := range map[string][]byte{
+		"cut before its index":             whole[:1024],
+		"cut inside its index":             whole[:size-20],
+		"an index of nothing but itself":   append(append([]byte{}, ftyp...), box("moov", bytes.Repeat(box("trak", nil), 100))...),
+		"a track of an impossible size":    append(append([]byte{}, ftyp...), box("moov", []byte("\x00\x00\x00\x03trak"))...),
+		"a picture and no movie header":    append(append([]byte{}, ftyp...), box("moov", box("trak", box("mdia", box("hdlr", append(make([]byte, 8), []byte("vide")...)))))...),
+		"a handler too short for its type": append(append([]byte{}, ftyp...), box("moov", box("trak", box("mdia", box("hdlr", make([]byte, 6)))))...),
+	} {
+		if _, ok, err := probe.Video(bytes.NewReader(data), int64(len(data))); !ok || !errors.Is(err, probe.ErrUnmeasurable) {
+			t.Errorf("%s: video %v, %v, want it refused as unreadable", name, ok, err)
+		}
+	}
+}

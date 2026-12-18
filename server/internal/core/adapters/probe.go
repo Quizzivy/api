@@ -22,6 +22,19 @@ func (AudioProbe) Audio(r io.ReaderAt, size int64) (string, int, error) {
 	return mime, durationMs, err
 }
 
+// VideoProbe adapts the platform probe to media's VideoProbe port.
+type VideoProbe struct{}
+
+func (VideoProbe) MayBeVideo(head []byte) bool { return probe.MayBeVideo(head) }
+
+func (VideoProbe) Video(r io.ReaderAt, size int64) (string, int, bool, error) {
+	durationMs, ok, err := probe.Video(r, size)
+	if errors.Is(err, probe.ErrUnmeasurable) {
+		err = errors.Join(mediadomain.ErrUnmeasurable, err)
+	}
+	return probe.MIMEVideoMP4, durationMs, ok, err
+}
+
 // ImageProbe adapts the platform probe to media's ImageProbe port.
 type ImageProbe struct{}
 

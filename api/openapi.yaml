@@ -1385,6 +1385,7 @@ components:
         - MEDIA_TOO_LONG
         - MEDIA_UNREADABLE
         - MEDIA_KIND_MISMATCH
+        - UPLOAD_BUSY
         - MEDIA_QUOTA_EXCEEDED
         - IMAGE_DIMENSIONS
         # sharing
@@ -2835,15 +2836,15 @@ components:
       additionalProperties: false
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
-        kind: { type: string, enum: [image, audio] }
+        kind: { type: string, enum: [image, audio, video] }
         url: { type: string, description: Short-lived signed URL (§11.2). }
         # The same closed set as MediaAsset: flattening must not quietly widen
         # what the server may claim it stored.
         mimeType:
           type: string
-          enum: [audio/mpeg, audio/mp4, audio/aac, image/png, image/jpeg, image/webp]
+          enum: [audio/mpeg, audio/mp4, audio/aac, image/png, image/jpeg, image/webp, video/mp4]
         bytes: { type: integer, minimum: 0 }
-        durationMs: { type: [integer, 'null'], description: Audio only. }
+        durationMs: { type: [integer, 'null'], description: Audio and video only. }
         originalFilename: { type: string }
         createdAt: { $ref: '#/components/schemas/Timestamp' }
         displayName:
@@ -2861,12 +2862,12 @@ components:
             The default play limit stored with this audio, for a client to
             start a question's own limit from when it attaches the file; the
             server applies it to nothing. `0` is unlimited and `null` is not
-            set. Always `null` for an image.
+            set. Always `null` for an image or a video.
         width:
           type: [integer, 'null']
           minimum: 1
           description: |
-            An image's width in pixels. `null` for audio, and for an image
+            An image's width in pixels. `null` for audio and video, and for an image
             whose header could not be read; `width` and `height` are `null`
             together.
         height:
@@ -2899,25 +2900,26 @@ components:
         search, ignoring the `kind` and `unused` filters themselves, so that
         choosing a tab does not zero the others. `unused` counts the files
         whose `questionCount` is zero.
-      required: [all, audio, image, unused]
+      required: [all, audio, image, video, unused]
       additionalProperties: false
       properties:
         all: { type: integer, minimum: 0 }
         audio: { type: integer, minimum: 0 }
         image: { type: integer, minimum: 0 }
+        video: { type: integer, minimum: 0 }
         unused: { type: integer, minimum: 0 }
 
     MediaUsage:
       type: object
       description: |
         What the caller's library holds, beside the quota an upload is
-        measured against. `audioBytes` and `imageBytes` are the files in the
-        library, whatever the search and the filters.
+        measured against. `audioBytes`, `imageBytes` and `videoBytes` are the
+        files in the library, whatever the search and the filters.
 
-        A file that was replaced or deleted leaves those two figures but not
+        A file that was replaced or deleted leaves those three figures but not
         the quota while anything still uses it: a published test version, or
         content of another owner. `heldBytes` is those files, and the quota
-        check counts `audioBytes + imageBytes + heldBytes`.
+        check counts `audioBytes + imageBytes + videoBytes + heldBytes`.
 
         Seven days after nothing uses a replaced or deleted file it is removed
         from storage for good. `pendingBytes` is the files waiting for that and
@@ -2928,11 +2930,12 @@ components:
         They are not required so that a client built for this contract still
         reads a server from before files were kept for the tests that use them,
         where a missing figure means none held and none pending.
-      required: [audioBytes, imageBytes, quotaBytes]
+      required: [audioBytes, imageBytes, videoBytes, quotaBytes]
       additionalProperties: false
       properties:
         audioBytes: { type: integer, format: int64, minimum: 0 }
         imageBytes: { type: integer, format: int64, minimum: 0 }
+        videoBytes: { type: integer, format: int64, minimum: 0 }
         quotaBytes:
           type: integer
           format: int64
@@ -4592,21 +4595,27 @@ components:
 
     MediaKind:
       type: string
-      enum: [image, audio]
+      description: |
+        `video` belongs to a course's video lesson and to nothing else: a
+        question, a question group and a word refuse one, so no test a student
+        takes carries it.
+      enum: [image, audio, video]
 
     MediaAsset:
       type: object
       description: |
         A stored file as a question, a preview and a student's paper carry it.
         `x-media-limits` is what an upload may be (§11.1): audio of at most
-        `audioBytes` and `durationMs`, an image of at most `imageBytes`. The
-        server's constants and the web's pre-check are tested against it.
+        `audioBytes` and `durationMs`, an image of at most `imageBytes`, a
+        video of at most `videoBytes` and `videoDurationMs`. The server's constants and the web's pre-check are tested against it.
       required: [id, kind, url, mimeType, bytes, originalFilename, createdAt]
       additionalProperties: false
       x-media-limits:
         audioBytes: 52428800
         imageBytes: 10485760
         durationMs: 300000
+        videoBytes: 99614720
+        videoDurationMs: 1800000
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
         kind: { $ref: '#/components/schemas/MediaKind' }
@@ -4619,17 +4628,20 @@ components:
             and no further investment is planned.
         mimeType:
           type: string
-          enum: [audio/mpeg, audio/mp4, audio/aac, image/png, image/jpeg, image/webp]
+          enum: [audio/mpeg, audio/mp4, audio/aac, image/png, image/jpeg, image/webp, video/mp4]
         bytes:
           type: integer
           minimum: 1
-          maximum: 52428800
-          description: At most `audioBytes` for audio, and `imageBytes` for an image.
+          maximum: 99614720
+          description: At most `audioBytes` for audio, `imageBytes` for an image and `videoBytes` for a video.
         durationMs:
           type: [integer, 'null']
           minimum: 1
-          maximum: 300000
-          description: Audio only, and always present for audio. Probed server-side (§11.1).
+          maximum: 1800000
+          description: |
+            Audio and video only, and always present for them: at most
+            `durationMs` for audio and `videoDurationMs` for a video. Probed
+            server-side (§11.1).
         originalFilename: { type: string }
         createdAt: { $ref: '#/components/schemas/Timestamp' }
 
@@ -14296,7 +14308,7 @@ paths:
       operationId: uploadMedia
       x-permission: content.media.write
       tags: [teacher-media]
-      summary: Upload an audio or image asset
+      summary: Upload an audio, image or video asset
       description: |
         Upload goes **through the backend** in v1 — volume is low, and the
         backend must validate anyway. Presigned direct-to-R2 is the P1
@@ -14305,9 +14317,15 @@ paths:
 
         The file part is streamed to disk and never held in memory.
         Audio is mp3 or m4a, at most 50 MB and 5 minutes; an image is png,
-        jpg or webp, at most 10 MB (`MediaAsset`'s `x-media-limits`).
-        Validation order is the audio size → magic bytes → the image size →
-        duration, so an oversized upload is cut off before anything is parsed.
+        jpg or webp, at most 10 MB; a video is mp4, at most 95 MB and 30
+        minutes (`MediaAsset`'s `x-media-limits`). An mp4 file is a video when
+        it has a picture track, and audio when it has none. Validation order is
+        the transport size → magic bytes → the size of the kind → duration, so
+        an oversized upload is cut off before anything is parsed.
+
+        An mp4 may take 15 minutes to arrive. One upload larger than audio may
+        be is taken at a time; another answers `429 UPLOAD_BUSY`.
+
         **Never trusts the `Content-Type` header or the file extension**
         (§11.1): the type comes from sniffing, and the duration from probing
         the container. An image's pixel size is read from its header; an image
@@ -14322,7 +14340,7 @@ paths:
         Assets are immutable. Re-uploading the same file creates a new row with
         a new key; it never overwrites (§11.1). That is what lets a version
         snapshot reference an asset without copying the file.
-      x-max-body-bytes: 52559872
+      x-max-body-bytes: 99745792
       parameters:
         - name: defaultMaxPlays
           in: query
@@ -14331,7 +14349,8 @@ paths:
             The default play limit to store with the audio, as
             `LibraryAsset.defaultMaxPlays` reads it; `0` is unlimited. Left
             out, none is set. Audio only: sent with a file that turns out to
-            be an image, the upload is refused and nothing is stored.
+            be an image or a video, the upload is refused and nothing is
+            stored.
           schema: { type: integer, minimum: 0, maximum: 3 }
       requestBody:
         required: true
@@ -14367,17 +14386,31 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '413':
           description: |
-            `MEDIA_TOO_LARGE` — over 50 MB, or an image over 10 MB (§11.1).
-            The message names the limit that was passed.
+            `MEDIA_TOO_LARGE` — audio over 50 MB, an image over 10 MB or a
+            video over 95 MB (§11.1). The message names the limit that was
+            passed.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '415':
           description: |
-            `MEDIA_TYPE_UNSUPPORTED` (not mp3/m4a — §11.1 and §17.3),
-            `MEDIA_TOO_LONG` (over 5 minutes), or `MEDIA_UNREADABLE` (sniffed
+            `MEDIA_TYPE_UNSUPPORTED` (none of the types above — §11.1 and
+            §17.3), `MEDIA_TOO_LONG` (audio over 5 minutes, or a video over
+            30), or `MEDIA_UNREADABLE` (sniffed
             correctly but the duration could not be probed — rejected rather
             than stored with an unknown duration).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429':
+          description: |
+            `UPLOAD_BUSY` — the server is taking another large video. Nothing
+            was stored; the same upload may be sent again after `Retry-After`.
+          headers:
+            Retry-After:
+              required: true
+              description: Seconds until the caller may try again.
+              schema: { type: integer, minimum: 1 }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -14404,9 +14437,9 @@ paths:
         nothing restores it, and `previous.url` is the chance to download it.
         Missing, foreign, deleted and already replaced IDs answer the same 404
         before multipart bytes are read, after routing, authentication and header validation.
-        Audio is mp3 or m4a, at most 50 MB and 5 minutes; an image is png,
-        jpg or webp, at most 10 MB (MediaAsset's x-media-limits). Identification
-        and streamed validation match uploadMedia; kind is checked before storage.
+        The types and limits are uploadMedia's (MediaAsset's x-media-limits), and
+        so are identification, streamed validation, the time an mp4 may take and
+        `429 UPLOAD_BUSY`; kind is checked before storage.
         Quota is the old owner's: the library with the new file in it, and the
         old file only while something still uses it, so a replacement that
         published versions hold needs room for both files. Every changed group
@@ -14417,7 +14450,7 @@ paths:
         replacement whose response fails returns an internal error and retains
         the new object; retrying the old ID may answer 404. Failed storage
         compensation also returns an internal error, without public internal details.
-      x-max-body-bytes: 52559872
+      x-max-body-bytes: 99745792
       requestBody:
         required: true
         content:
@@ -14442,15 +14475,17 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '413':
           description: |
-            `MEDIA_TOO_LARGE` — over 50 MB, or an image over 10 MB (§11.1).
-            The message names the limit that was passed.
+            `MEDIA_TOO_LARGE` — audio over 50 MB, an image over 10 MB or a
+            video over 95 MB (§11.1). The message names the limit that was
+            passed.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '415':
           description: |
-            `MEDIA_TYPE_UNSUPPORTED` (not mp3/m4a — §11.1 and §17.3),
-            `MEDIA_TOO_LONG` (over 5 minutes), or `MEDIA_UNREADABLE` (sniffed
+            `MEDIA_TYPE_UNSUPPORTED` (none of the types above — §11.1 and
+            §17.3), `MEDIA_TOO_LONG` (audio over 5 minutes, or a video over
+            30), or `MEDIA_UNREADABLE` (sniffed
             correctly but the duration could not be probed — rejected rather
             than stored with an unknown duration). `MEDIA_KIND_MISMATCH` means
             the identified file differs from the old asset's kind.

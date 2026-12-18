@@ -35,12 +35,12 @@ const StreamingReadTimeout = 110 * time.Second
 // reading answers 408 REQUEST_INCOMPLETE, whatever stopped the read. A streamed upload gets StreamingReadTimeout
 // through http.ResponseController, which reaches the connection only if every writer wrapped around the server's
 // implements Unwrap; when it cannot, logger records a WARN named streaming_read_deadline and the upload is held to
-// the server-wide read timeout.
+// the server-wide read timeout. Its handler may ask for more time through UploadFromContext.
 func LimitRequestBody(logger *slog.Logger, streaming map[string]struct{}, defaultLimit int64, routeLimits map[string]RequestBodyLimit) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if streamingRequestBody(logger, w, r, streaming, routeLimits) {
-				next.ServeHTTP(w, r)
+				next.ServeHTTP(w, withUpload(logger, w, r))
 				return
 			}
 			budget := requestBodyLimit(r.Pattern, defaultLimit, routeLimits)

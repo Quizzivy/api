@@ -19,6 +19,18 @@ type AudioProbe interface {
 	Audio(r io.ReaderAt, size int64) (mime string, durationMs int, err error)
 }
 
+// VideoProbe tells a video from audio in the same container. MayBeVideo reads
+// a file's first VideoHeaderBytes, before the rest has arrived; Video reads
+// the whole file, and answers ok false for one that is not a video, or fails
+// with the domain's ErrUnmeasurable.
+type VideoProbe interface {
+	MayBeVideo(head []byte) bool
+	Video(r io.ReaderAt, size int64) (mime string, durationMs int, ok bool, err error)
+}
+
+// VideoHeaderBytes is how much of a file MayBeVideo needs.
+const VideoHeaderBytes = 12
+
 // ImageProbe reads an image's size in pixels from its header. ok is false
 // when the header cannot be read, and the image is then stored without one.
 type ImageProbe interface {

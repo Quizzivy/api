@@ -381,7 +381,7 @@ func TestDeletingAUserWhoIssuedACodeIsRefused(t *testing.T) {
 
 func TestAnAudioAssetMustCarryItsDuration(t *testing.T) {
 	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
-		rejectsWith(t, tx, "media_assets_audio_has_duration",
+		rejectsWith(t, tx, "media_assets_duration_by_kind",
 			`INSERT INTO app.media_assets
 			   (kind, storage_key, mime_type, bytes, original_filename, checksum_sha256, uploaded_by, owner_id)
 			 VALUES ('audio', 'media/a.mp3', 'audio/mpeg', 1024, 'a.mp3', repeat('x',32)::bytea, $1, $1)`,
@@ -391,7 +391,7 @@ func TestAnAudioAssetMustCarryItsDuration(t *testing.T) {
 
 func TestANonAudioAssetMustNotCarryADuration(t *testing.T) {
 	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
-		rejectsWith(t, tx, "media_assets_audio_has_duration",
+		rejectsWith(t, tx, "media_assets_duration_by_kind",
 			`INSERT INTO app.media_assets
 			   (kind, storage_key, mime_type, bytes, duration_ms, original_filename, checksum_sha256, uploaded_by, owner_id)
 			 VALUES ('image', 'media/i.png', 'image/png', 1024, 5000, 'i.png', repeat('x',32)::bytea, $1, $1)`,
@@ -440,7 +440,7 @@ func TestAnAssetAtTheLimitOfItsKindIsAccepted(t *testing.T) {
 func TestAnOverlongAssetIsRejected(t *testing.T) {
 	// §11.1: 5 minutes. 300001 ms is one millisecond over.
 	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
-		rejectsWith(t, tx, "media_assets_duration_ms_check",
+		rejectsWith(t, tx, "media_assets_duration_by_kind",
 			`INSERT INTO app.media_assets
 			   (kind, storage_key, mime_type, bytes, duration_ms, original_filename, checksum_sha256, uploaded_by, owner_id)
 			 VALUES ('audio', 'media/long.mp3', 'audio/mpeg', 1024, 300001, 'long.mp3', repeat('x',32)::bytea, $1, $1)`,
@@ -2793,6 +2793,71 @@ func TestAWordListKeepsItsOwnerAndWhoeverAssignedIt(t *testing.T) {
 		var kept bool
 		if err := tx.QueryRow(`SELECT updated_by IS NULL FROM app.word_lists WHERE id = $1`, list).Scan(&kept); err != nil || !kept {
 			t.Errorf("the list after its last editor's account is deleted: no editor = %v (%v), want it kept without one", kept, err)
+		}
+	})
+}
+
+const videoInsert = `INSERT INTO app.media_assets
+	  (kind, storage_key, mime_type, bytes, duration_ms, original_filename, checksum_sha256, uploaded_by, owner_id)
+	VALUES ('video', 'video/' || uuidv7(), $2, $3, $4, 'bai-1.mp4', repeat('x', 32)::bytea, $1, $1) RETURNING id`
+
+func newVideo(t *testing.T, tx *sql.Tx, owner string) string {
+	t.Helper()
+	var id string
+	if err := tx.QueryRow(videoInsert, owner, "video/mp4", 99614720, 1800000).Scan(&id); err != nil {
+		t.Fatalf("a video at both its limits: %v", err)
+	}
+	return id
+}
+
+// TestAVideoIsAnMP4OfAtMost95MiBAndHalfAnHour fails when app.media_assets
+// (00189) takes a video of another type, past a limit, or with no duration.
+func TestAVideoIsAnMP4OfAtMost95MiBAndHalfAnHour(t *testing.T) {
+	for _, c := range []struct {
+		constraint, mime string
+		bytes            int
+		duration         any
+	}{
+		{"media_assets_bytes_by_kind", "video/mp4", 99614721, 1000},
+		{"media_assets_duration_by_kind", "video/mp4", 1024, 1800001},
+		{"media_assets_duration_by_kind", "video/mp4", 1024, nil},
+		{"media_assets_mime_type_check", "video/webm", 1024, 1000},
+		{"media_assets_kind_matches_mime", "audio/mp4", 1024, 1000},
+	} {
+		withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+			rejectsWith(t, tx, c.constraint, videoInsert, f.adminID, c.mime, c.bytes, c.duration)
+		})
+	}
+	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) { newVideo(t, tx, f.adminID) })
+}
+
+// TestAVideoIsRefusedOutsideALesson fails when a word, a question, a group or
+// a frozen copy of either can hold a video (00189).
+func TestAVideoIsRefusedOutsideALesson(t *testing.T) {
+	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+		rejectsWith(t, tx, "words_audio_is_audio", `INSERT INTO app.words (list_id, ordinal, term, audio_asset_id, audio_asset_kind)
+			VALUES ($1, 0, 'cousin', $2, 'video')`, newWordList(t, tx, f.adminID), newVideo(t, tx, f.adminID))
+	})
+	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+		rejectsWith(t, tx, "questions_media_not_video", `INSERT INTO app.questions (type, prompt, points, created_by, owner_id, media_asset_id, media_asset_kind)
+			VALUES ('short_answer', 'x', 1, $1, $1, $2, 'video')`, f.adminID, newVideo(t, tx, f.adminID))
+	})
+	withTx(t, migrated(t), func(tx *sql.Tx, _ fixture) {
+		for table, constraint := range map[string]string{
+			"questions":                              "questions_media_not_video",
+			"question_media_references":              "question_media_references_not_video",
+			"group_stimulus_assets":                  "group_stimulus_assets_not_video",
+			"test_version_questions":                 "tvq_media_not_video",
+			"test_version_question_media_references": "tvq_media_references_not_video",
+			"test_version_group_assets":              "tvga_not_video",
+			"group_recordings":                       "group_recordings_media_asset_kind_check",
+			"test_version_group_recordings":          "test_version_group_recordings_media_asset_kind_check",
+		} {
+			var holds bool
+			if err := tx.QueryRow(`SELECT count(*) = 1 FROM pg_constraint
+				WHERE conrelid = ('app.' || $1)::regclass AND conname = $2 AND contype = 'c' AND convalidated`, table, constraint).Scan(&holds); err != nil || !holds {
+				t.Errorf("app.%s has no validated %s (%v)", table, constraint, err)
+			}
 		}
 	})
 }

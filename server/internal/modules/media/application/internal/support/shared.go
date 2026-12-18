@@ -55,6 +55,8 @@ func ExtensionFor(mime string) string {
 		return ".mp3"
 	case "audio/mp4", "audio/aac":
 		return ".m4a"
+	case "video/mp4":
+		return ".mp4"
 	case "image/png":
 		return ".png"
 	case "image/jpeg":

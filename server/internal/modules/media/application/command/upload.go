@@ -13,7 +13,7 @@ import (
 // Upload validates, stores the object, then records the row in the
 // uploader's library. DefaultMaxPlays, when set, is the play limit a new
 // question starts from; it is refused for anything but audio before the
-// object is stored.
+// object is stored. Arrival is what the transport knows of the body.
 type Upload struct {
 	Filename        string
 	Body            io.Reader
@@ -21,7 +21,11 @@ type Upload struct {
 	DefaultMaxPlays *int
 	IP              string
 	UserAgent       string
+	Arrival         Arrival
 }
+
+// Arrival is what the transport knows of an upload before its bytes are read.
+type Arrival = support.Arrival
 
 type UploadHandler struct {
 	*support.Service
@@ -31,7 +35,7 @@ func (s UploadHandler) Handle(ctx context.Context, cmd Upload) (domain.Asset, er
 	if err := support.CheckFilename(cmd.Filename); err != nil {
 		return domain.Asset{}, err
 	}
-	intake, err := s.Receive(cmd.Body)
+	intake, err := s.Receive(cmd.Body, cmd.Arrival)
 	if err != nil {
 		return domain.Asset{}, err
 	}
