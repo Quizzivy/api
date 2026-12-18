@@ -145,6 +145,55 @@ func TestADayOfPracticeEndsAtTheStudentsMidnight(t *testing.T) {
 	w.expect("in London it is still the 16th", w.home(lan), "0+0 streak 1 next 2026-12-17: 1; Lớp 1/Animals 6 of 7, due 0")
 }
 
+func TestWhoIsRemindedToPractise(t *testing.T) {
+	evening := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	for name, c := range map[string]struct {
+		now     time.Time
+		arrange func(w *world, student, list, class string)
+		want    string
+	}{
+		"at seven in the evening":  {evening, nil, "3 on 2026-12-16"},
+		"a minute before seven":    {evening.Add(-time.Minute), nil, "0 on 0001-01-01"},
+		"a minute before midnight": {evening.Add(5*time.Hour - time.Minute), nil, "3 on 2026-12-16"},
+		"after midnight":           {evening.Add(5 * time.Hour), nil, "0 on 0001-01-01"},
+		"in a zone where it is noon": {evening, func(w *world, student, _, _ string) {
+			w.exec(`UPDATE app.users SET time_zone = 'Europe/London' WHERE id = $1`, student)
+		}, "0 on 0001-01-01"},
+		"after practising today":     {evening, func(w *world, student, _, _ string) { w.practised(student, "2026-12-16") }, "0 on 2026-12-16"},
+		"after practising yesterday": {evening, func(w *world, student, _, _ string) { w.practised(student, "2026-12-15") }, "3 on 2026-12-16"},
+		"with nothing due": {evening, func(w *world, student, list, _ string) {
+			w.exec(`INSERT INTO app.word_reviews (student_id, word_id, ease, interval_days, repetitions, lapses, due_at, last_grade, last_review_id, first_reviewed_at, last_reviewed_at)
+				 SELECT $1, id, 2.5, 7, 1, 0, '2026-12-20', 4, gen_random_uuid(), '2026-12-13', '2026-12-13' FROM app.words WHERE list_id = $2`, student, list)
+		}, "0 on 2026-12-16"},
+		"with the reminder off": {evening, func(w *world, _, _, class string) {
+			w.exec(`UPDATE app.flashcard_assignments SET daily_reminder = false WHERE class_id = $1`, class)
+		}, "0 on 2026-12-16"},
+		"with it on in another of their classes": {evening, func(w *world, student, list, class string) {
+			w.exec(`UPDATE app.flashcard_assignments SET daily_reminder = false WHERE class_id = $1`, class)
+			w.give(list, w.class(w.b, "Lớp khác", student))
+		}, "3 on 2026-12-16"},
+		"with no class": {evening, func(w *world, student, _, _ string) {
+			w.exec(`DELETE FROM app.class_members WHERE user_id = $1`, student)
+		}, "0 on 2026-12-16"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			student := w.user("student", "Lan")
+			list := w.list(w.a, "Animals", "ant", "bee", "cat")
+			class := w.class(w.a, "Lớp 1", student)
+			w.give(list.ID, class)
+			if c.arrange != nil {
+				c.arrange(w, student, list.ID, class)
+			}
+			got, err := w.app.Queries.Reminder.Handle(context.Background(), query.Reminder{StudentID: student, Now: c.now})
+			if err != nil {
+				t.Fatal(err)
+			}
+			w.expect("the reminder", fmt.Sprintf("%d on %s", got.Due, got.Day.Format(time.DateOnly)), c.want)
+		})
+	}
+}
+
 func TestAGradeSentAgainChangesNothing(t *testing.T) {
 	w := newWorld(t)
 	lan := w.user("student", "Lan")

@@ -84,14 +84,14 @@ func TestMarkAllReadMarksOnlyThroughTheCallersOwnStatement(t *testing.T) {
 	}
 }
 
-func TestPreferencesFillTheSevenDefaults(t *testing.T) {
+func TestPreferencesFillTheEightDefaults(t *testing.T) {
 	store := only(t, "Preferences")
 	got, err := over(store).Queries.Preferences.Handle(context.Background(), query.Preferences{UserID: reader, Recipient: domain.Staff})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 7 || store.userID != reader {
-		t.Fatalf("%d preferences for %q, want the seven switches for the caller", len(got), store.userID)
+	if len(got) != 8 || store.userID != reader {
+		t.Fatalf("%d preferences for %q, want the eight switches for the caller", len(got), store.userID)
 	}
 	for i, event := range domain.Events() {
 		if got[i] != domain.DefaultPreference(event, domain.Staff) {

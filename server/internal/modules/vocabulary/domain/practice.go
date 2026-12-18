@@ -8,7 +8,10 @@ import (
 const (
 	// MaxSessionCards is how many cards one session holds.
 	MaxSessionCards = 50
-	secondsPerCard  = 20
+	// ReminderHour is the hour of a student's own day from which they are
+	// reminded to practise.
+	ReminderHour   = 19
+	secondsPerCard = 20
 )
 
 // ClassSettings is how a class practises a list. A nil field of a change is
@@ -42,6 +45,12 @@ func DayOf(now time.Time, zone string) Day {
 	}
 }
 
+// Evening is when the day's reminder to practise falls due.
+func (d Day) Evening() time.Time {
+	year, month, day := d.Date.Date()
+	return time.Date(year, month, day, ReminderHour, 0, 0, 0, d.zone)
+}
+
 // Zone is the name of the zone d is read in.
 func (d Day) Zone() string { return d.zone.String() }
 
@@ -56,8 +65,10 @@ type PractisedList struct {
 	Name      string
 	Class     Use
 	Allowance int
-	Words     int
-	Known     int
+	// Reminder is whether this class has the daily reminder on for the list.
+	Reminder bool
+	Words    int
+	Known    int
 	// Review counts the words met before that are due today; Unmet those never
 	// graded, and MetToday those graded for the first time today.
 	Review   int
@@ -144,6 +155,23 @@ func streak(today time.Time, practised map[time.Time]bool) int {
 		run++
 	}
 	return run
+}
+
+// ToRemind is how many words to remind a student of on today: all of today's,
+// or 0 when they have graded a word today or when no class has the reminder on
+// for a list with words due.
+func (h PracticeHome) ToRemind(today Day) int {
+	for _, day := range h.Week {
+		if day.Practised && day.Day.Equal(today.Date) {
+			return 0
+		}
+	}
+	for _, list := range h.Lists {
+		if list.Reminder && list.Due() > 0 {
+			return h.Total()
+		}
+	}
+	return 0
 }
 
 // Card is a word of a session. Review is the state its next grade starts from,

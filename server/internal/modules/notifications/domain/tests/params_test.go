@@ -45,6 +45,7 @@ var everyKind = []struct {
 	{domain.TeacherMessageNotice{SenderName: "Cô Thương", Count: 1, Excerpt: "bai-tap.pdf"}, domain.MessageFromTeacher, []string{"count", "excerpt", "senderName"}},
 	{domain.TeacherMessageNotice{SenderName: "Cô Thương", Count: 3, Excerpt: "Lớp nghỉ thứ Sáu", ClassName: &announcedIn}, domain.MessageFromTeacher, []string{"className", "count", "excerpt", "senderName"}},
 	{domain.Weekly{Count: 1, ToGrade: 1, Flagged: 0, ClassNames: []string{"Lớp A", "Lớp B"}}, domain.SummaryWeekly, []string{"classNames", "count", "flagged", "toGrade"}},
+	{domain.Practice{Count: 12}, domain.PracticeReminder, []string{"count"}},
 }
 
 var announcedIn = "IELTS Foundation A"

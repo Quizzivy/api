@@ -15883,7 +15883,7 @@
       },
       "NotificationKind": {
         "type": "string",
-        "description": "What a notification is about. The server sends no sentence: the client\nwords the item from `kind` and `params` in the reader's language.\n\nEach kind carries exactly these `params`:\n\n| Kind | For | Params |\n|---|---|---|\n| `attempt.submitted` | a teacher | `title`, `count`, `toGrade` |\n| `attempt.flagged` | a teacher | `studentName`, `title`, `focusLost` (under a `flexible` assignment, written again with the new count at most once per attempt every 15 minutes) |\n| `assignment.closing` | a teacher | `title`, `notSubmitted` |\n| `class.joined` | a teacher | `studentName`, `className` |\n| `join_codes.rotated` | a teacher | `count`, `classNames` |\n| `assignment.opened` | a student | `title`, `closesAt` |\n| `assignment.due_soon` | a student | `title`, `closesAt` |\n| `assignment.extended` | a student | `title`, `closesAt` |\n| `result.ready` | a student | `title` |\n| `ai.allowance_warning` | a teacher | `used`, `allowance` |\n| `ai.credit_request` | a teacher | `teacherName`, `credits` |\n| `ai.credit_request.decided` | a teacher | `credits`, `decision` |\n| `content.transferred` | a teacher | `teacherName`, `count` |\n| `class.teacher_changed` | a teacher | `className`, and `teacherName` for the class's previous teacher |\n| `content.shared` | a teacher | `sharerName`, `contentKind`, `name`, `access`, and `message` when the sharer wrote one |\n| `test.published_by_collaborator` | a teacher | `editorName`, `title`, `version` |\n| `message.received` | a teacher | `senderName`, `count`, `excerpt`, for a student's thread or a colleague's; never `className` |\n| `message.from_teacher` | a student | `senderName`, `count`, `excerpt`, and `className` for an announcement |\n| `summary.weekly` | a teacher | `count`, `toGrade`, `flagged`, `classNames` |\n\nA message item is one per reader per thread: it is written again,\nunread, with the new `count` while the thread stays unread, and marked\nread when the reader's pointer passes it. Each write gives it a new\n`id` and `createdAt`, so it lists first, and once it was read its\n`count` starts again from the next message. `excerpt` is the newest\nmessage's first 80 characters; it lives only in the reader's own bell.\n\nThe three `ai.*` kinds are for the teacher's bell. `ai.credit_request`\nis written for every holder of `ai.credits.manage`, who reads it in the\nteacher workspace until the Admin console has a bell of its own.\n\n`join_codes.rotated` was written by the one-time start-up rotation of\npre-v0.8.0 join codes, which v0.12.0 removed. Nothing writes it now;\nthe kind stays so that the notifications it wrote still read.\n",
+        "description": "What a notification is about. The server sends no sentence: the client\nwords the item from `kind` and `params` in the reader's language.\n\nEach kind carries exactly these `params`:\n\n| Kind | For | Params |\n|---|---|---|\n| `attempt.submitted` | a teacher | `title`, `count`, `toGrade` |\n| `attempt.flagged` | a teacher | `studentName`, `title`, `focusLost` (under a `flexible` assignment, written again with the new count at most once per attempt every 15 minutes) |\n| `assignment.closing` | a teacher | `title`, `notSubmitted` |\n| `class.joined` | a teacher | `studentName`, `className` |\n| `join_codes.rotated` | a teacher | `count`, `classNames` |\n| `assignment.opened` | a student | `title`, `closesAt` |\n| `assignment.due_soon` | a student | `title`, `closesAt` |\n| `assignment.extended` | a student | `title`, `closesAt` |\n| `result.ready` | a student | `title` |\n| `ai.allowance_warning` | a teacher | `used`, `allowance` |\n| `ai.credit_request` | a teacher | `teacherName`, `credits` |\n| `ai.credit_request.decided` | a teacher | `credits`, `decision` |\n| `content.transferred` | a teacher | `teacherName`, `count` |\n| `class.teacher_changed` | a teacher | `className`, and `teacherName` for the class's previous teacher |\n| `content.shared` | a teacher | `sharerName`, `contentKind`, `name`, `access`, and `message` when the sharer wrote one |\n| `test.published_by_collaborator` | a teacher | `editorName`, `title`, `version` |\n| `message.received` | a teacher | `senderName`, `count`, `excerpt`, for a student's thread or a colleague's; never `className` |\n| `message.from_teacher` | a student | `senderName`, `count`, `excerpt`, and `className` for an announcement |\n| `summary.weekly` | a teacher | `count`, `toGrade`, `flagged`, `classNames` |\n| `practice.reminder` | a student | `count` |\n\nA message item is one per reader per thread: it is written again,\nunread, with the new `count` while the thread stays unread, and marked\nread when the reader's pointer passes it. Each write gives it a new\n`id` and `createdAt`, so it lists first, and once it was read its\n`count` starts again from the next message. `excerpt` is the newest\nmessage's first 80 characters; it lives only in the reader's own bell.\n\n`practice.reminder` is written at most once on each of the student's own\ndays, from 19:00 on, when they have flashcards due, have graded none that\nday, and a class of theirs has the reminder on for one of those lists\n(`WordListClass.dailyReminder`).\n\nThe three `ai.*` kinds are for the teacher's bell. `ai.credit_request`\nis written for every holder of `ai.credits.manage`, who reads it in the\nteacher workspace until the Admin console has a bell of its own.\n\n`join_codes.rotated` was written by the one-time start-up rotation of\npre-v0.8.0 join codes, which v0.12.0 removed. Nothing writes it now;\nthe kind stays so that the notifications it wrote still read.\n",
         "enum": [
           "attempt.submitted",
           "attempt.flagged",
@@ -15903,7 +15903,8 @@
           "test.published_by_collaborator",
           "message.received",
           "message.from_teacher",
-          "summary.weekly"
+          "summary.weekly",
+          "practice.reminder"
         ]
       },
       "NotificationAudience": {
@@ -15916,7 +15917,7 @@
       },
       "NotificationEvent": {
         "type": "string",
-        "description": "One switch of the notification settings. `attempt.submitted`,\n`attempt.flagged` and `assignment.closing` are the teacher's;\n`assignment.due_soon` and `result.ready` the student's;\n`message.received` both (\"New message\" for a teacher, covering a\nstudent's and a colleague's messages, \"Messages from teachers\" for a\nstudent). A switch governs the kind of the same name,\n`assignment.due_soon` also governs `assignment.opened` and\n`assignment.extended`, and `message.received` also governs\n`message.from_teacher`. `summary.weekly` is the teacher's Monday\nsummary, by email and, when its in-app switch is on, in the bell.\n\nEach switch covers both channels for a student (DG-82): a student's\n`inApp` and `email` are always equal. A teacher's two columns are\nseparate, with the deck's defaults: in app on and email off for\n`attempt.submitted` and `assignment.closing`, both on for\n`attempt.flagged` and `message.received`, in app off and email on\nfor `summary.weekly`. `class.joined`\n`join_codes.rotated`, `class.teacher_changed`, `content.shared` and\n`test.published_by_collaborator` have no switch: the sharer's \"Send a\nnotification\" decides the first, and the owner always hears of the\nsecond.\n",
+        "description": "One switch of the notification settings. `attempt.submitted`,\n`attempt.flagged` and `assignment.closing` are the teacher's;\n`assignment.due_soon`, `result.ready` and `practice.reminder` the\nstudent's;\n`message.received` both (\"New message\" for a teacher, covering a\nstudent's and a colleague's messages, \"Messages from teachers\" for a\nstudent). A switch governs the kind of the same name,\n`assignment.due_soon` also governs `assignment.opened` and\n`assignment.extended`, and `message.received` also governs\n`message.from_teacher`. `summary.weekly` is the teacher's Monday\nsummary, by email and, when its in-app switch is on, in the bell.\n`practice.reminder` has no email: its `email` is kept as any other\nswitch's is, and nothing is ever sent for it.\n\nEach switch covers both channels for a student (DG-82): a student's\n`inApp` and `email` are always equal. A teacher's two columns are\nseparate, with the deck's defaults: in app on and email off for\n`attempt.submitted` and `assignment.closing`, both on for\n`attempt.flagged` and `message.received`, in app off and email on\nfor `summary.weekly`, and in app on and email off for\n`practice.reminder`, which a teacher is not asked about. `class.joined`\n`join_codes.rotated`, `class.teacher_changed`, `content.shared` and\n`test.published_by_collaborator` have no switch: the sharer's \"Send a\nnotification\" decides the first, and the owner always hears of the\nsecond.\n",
         "enum": [
           "attempt.submitted",
           "attempt.flagged",
@@ -15924,7 +15925,8 @@
           "assignment.due_soon",
           "result.ready",
           "message.received",
-          "summary.weekly"
+          "summary.weekly",
+          "practice.reminder"
         ]
       },
       "NotificationParams": {
@@ -15941,7 +15943,7 @@
           "count": {
             "type": "integer",
             "minimum": 0,
-            "description": "Papers handed in (`attempt.submitted`, and last week's on the teacher's classes for `summary.weekly`), classes whose pre-v0.8.0 join code was replaced at start-up (`join_codes.rotated`, no longer written), or classes, tests, questions, question groups, media and assignments given to the reader (`content.transferred`)."
+            "description": "Papers handed in (`attempt.submitted`, and last week's on the teacher's classes for `summary.weekly`), classes whose pre-v0.8.0 join code was replaced at start-up (`join_codes.rotated`, no longer written), or classes, tests, questions, question groups, media and assignments given to the reader (`content.transferred`), or flashcards due today (`practice.reminder`)."
           },
           "toGrade": {
             "type": "integer",
@@ -16074,7 +16076,7 @@
         "properties": {
           "route": {
             "type": "string",
-            "description": "`assignment`, `attempt`, `grading`, `classes`, `sharedWithMe`,\n`test`, `messages` and `dashboard` are pages of the teaching workspace;\n`result`, `studentAssignment` and `studentMessages` are the\nstudent's result, the student's page of an assignment and the\nstudent's Messages.\n",
+            "description": "`assignment`, `attempt`, `grading`, `classes`, `sharedWithMe`,\n`test`, `messages` and `dashboard` are pages of the teaching workspace;\n`result`, `studentAssignment`, `studentMessages` and `flashcards` are\nthe student's result, the student's page of an assignment, the\nstudent's Messages and the student's flashcards.\n",
             "enum": [
               "assignment",
               "attempt",
@@ -16086,7 +16088,8 @@
               "test",
               "messages",
               "studentMessages",
-              "dashboard"
+              "dashboard",
+              "flashcards"
             ]
           },
           "assignmentId": {
@@ -16187,8 +16190,8 @@
       "NotificationPreferences": {
         "type": "array",
         "description": "Every `NotificationEvent` once. The server answers them in the enum's order.",
-        "minItems": 7,
-        "maxItems": 7,
+        "minItems": 8,
+        "maxItems": 8,
         "items": {
           "$ref": "#/components/schemas/NotificationPreference"
         }
@@ -38554,7 +38557,7 @@
           "me"
         ],
         "summary": "The caller's notification switches",
-        "description": "All five switches, whatever the caller's role. One the caller never\nsaved answers its default: `inApp` true and `email` false.\n",
+        "description": "Every switch, whatever the caller's role. One the caller never saved\nanswers its default, as `NotificationEvent` gives it.\n",
         "responses": {
           "200": {
             "description": "OK",
@@ -38578,7 +38581,7 @@
           "me"
         ],
         "summary": "Replace the caller's notification switches",
-        "description": "Takes all five switches at once, each event exactly once and in any\norder, and stores them for the caller. A client that draws only some\nof them sends the others back as it read them.\n",
+        "description": "Takes every switch at once, each event exactly once and in any\norder, and stores them for the caller. A client that draws only some\nof them sends the others back as it read them.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -38591,7 +38594,7 @@
         },
         "responses": {
           "200": {
-            "description": "Saved. The five switches as stored.",
+            "description": "Saved. The switches as stored.",
             "content": {
               "application/json": {
                 "schema": {
@@ -38601,7 +38604,7 @@
             }
           },
           "400": {
-            "description": "`VALIDATION_FAILED`: an event is unknown, repeated or missing, or the body is not the five switches.",
+            "description": "`VALIDATION_FAILED`: an event is unknown, repeated or missing, or the body is not the whole set.",
             "content": {
               "application/json": {
                 "schema": {

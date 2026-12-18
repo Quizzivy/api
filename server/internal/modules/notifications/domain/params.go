@@ -409,3 +409,11 @@ func (Weekly) Kind() Kind { return SummaryWeekly }
 func (p Weekly) fields() fields {
 	return fields{Count: &p.Count, ToGrade: &p.ToGrade, Flagged: &p.Flagged, ClassNames: &p.ClassNames, uncounted: true}
 }
+
+// Practice is PracticeReminder's params: the flashcards due today, at least
+// one.
+type Practice struct{ Count int }
+
+func (Practice) Kind() Kind { return PracticeReminder }
+
+func (p Practice) fields() fields { return fields{Count: &p.Count} }

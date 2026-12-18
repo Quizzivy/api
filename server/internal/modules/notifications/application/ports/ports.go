@@ -1,7 +1,8 @@
 // Package ports is what the notifications context needs from outside it: the
 // messaging context's count of a student's unread messages, which the shell's
 // summary carries beside the unread notifications, and the email channel
-// Notify hands each notice to.
+// Notify hands each notice to, and whether a student should be reminded to
+// practise.
 package ports
 
 import (
@@ -21,3 +22,9 @@ type Mailer interface {
 
 // UnreadMessages is the messaging module's own count of a student's unread messages, MySummary.unreadMessages.
 type UnreadMessages = cqrs.QueryHandler[messagingquery.StudentUnread, int]
+
+// Practice answers the flashcards to remind studentID of at now, 0 for no
+// reminder, and the student's own day that reminder is for, a date.
+type Practice interface {
+	Waiting(ctx context.Context, studentID string, now time.Time) (day time.Time, due int, err error)
+}

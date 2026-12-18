@@ -48,6 +48,7 @@ type Queries struct {
 	Students cqrs.QueryHandler[query.Students, query.StudentPage]
 	Home     cqrs.QueryHandler[query.Home, domain.PracticeHome]
 	Session  cqrs.QueryHandler[query.Session, domain.Session]
+	Reminder cqrs.QueryHandler[query.Reminder, query.Waiting]
 }
 
 // New builds the application over repo. Until WithRecordings no word can be
@@ -78,6 +79,7 @@ func New(repo domain.Repository) *Application {
 			Students: query.StudentsHandler{Service: service},
 			Home:     query.HomeHandler{Service: service},
 			Session:  query.SessionHandler{Service: service},
+			Reminder: query.ReminderHandler{Service: service},
 		},
 		service: service,
 	}

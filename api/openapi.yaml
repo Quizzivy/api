@@ -8615,6 +8615,7 @@ components:
         | `message.received` | a teacher | `senderName`, `count`, `excerpt`, for a student's thread or a colleague's; never `className` |
         | `message.from_teacher` | a student | `senderName`, `count`, `excerpt`, and `className` for an announcement |
         | `summary.weekly` | a teacher | `count`, `toGrade`, `flagged`, `classNames` |
+        | `practice.reminder` | a student | `count` |
 
         A message item is one per reader per thread: it is written again,
         unread, with the new `count` while the thread stays unread, and marked
@@ -8622,6 +8623,11 @@ components:
         `id` and `createdAt`, so it lists first, and once it was read its
         `count` starts again from the next message. `excerpt` is the newest
         message's first 80 characters; it lives only in the reader's own bell.
+
+        `practice.reminder` is written at most once on each of the student's own
+        days, from 19:00 on, when they have flashcards due, have graded none that
+        day, and a class of theirs has the reminder on for one of those lists
+        (`WordListClass.dailyReminder`).
 
         The three `ai.*` kinds are for the teacher's bell. `ai.credit_request`
         is written for every holder of `ai.credits.manage`, who reads it in the
@@ -8650,6 +8656,7 @@ components:
         - message.received
         - message.from_teacher
         - summary.weekly
+        - practice.reminder
 
     NotificationAudience:
       type: string
@@ -8670,7 +8677,8 @@ components:
       description: |
         One switch of the notification settings. `attempt.submitted`,
         `attempt.flagged` and `assignment.closing` are the teacher's;
-        `assignment.due_soon` and `result.ready` the student's;
+        `assignment.due_soon`, `result.ready` and `practice.reminder` the
+        student's;
         `message.received` both ("New message" for a teacher, covering a
         student's and a colleague's messages, "Messages from teachers" for a
         student). A switch governs the kind of the same name,
@@ -8678,13 +8686,16 @@ components:
         `assignment.extended`, and `message.received` also governs
         `message.from_teacher`. `summary.weekly` is the teacher's Monday
         summary, by email and, when its in-app switch is on, in the bell.
+        `practice.reminder` has no email: its `email` is kept as any other
+        switch's is, and nothing is ever sent for it.
 
         Each switch covers both channels for a student (DG-82): a student's
         `inApp` and `email` are always equal. A teacher's two columns are
         separate, with the deck's defaults: in app on and email off for
         `attempt.submitted` and `assignment.closing`, both on for
         `attempt.flagged` and `message.received`, in app off and email on
-        for `summary.weekly`. `class.joined`
+        for `summary.weekly`, and in app on and email off for
+        `practice.reminder`, which a teacher is not asked about. `class.joined`
         `join_codes.rotated`, `class.teacher_changed`, `content.shared` and
         `test.published_by_collaborator` have no switch: the sharer's "Send a
         notification" decides the first, and the owner always hears of the
@@ -8697,6 +8708,7 @@ components:
         - result.ready
         - message.received
         - summary.weekly
+        - practice.reminder
 
     NotificationParams:
       type: object
@@ -8711,7 +8723,7 @@ components:
         count:
           type: integer
           minimum: 0
-          description: Papers handed in (`attempt.submitted`, and last week's on the teacher's classes for `summary.weekly`), classes whose pre-v0.8.0 join code was replaced at start-up (`join_codes.rotated`, no longer written), or classes, tests, questions, question groups, media and assignments given to the reader (`content.transferred`).
+          description: Papers handed in (`attempt.submitted`, and last week's on the teacher's classes for `summary.weekly`), classes whose pre-v0.8.0 join code was replaced at start-up (`join_codes.rotated`, no longer written), or classes, tests, questions, question groups, media and assignments given to the reader (`content.transferred`), or flashcards due today (`practice.reminder`).
         toGrade: { type: integer, minimum: 0, description: 'Of the papers handed in, those with an answer waiting for a mark.' }
         focusLost: { type: integer, minimum: 0, description: Times the student left the test. }
         notSubmitted: { type: integer, minimum: 0, description: Students who have not handed in. }
@@ -8756,10 +8768,10 @@ components:
           description: |
             `assignment`, `attempt`, `grading`, `classes`, `sharedWithMe`,
             `test`, `messages` and `dashboard` are pages of the teaching workspace;
-            `result`, `studentAssignment` and `studentMessages` are the
-            student's result, the student's page of an assignment and the
-            student's Messages.
-          enum: [assignment, attempt, grading, classes, result, studentAssignment, sharedWithMe, test, messages, studentMessages, dashboard]
+            `result`, `studentAssignment`, `studentMessages` and `flashcards` are
+            the student's result, the student's page of an assignment, the
+            student's Messages and the student's flashcards.
+          enum: [assignment, attempt, grading, classes, result, studentAssignment, sharedWithMe, test, messages, studentMessages, dashboard, flashcards]
         assignmentId: { $ref: '#/components/schemas/Uuid' }
         attemptId: { $ref: '#/components/schemas/Uuid' }
         testId:
@@ -8816,8 +8828,8 @@ components:
     NotificationPreferences:
       type: array
       description: Every `NotificationEvent` once. The server answers them in the enum's order.
-      minItems: 7
-      maxItems: 7
+      minItems: 8
+      maxItems: 8
       items: { $ref: '#/components/schemas/NotificationPreference' }
 
     MySummary:
@@ -21922,8 +21934,8 @@ paths:
       tags: [me]
       summary: The caller's notification switches
       description: |
-        All five switches, whatever the caller's role. One the caller never
-        saved answers its default: `inApp` true and `email` false.
+        Every switch, whatever the caller's role. One the caller never saved
+        answers its default, as `NotificationEvent` gives it.
       responses:
         '200':
           description: OK
@@ -21937,7 +21949,7 @@ paths:
       tags: [me]
       summary: Replace the caller's notification switches
       description: |
-        Takes all five switches at once, each event exactly once and in any
+        Takes every switch at once, each event exactly once and in any
         order, and stores them for the caller. A client that draws only some
         of them sends the others back as it read them.
       requestBody:
@@ -21947,12 +21959,12 @@ paths:
             schema: { $ref: '#/components/schemas/NotificationPreferences' }
       responses:
         '200':
-          description: Saved. The five switches as stored.
+          description: Saved. The switches as stored.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/NotificationPreferences' }
         '400':
-          description: '`VALIDATION_FAILED`: an event is unknown, repeated or missing, or the body is not the five switches.'
+          description: '`VALIDATION_FAILED`: an event is unknown, repeated or missing, or the body is not the whole set.'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

@@ -3,6 +3,7 @@ package wiring
 import (
 	"quizzivy/internal/core/adapters"
 	mediaapp "quizzivy/internal/modules/media/application"
+	notificationsapp "quizzivy/internal/modules/notifications/application"
 	vocabularyapp "quizzivy/internal/modules/vocabulary/application"
 	vocabularyhttp "quizzivy/internal/modules/vocabulary/http"
 	vocabularyrepo "quizzivy/internal/modules/vocabulary/repositories"
@@ -11,7 +12,10 @@ import (
 
 // vocabulary keeps the word lists and their words (T-R10.4), whose recordings
 // the media application reads.
-func vocabulary(dbx db.Context, media *mediaapp.Application) vocabularyhttp.Vocabulary {
-	return vocabularyhttp.NewVocabulary(vocabularyapp.New(vocabularyrepo.NewPostgres(dbx)).
-		WithRecordings(adapters.Recordings{Kinds: adapters.MediaKinds{Media: media}}))
+// notifications asks it whom to remind to practise (T-R10.6).
+func vocabulary(dbx db.Context, media *mediaapp.Application, notifications *notificationsapp.Application) vocabularyhttp.Vocabulary {
+	app := vocabularyapp.New(vocabularyrepo.NewPostgres(dbx)).
+		WithRecordings(adapters.Recordings{Kinds: adapters.MediaKinds{Media: media}})
+	notifications.WithPractice(adapters.Practice{Query: app.Queries.Reminder})
+	return vocabularyhttp.NewVocabulary(app)
 }
