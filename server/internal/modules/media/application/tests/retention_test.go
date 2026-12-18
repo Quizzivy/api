@@ -520,6 +520,21 @@ func TestNothingCanNameAFileWhoseObjectIsGone(t *testing.T) {
 			return err
 		},
 		"a version's question": func(tx pgx.Tx) error { return freezeIn(ctx, tx, w.a, gone) },
+		"a word's recording": func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `WITH list AS (INSERT INTO app.word_lists(owner_id,name,created_by) VALUES($1,'Từ vựng',$1) RETURNING id)
+				INSERT INTO app.words(list_id,ordinal,term) SELECT id,0,'cousin' FROM list`, w.a)
+			if err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx, `UPDATE app.words SET audio_asset_id=$2,audio_asset_kind='audio' WHERE list_id IN (SELECT id FROM app.word_lists WHERE owner_id=$1)`, w.a, gone)
+			return err
+		},
+		"a lesson's file": func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `WITH course AS (INSERT INTO app.courses(owner_id,title,created_by) VALUES($1,'IELTS',$1) RETURNING id),
+				unit AS (INSERT INTO app.course_units(course_id,ordinal,title,release_rule) SELECT id,0,'Unit 1','open' FROM course RETURNING id)
+				INSERT INTO app.course_lessons(unit_id,ordinal,kind,title,media_asset_id,media_asset_kind) SELECT id,0,'listening','Lesson 1',$2,'audio' FROM unit`, w.a, gone)
+			return err
+		},
 		"a question's prose": func(tx pgx.Tx) error {
 			_, err := tx.Exec(ctx, `INSERT INTO app.question_media_references(question_id,field,media_asset_id,media_asset_kind) VALUES($1,'prompt',$2,'image')`, liveQuestion, goneImage)
 			return err
@@ -558,11 +573,12 @@ func TestTheGuardIsOnEveryTableThatNamesAFile(t *testing.T) {
 		}
 		return got
 	}
-	triggers := names(`SELECT tgrelid::regclass::text FROM pg_trigger WHERE tgfoid='app.media_asset_binding_guard'::regproc AND NOT tgisinternal ORDER BY 1`)
-	// Every table with a media_asset_id column names a file, so a new one is
-	// held to the guard without this list being edited (QC-R6D-1).
-	want := names(`SELECT 'app.' || c.table_name FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name) WHERE c.table_schema = 'app' AND c.column_name = 'media_asset_id' AND t.table_type = 'BASE TABLE' ORDER BY 1`)
-	if len(want) < 8 || !slices.Equal(triggers, want) {
+	triggers := names(`SELECT tgrelid::regclass::text FROM pg_trigger WHERE tgfoid IN ('app.media_asset_binding_guard'::regproc, 'app.word_audio_binding_guard'::regproc) AND NOT tgisinternal ORDER BY 1`)
+	// Every table with a foreign key to a file names one, whatever it calls the
+	// column, so a new one is held to the guard without this list being edited
+	// (QC-R6D-1).
+	want := names(`SELECT DISTINCT conrelid::regclass::text FROM pg_constraint WHERE contype='f' AND confrelid='app.media_assets'::regclass AND conrelid<>confrelid ORDER BY 1`)
+	if len(want) < 10 || !slices.Equal(triggers, want) {
 		t.Errorf("the guard is on %v, want %v", triggers, want)
 	}
 }

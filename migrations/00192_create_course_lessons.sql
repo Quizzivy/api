@@ -65,6 +65,12 @@ CREATE INDEX course_lessons_media_idx ON app.course_lessons (media_asset_id) WHE
 CREATE INDEX course_lessons_word_list_idx ON app.course_lessons (word_list_id) WHERE word_list_id IS NOT NULL;
 CREATE INDEX course_lessons_test_idx ON app.course_lessons (test_id) WHERE test_id IS NOT NULL;
 
+-- No lesson may name a file the sweep removed, and one that names a file the
+-- sweep waits on stops the wait (00113), as on every table that names a file.
+CREATE TRIGGER course_lessons_media_binding_guard
+  BEFORE INSERT OR UPDATE OF media_asset_id ON app.course_lessons
+  FOR EACH ROW EXECUTE FUNCTION app.media_asset_binding_guard();
+
 CREATE TRIGGER course_lessons_set_updated_at BEFORE UPDATE ON app.course_lessons
   FOR EACH ROW EXECUTE FUNCTION app.set_updated_at();
 
