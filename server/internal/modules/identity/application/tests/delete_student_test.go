@@ -255,3 +255,36 @@ func TestARefusedDeletionNamesTheAttendanceAndTimetableAUserHolds(t *testing.T) 
 		}
 	}
 }
+
+// TestARefusedDeletionNamesTheVocabularyAUserHolds keeps T-R10.1's keys to
+// app.users mapped: a user who owns or made a word list answers referencedBy
+// owned_content, and one who gave a class its flashcards answers assignments.
+// Each is a 409, never a 500.
+func TestARefusedDeletionNamesTheVocabularyAUserHolds(t *testing.T) {
+	w := newRosterWorld(t)
+	ctx := context.Background()
+	admin := domain.WriteRequest{ActorID: w.admin, All: true, Grants: access.NewSet(access.All()...)}
+	const list = `INSERT INTO app.word_lists (owner_id, name, created_by) VALUES ($1, 'Từ vựng', $2) RETURNING id::text`
+	for name, c := range map[string]struct {
+		hold func(t *testing.T, user string)
+		want domain.Reference
+	}{
+		"owns a word list": {func(t *testing.T, user string) { w.id(t, list, user, w.a) }, domain.ReferencedByOwnedContent},
+		"made a word list": {func(t *testing.T, user string) { w.id(t, list, w.a, user) }, domain.ReferencedByOwnedContent},
+		"assigned flashcards": {func(t *testing.T, user string) {
+			w.exec(t, `INSERT INTO app.flashcard_assignments (word_list_id, class_id, assigned_by) VALUES ($1, $2, $3)`, w.id(t, list, w.a, w.a), w.classA, user)
+		}, domain.ReferencedByAssignments},
+	} {
+		user := w.user(t, "student", "Người giữ "+name, nil)
+		c.hold(t, user)
+		w.exec(t, `UPDATE app.users SET disabled_at = now() WHERE id = $1`, user)
+		_, err := w.app.Commands.DeleteStudent.Handle(ctx, command.DeleteStudent{Request: admin, ID: user})
+		var refused *domain.ReferencedError
+		if !errors.Is(err, domain.ErrReferenced) || !errors.As(err, &refused) || refused.By != c.want {
+			t.Errorf("deleting a user who %s answered %v, want %s", name, err, c.want)
+		}
+		if w.id(t, `SELECT count(*)::text FROM app.users WHERE id = $1`, user) != "1" {
+			t.Errorf("the user who %s was deleted", name)
+		}
+	}
+}
