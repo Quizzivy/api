@@ -212,7 +212,7 @@ CI's live job seeds no object either, so a live spec that downloads a file uploa
 
 `volume/volume.sql` (T-R9.10) is for the query review (T-R9.11), which measures p95 latency at
 realistic volume rather than asserting plan shapes. It is a multi-teacher centre after about
-three years, with rows in the tables R1 to R9 added:
+three years, with rows in the tables R1 to R10 added:
 
 - 1 Admin, 7 Teachers, 400 Students (`admin@volume.quizzivy.test`, `hv001.…@volume.quizzivy.test`
   …, password `quizzivy-dev`), eight of them new and never signed in, 35 disabled after their
@@ -225,7 +225,13 @@ three years, with rows in the tables R1 to R9 added:
   1 % voided, 3 % flagged, a few in progress; their answers (scores are the sum of them) and
   about 1,000,000 integrity events (the counted absences are `focus_loss_count`);
 - 3,000 class sessions with their registers, a year of activity days, 50,000 notifications and
-  20,000 messages in class, direct and colleague threads.
+  20,000 messages in class, direct and colleague threads;
+- 60 word lists of 50 words, given to their owner's classes, with 120,000 word reviews and
+  100,000 days of practice (T-R10.19);
+- 12 courses of 60 units and 300 lessons, eight of them the Admin's and shared with every
+  teacher, followed by the classes, with 50,000 finished lessons and about 5,000 papers
+  handed in for the test lessons, which are on top of the 900 assignments and 24,000
+  attempts. The lessons' videos and recordings are rows without files.
 
 Dates count from the day it runs, so every load has the same shape; ids are fixed or carry
 their row's time, and every random choice is a hash, so a load on a given day writes the same

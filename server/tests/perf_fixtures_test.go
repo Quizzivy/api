@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // volumePassword is every volume-seed account's password (seed/volume).
@@ -43,6 +45,21 @@ type volumeFixtures struct {
 	answer map[string]any
 	// monday is the first day of this week in the centre's zone.
 	monday time.Time
+
+	// learner and newLearner are the students who have met the most and the
+	// fewest words of the lists their open classes have.
+	learner, newLearner learning
+	// bigList and smallList are the teacher's most reviewed list and the other
+	// teacher's least reviewed, course one that both follow.
+	bigList, smallList, course string
+}
+
+// learning is one student's reading of the Learn screens: a course their class
+// follows, a reading lesson of its first unit, which is open, and a word they
+// practise.
+type learning struct {
+	as                   *client
+	course, lesson, word string
 }
 
 // one reads a single text value, failing the test when there is none.
@@ -84,8 +101,9 @@ func loadVolumeFixtures(t *testing.T, w *world) *volumeFixtures {
 		t.Fatal(err)
 	}
 	fx.busiestClasses = n
-	fx.otherTeacher = signedIn(t, w, one(t, w, `SELECT u.email FROM app.users u JOIN app.classes c ON c.teacher_id = u.id
-		WHERE u.id <> $1 GROUP BY u.id ORDER BY sum(`+members+`), u.id LIMIT 1`, teacherID))
+	otherID := one(t, w, `SELECT u.id::text FROM app.users u JOIN app.classes c ON c.teacher_id = u.id
+		WHERE u.id <> $1 GROUP BY u.id ORDER BY sum(`+members+`), u.id LIMIT 1`, teacherID)
+	fx.otherTeacher = signedIn(t, w, one(t, w, `SELECT email FROM app.users WHERE id = $1`, otherID))
 	fx.smallClass = one(t, w, `SELECT c.id::text FROM app.classes c WHERE c.teacher_id = $1 ORDER BY `+members+`, c.id LIMIT 1`, teacherID)
 	fx.bigClass = one(t, w, `SELECT c.id::text FROM app.classes c WHERE c.teacher_id = $1 ORDER BY `+members+` DESC, c.id LIMIT 1`, teacherID)
 	const latest = `SELECT a.id::text FROM app.assignment_classes ac JOIN app.assignments a ON a.id = ac.assignment_id
@@ -101,6 +119,15 @@ func loadVolumeFixtures(t *testing.T, w *world) *volumeFixtures {
 	fx.student = signedIn(t, w, one(t, w, fmt.Sprintf(attempts, "DESC")))
 	fx.lightStudent = signedIn(t, w, one(t, w, fmt.Sprintf(attempts, "ASC")))
 	fx.takeLiveAttempt(t, w)
+	fx.learner = learningOf(t, w, "DESC")
+	fx.newLearner = learningOf(t, w, "ASC")
+	const lists = `SELECT l.id::text FROM app.word_lists l JOIN app.words x ON x.list_id = l.id JOIN app.word_reviews r ON r.word_id = x.id WHERE l.owner_id = $1
+		GROUP BY l.id ORDER BY count(*) %s, l.id LIMIT 1`
+	fx.bigList = one(t, w, fmt.Sprintf(lists, "DESC"), teacherID)
+	fx.smallList = one(t, w, fmt.Sprintf(lists, "ASC"), otherID)
+	fx.course = one(t, w, `SELECT k.id::text FROM app.courses k JOIN app.course_classes cc ON cc.course_id = k.id
+		JOIN app.classes c ON c.id = cc.class_id
+		WHERE c.teacher_id IN ($1, $2) GROUP BY k.id ORDER BY count(DISTINCT c.teacher_id) DESC, count(*) DESC, k.id LIMIT 1`, teacherID, otherID)
 	zone, err := time.LoadLocation("Asia/Ho_Chi_Minh")
 	if err != nil {
 		t.Fatal(err)
@@ -109,6 +136,24 @@ func loadVolumeFixtures(t *testing.T, w *world) *volumeFixtures {
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, zone)
 	fx.monday = today.AddDate(0, 0, -((int(today.Weekday()) + 6) % 7))
 	return fx
+}
+
+func learningOf(t *testing.T, w *world, order string) learning {
+	t.Helper()
+	const held = `FROM app.class_members m JOIN app.classes c ON c.id = m.class_id AND c.archived_at IS NULL
+		JOIN app.flashcard_assignments f ON f.class_id = c.id JOIN app.words x ON x.list_id = f.word_list_id
+		JOIN app.word_reviews r ON r.word_id = x.id AND r.student_id = m.user_id `
+	email := one(t, w, `SELECT u.email `+held+`JOIN app.users u ON u.id = m.user_id WHERE u.disabled_at IS NULL
+		GROUP BY u.id ORDER BY count(*) `+order+`, u.id LIMIT 1`)
+	lesson := one(t, w, `SELECT l.id::text FROM app.users u JOIN app.class_members m ON m.user_id = u.id
+		JOIN app.classes c ON c.id = m.class_id AND c.archived_at IS NULL JOIN app.course_classes cc ON cc.class_id = c.id
+		JOIN app.course_units un ON un.course_id = cc.course_id AND un.ordinal = 0 JOIN app.course_lessons l ON l.unit_id = un.id AND l.kind = 'reading'
+		WHERE u.email = $1 AND cc.starts_on <= current_date ORDER BY cc.starts_on, l.ordinal, l.id LIMIT 1`, email)
+	return learning{
+		as: signedIn(t, w, email), lesson: lesson,
+		course: one(t, w, `SELECT un.course_id::text FROM app.course_units un JOIN app.course_lessons l ON l.unit_id = un.id WHERE l.id = $1`, lesson),
+		word:   one(t, w, `SELECT x.id::text `+held+`JOIN app.users u ON u.id = m.user_id WHERE u.email = $1 ORDER BY x.id LIMIT 1`, email),
+	}
 }
 
 // takeLiveAttempt finds an attempt in progress with time left, or starts one
@@ -188,8 +233,8 @@ func get(path string, query ...string) request {
 
 func day(t time.Time) string { return t.Format(time.DateOnly) }
 
-// screens are the twelve screens of T-R9.11 with their budgets and pinned
-// statement counts, ambient statements left out (screenStatements). The
+// screens are the twelve screens of T-R9.11 and the Learn screens of T-R10.19
+// with their budgets and pinned statement counts, ambient statements left out (screenStatements). The
 // budgets are the plan's; the grading queue has none there, and holds the
 // gradebook page's 300 ms. The reports and the export across classes are read
 // as the teacher with the most open classes, their heaviest case since an
@@ -205,6 +250,21 @@ func (pw *perfWorld) screens(fx *volumeFixtures) []screen {
 	autosave := request{method: http.MethodPatch, path: "/app/attempts/" + fx.liveAttempt + "/answers", body: func() any {
 		return map[string]any{"sessionId": fx.session, "answers": fx.answer}
 	}}
+	review := func(l learning) request {
+		return request{method: http.MethodPost, path: "/app/flashcards/reviews", body: func() any {
+			return map[string]any{"reviewId": uuid.NewString(), "wordId": l.word, "grade": "good"}
+		}}
+	}
+	learners := func(read func(learning) request) []probe {
+		return []probe{
+			{"fewest words met", fx.newLearner.as, read(fx.newLearner)},
+			{"most words met", fx.learner.as, read(fx.learner)},
+		}
+	}
+	course := func(l learning) request { return get("/app/courses/" + l.course) }
+	lesson := func(l learning) request { return get("/app/lessons/" + l.lesson) }
+	stats := func(list string) request { return get("/teacher/word-lists/" + list + "/stats") }
+	progress := get("/teacher/courses/" + fx.course + "/progress")
 	return []screen{
 		{name: "monitor", budget: 200 * time.Millisecond, statements: 3, as: fx.teacher,
 			req: get("/teacher/assignments/" + fx.bigAssignment + "/attempts"),
@@ -273,6 +333,20 @@ func (pw *perfWorld) screens(fx *volumeFixtures) []screen {
 			sizes: []probe{
 				{"small class", fx.teacher, get("/teacher/gradebook/export", "classId", fx.smallClass, "allTerms", "true")},
 				{"large class", fx.teacher, get("/teacher/gradebook/export", "classId", fx.bigClass, "allTerms", "true")},
+			}},
+		{name: "flashcards", budget: 150 * time.Millisecond, statements: 4, as: fx.learner.as, req: get("/app/flashcards"),
+			sizes: learners(func(learning) request { return get("/app/flashcards") })},
+		{name: "flashcard session", budget: 150 * time.Millisecond, statements: 2, as: fx.learner.as, req: get("/app/flashcards/session"),
+			sizes: learners(func(learning) request { return get("/app/flashcards/session") })},
+		{name: "flashcard review", budget: 100 * time.Millisecond, statements: 8, as: fx.learner.as, req: review(fx.learner), sizes: learners(review)},
+		{name: "student course", budget: 150 * time.Millisecond, statements: 5, as: fx.learner.as, req: course(fx.learner), sizes: learners(course)},
+		{name: "student lesson", budget: 100 * time.Millisecond, statements: 5, as: fx.learner.as, req: lesson(fx.learner), sizes: learners(lesson)},
+		{name: "course progress", budget: 300 * time.Millisecond, statements: 5, as: fx.teacher, req: progress,
+			sizes: []probe{{"smallest teacher", fx.otherTeacher, progress}, {"largest teacher", fx.teacher, progress}}},
+		{name: "word list stats", budget: 300 * time.Millisecond, statements: 3, as: fx.teacher, req: stats(fx.bigList),
+			sizes: []probe{
+				{"least reviewed list", fx.otherTeacher, stats(fx.smallList)},
+				{"most reviewed list", fx.teacher, stats(fx.bigList)},
 			}},
 	}
 }
