@@ -95,14 +95,13 @@ func TestAStoredRequestKeepsItsConsentAndTellsEachRecipientWithoutTheNumberOrThe
 func TestWithoutRecipientsARequestIsStoredAndNobodyIsTold(t *testing.T) {
 	w := newWorld(t)
 	phone := randomPhone(t)
-	before := w.count(`SELECT count(*) FROM app.email_outbox`)
 	w.submit(w.form(phone))
 	ids := w.stored(phone)
 	if len(ids) != 1 {
 		t.Fatalf("%d requests stored, want 1", len(ids))
 	}
-	if after := w.count(`SELECT count(*) FROM app.email_outbox`); after != before {
-		t.Errorf("%d messages were queued with no recipient", after-before)
+	if queued := w.outbox(ids[0]); len(queued) != 0 {
+		t.Errorf("%d messages were queued with no recipient", len(queued))
 	}
 }
 
@@ -428,9 +427,11 @@ func TestADeleteRemovesTheRequestAndNoAuditEntryEverHeldWhatItSaid(t *testing.T)
 // the punctuation of the search still in it, treats % or _ as a wildcard,
 // ignores the status filter, or orders anything but newest first; and when
 // the page's total is not the number of matches.
+// The tag holds no digit: the search also looks for its digits in the number,
+// so one would match a request of this test by its random number.
 func TestTheListFindsARequestByNameWithoutAccentsOrByTheDigitsOfItsNumber(t *testing.T) {
 	w := newWorld(t)
-	tag := "zq" + w.nonce
+	tag := "zq" + lettersOf(w.nonce)
 	anhPhone, binhPhone := randomPhone(t), randomPhone(t)
 	anh := w.lead("Nguyễn Thị Ánh "+tag, anhPhone, "new", w.now.Add(-3*time.Hour))
 	binh := w.lead("Trần Văn Bình "+tag, binhPhone, "contacted", w.now.Add(-2*time.Hour))

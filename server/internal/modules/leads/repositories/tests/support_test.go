@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"math/big"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -51,6 +52,17 @@ func nonce(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return hex.EncodeToString(b)
+}
+
+// lettersOf spells each digit of s as a letter past f, so a hex nonce stays as
+// distinct and holds no digit.
+func lettersOf(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return 'g' + r - '0'
+		}
+		return r
+	}, s)
 }
 
 func randomPhone(t *testing.T) string {
