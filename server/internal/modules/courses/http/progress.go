@@ -70,7 +70,7 @@ func (h Courses) ListCourseStudents(ctx context.Context, request openapi.ListCou
 	}
 	listed, err := h.app.Queries.CourseStudents.Handle(ctx, query.CourseStudents{
 		Scope: actor.Scope, CourseID: request.Id.String(), ClassID: request.ClassId.String(), Attention: request.Params.Attention,
-		Page: opt.Int(request.Params.Page), Limit: opt.Int(request.Params.Limit),
+		Query: httpapi.DerefString(request.Params.Q), Page: opt.Int(request.Params.Page), Limit: opt.Int(request.Params.Limit),
 	})
 	if err != nil {
 		return refuse(ctx, err)

@@ -230,6 +230,19 @@ func TestAnotherTeachersCourseAnswersAsAMissingOne(t *testing.T) {
 	}
 }
 
+func TestACourseTellsItsOwnerAloneHowManyTeachersHaveIt(t *testing.T) {
+	w := newWorld(t)
+	course := w.course(w.a, "Khoá")
+	w.exec(`INSERT INTO app.content_shares (kind, course_id, granted_by, grantee_id, access) VALUES ('course', $1, $2, $3, 'edit')`, course, w.a, w.b)
+	if owner, grantee, other := w.read(by(w.a), course), w.read(by(w.b), course), w.read(admin(w.b), course); owner.SharedWith != 1 || grantee.SharedWith != 0 || other.SharedWith != 1 {
+		t.Errorf("the owner reads %d, a grantee %d, an Admin %d, want 1, 0 and 1", owner.SharedWith, grantee.SharedWith, other.SharedWith)
+	}
+	page := must[query.CoursePage](t)(w.app.Queries.Courses.Handle(w.ctx, query.Courses{Filter: domain.CourseFilter{UserID: w.a}}))
+	if len(page.Items) != 1 || page.Items[0].SharedWith != 1 {
+		t.Errorf("the cards are %+v", page.Items)
+	}
+}
+
 func second[T any](_ T, err error) error { return err }
 
 func TestTheListShowsOnesOwnCoursesWithWhatTheirClassesFinished(t *testing.T) {

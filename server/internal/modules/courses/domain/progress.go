@@ -165,6 +165,14 @@ type FollowedClass struct {
 	Students []Follower
 }
 
+// Follow is what to read of a course's classes: all of them or ClassID alone,
+// with every active student or those with Query in their name.
+type Follow struct {
+	CourseID string
+	ClassID  string
+	Query    string
+}
+
 // Followed is a course's published outline and the caller's classes on it.
 type Followed struct {
 	Units   []UnitOutline

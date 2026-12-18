@@ -14,6 +14,7 @@ import (
 	"quizzivy/internal/modules/vocabulary/application/command"
 	"quizzivy/internal/modules/vocabulary/application/query"
 	"quizzivy/internal/modules/vocabulary/domain"
+	"quizzivy/internal/shared/access"
 )
 
 func TestAListIsMadeChangedAndDeletedByItsOwnerAlone(t *testing.T) {
@@ -112,6 +113,29 @@ func TestTheListsPageShowsTheCallersOwnWithTheirClasses(t *testing.T) {
 	}
 	if past := read(domain.ListFilter{UserID: w.a, Page: 2, Limit: 1}); len(past.Items) != 1 || past.Items[0].ID != first.ID || past.Page.Total != 2 {
 		t.Errorf("the second page of one is %+v", past)
+	}
+}
+
+func TestAListTellsItsOwnerAloneHowManyTeachersHaveIt(t *testing.T) {
+	w := newWorld(t)
+	list := w.list(w.a, "Sân bay")
+	for _, teacher := range []string{w.b, w.user("teacher", "Cô Chi")} {
+		w.exec(`INSERT INTO app.content_shares (kind, word_list_id, granted_by, grantee_id, access) VALUES ('word_list', $1, $2, $3, 'use')`, list.ID, w.a, teacher)
+	}
+	read := func(scope access.Scope) int {
+		t.Helper()
+		got, err := w.app.Queries.GetList.Handle(context.Background(), query.GetList{Scope: scope, ID: list.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.SharedWith
+	}
+	if owner, grantee, admin := read(by(w.a).Scope), read(by(w.b).Scope), read(access.Scope{UserID: w.b, All: true}); owner != 2 || grantee != 0 || admin != 2 {
+		t.Errorf("the owner reads %d, a grantee %d, an Admin %d, want 2, 0 and 2", owner, grantee, admin)
+	}
+	page, err := w.app.Queries.Lists.Handle(context.Background(), query.Lists{Filter: domain.ListFilter{UserID: w.a}})
+	if err != nil || len(page.Items) != 1 || page.Items[0].SharedWith != 2 {
+		t.Errorf("the card is %+v, %v", page.Items, err)
 	}
 }
 

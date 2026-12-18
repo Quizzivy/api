@@ -26,7 +26,7 @@ type CourseClasses struct {
 type CourseClassesHandler struct{ *support.Service }
 
 func (h CourseClassesHandler) Handle(ctx context.Context, q CourseClasses) ([]domain.ClassProgress, error) {
-	followed, err := h.Repo.Followed(ctx, q.Scope, q.CourseID, "")
+	followed, err := h.Repo.Followed(ctx, q.Scope, domain.Follow{CourseID: q.CourseID})
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +48,7 @@ type Progress struct {
 type ProgressHandler struct{ *support.Service }
 
 func (h ProgressHandler) Handle(ctx context.Context, q Progress) (domain.CourseProgress, error) {
-	followed, err := h.Repo.Followed(ctx, q.Scope, q.CourseID, q.ClassID)
+	followed, err := h.Repo.Followed(ctx, q.Scope, domain.Follow{CourseID: q.CourseID, ClassID: q.ClassID})
 	if err != nil {
 		return domain.CourseProgress{}, err
 	}
@@ -57,11 +57,13 @@ func (h ProgressHandler) Handle(ctx context.Context, q Progress) (domain.CourseP
 
 // CourseStudents is a page of a class's students as they stand with a course:
 // those with a reason to look first, the most days first, then by name.
-// Attention keeps those with a reason, or those without.
+// Attention keeps those with a reason, or those without, and Query is part of a
+// student's name.
 type CourseStudents struct {
 	Scope     access.Scope
 	CourseID  string
 	ClassID   string
+	Query     string
 	Attention *bool
 	Page      int
 	Limit     int
@@ -78,7 +80,7 @@ type CourseStudentsHandler struct{ *support.Service }
 func (h CourseStudentsHandler) Handle(ctx context.Context, q CourseStudents) (StudentPage, error) {
 	number, size, offset := paging.Clamp(q.Page, q.Limit, defaultStudents, maxStudents)
 	out := StudentPage{Page: paging.Page{Number: number, Size: size}}
-	followed, err := h.Repo.Followed(ctx, q.Scope, q.CourseID, q.ClassID)
+	followed, err := h.Repo.Followed(ctx, q.Scope, domain.Follow{CourseID: q.CourseID, ClassID: q.ClassID, Query: q.Query})
 	if err != nil {
 		return out, err
 	}

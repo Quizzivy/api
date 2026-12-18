@@ -109,15 +109,24 @@ func TestAMoveLeavesWhatTheTargetRefuses(t *testing.T) {
 }
 
 func TestTheFiguresOfAList(t *testing.T) {
-	tallies := []domain.WordTally{
-		{Students: 4}, {Students: 4, Graded: 4, Known: 3}, {Students: 4, Graded: 4, Known: 1, Struggling: 2}, {Students: 4, Graded: 1},
+	words := []domain.TalliedWord{
+		{ID: "1", Term: "visa", WordTally: domain.WordTally{Students: 4}},
+		{ID: "2", Term: "gate", WordTally: domain.WordTally{Students: 4, Graded: 4, Known: 3, Forgotten: 1}},
+		{ID: "3", Term: "customs", WordTally: domain.WordTally{Students: 4, Graded: 4, Known: 1, Struggling: 2, Forgotten: 2}},
+		{ID: "4", Term: "aisle", WordTally: domain.WordTally{Students: 4, Graded: 1, Forgotten: 2}},
 	}
-	stats := domain.StatsOf(tallies, 4, 4)
+	stats := domain.StatsOf(words, 4, 4)
 	if stats.KnownPercent == nil || *stats.KnownPercent != 25 || stats.Words != 4 ||
 		!reflect.DeepEqual(stats.Bands, map[domain.Band]int{domain.BandNotStarted: 1, domain.BandMastered: 1, domain.BandHard: 1, domain.BandLearning: 1}) {
 		t.Errorf("the figures are %+v", stats)
 	}
-	if none := domain.StatsOf(tallies, 0, 0); none.KnownPercent != nil {
+	if want := (domain.HardWord{ID: "3", Term: "customs", ForgottenBy: 2}); stats.Hardest == nil || *stats.Hardest != want {
+		t.Errorf("the hardest word is %+v, want the first of the two", stats.Hardest)
+	}
+	if easy := domain.StatsOf(words[:1], 4, 0); easy.Hardest != nil {
+		t.Errorf("with nothing forgotten the hardest word is %+v", easy.Hardest)
+	}
+	if none := domain.StatsOf(words, 0, 0); none.KnownPercent != nil {
 		t.Errorf("with no student the average is %d, want none", *none.KnownPercent)
 	}
 	if empty := domain.StatsOf(nil, 4, 0); empty.KnownPercent != nil || len(empty.Bands) != 0 {

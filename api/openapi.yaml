@@ -9755,7 +9755,7 @@ components:
     CourseSummary:
       type: object
       description: A card on Courses.
-      required: [id, title, level, status, unitCount, lessonCount, classes, averageCompletion, access, owner, updatedAt]
+      required: [id, title, level, status, unitCount, lessonCount, classes, averageCompletion, access, owner, sharedWith, updatedAt]
       additionalProperties: false
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
@@ -9779,6 +9779,7 @@ components:
             is published, and for a caller without `people.students.read`.
         access: { $ref: '#/components/schemas/ContentAccess' }
         owner: { $ref: '#/components/schemas/PersonRef' }
+        sharedWith: { type: integer, minimum: 0, description: Teachers holding a grant to the course. }
         updatedAt: { $ref: '#/components/schemas/Timestamp' }
 
     CourseCounts:
@@ -9794,7 +9795,7 @@ components:
     Course:
       type: object
       description: A course with its units and lessons, in order.
-      required: [id, title, level, description, status, access, owner, units, createdAt, updatedAt]
+      required: [id, title, level, description, status, access, owner, sharedWith, units, createdAt, updatedAt]
       additionalProperties: false
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
@@ -9804,6 +9805,10 @@ components:
         status: { $ref: '#/components/schemas/LearnStatus' }
         access: { $ref: '#/components/schemas/ContentAccess' }
         owner: { $ref: '#/components/schemas/PersonRef' }
+        sharedWith:
+          type: integer
+          minimum: 0
+          description: Teachers holding a grant to the course; 0 for a caller who is not its owner and holds no `scope.all`.
         units: { type: array, maxItems: 60, items: { $ref: '#/components/schemas/CourseUnit' } }
         createdAt: { $ref: '#/components/schemas/Timestamp' }
         updatedAt: { $ref: '#/components/schemas/Timestamp' }
@@ -10223,7 +10228,7 @@ components:
     WordListSummary:
       type: object
       description: A card on Vocabulary.
-      required: [id, name, level, wordCount, classes, masteredPercent, access, owner, updatedAt]
+      required: [id, name, level, wordCount, classes, masteredPercent, access, owner, sharedWith, updatedAt]
       additionalProperties: false
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
@@ -10245,12 +10250,13 @@ components:
             caller without `people.students.read`.
         access: { $ref: '#/components/schemas/ContentAccess' }
         owner: { $ref: '#/components/schemas/PersonRef' }
+        sharedWith: { type: integer, minimum: 0, description: Teachers holding a grant to the list. }
         updatedAt: { $ref: '#/components/schemas/Timestamp' }
 
     WordList:
       type: object
       description: A teacher's list of words, which classes practise as flashcards. Its words are read with `listWords`.
-      required: [id, name, level, description, wordCount, access, owner, createdAt, updatedAt]
+      required: [id, name, level, description, wordCount, access, owner, sharedWith, createdAt, updatedAt]
       additionalProperties: false
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
@@ -10260,12 +10266,16 @@ components:
         wordCount: { type: integer, minimum: 0, maximum: 2000 }
         access: { $ref: '#/components/schemas/ContentAccess' }
         owner: { $ref: '#/components/schemas/PersonRef' }
+        sharedWith:
+          type: integer
+          minimum: 0
+          description: Teachers holding a grant to the list; 0 for a caller who is not its owner and holds no `scope.all`.
         createdAt: { $ref: '#/components/schemas/Timestamp' }
         updatedAt: { $ref: '#/components/schemas/Timestamp' }
 
     Word:
       type: object
-      required: [id, term, partOfSpeech, meaning, example, audioAssetId]
+      required: [id, term, partOfSpeech, meaning, example, audioAssetId, audio]
       additionalProperties: false
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
@@ -10277,6 +10287,11 @@ components:
           type: [string, 'null']
           format: uuid
           description: The word's recording. A client reads the word with the browser's own voice when there is none.
+        audio:
+          oneOf: [{ $ref: '#/components/schemas/MediaAsset' }, { type: 'null' }]
+          description: |
+            The file of `audioAssetId`, for whoever can read the list, a shared one
+            included. `null` without a recording, and when the file can no longer be read.
 
     WordRow:
       type: object
@@ -10284,7 +10299,7 @@ components:
         A `Word` with how it is going with the active students of the caller's
         classes that have the list. Both figures are `null` when no class has
         the list, and for a caller without `people.students.read`.
-      required: [id, term, partOfSpeech, meaning, example, audioAssetId, knownPercent, band]
+      required: [id, term, partOfSpeech, meaning, example, audioAssetId, audio, knownPercent, band]
       additionalProperties: false
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
@@ -10296,6 +10311,11 @@ components:
           type: [string, 'null']
           format: uuid
           description: The word's recording. A client reads the word with the browser's own voice when there is none.
+        audio:
+          oneOf: [{ $ref: '#/components/schemas/MediaAsset' }, { type: 'null' }]
+          description: |
+            The file of `audioAssetId`, for whoever can read the list, a shared one
+            included. `null` without a recording, and when the file can no longer be read.
         knownPercent: { type: [integer, 'null'], minimum: 0, maximum: 100 }
         band: { oneOf: [{ $ref: '#/components/schemas/WordBand' }, { type: 'null' }] }
 
@@ -10305,7 +10325,7 @@ components:
         How a list is going with the active students of the caller's classes that
         have it, or of one of them. `bands` counts the list's words, and its four
         figures add up to `wordCount`.
-      required: [studentsAssigned, studentsPractising, masteredPercent, wordCount, bands]
+      required: [studentsAssigned, studentsPractising, masteredPercent, wordCount, bands, hardestWord]
       additionalProperties: false
       properties:
         studentsAssigned: { type: integer, minimum: 0 }
@@ -10321,6 +10341,19 @@ components:
             learning: { type: integer, minimum: 0 }
             hard: { type: integer, minimum: 0 }
             mastered: { type: integer, minimum: 0 }
+        hardestWord:
+          description: |
+            The word most of these students last graded `again`, and how many did.
+            The first in the list's order when several tie, and `null` when there is none.
+          oneOf:
+            - type: object
+              required: [id, term, forgottenBy]
+              additionalProperties: false
+              properties:
+                id: { $ref: '#/components/schemas/Uuid' }
+                term: { type: string }
+                forgottenBy: { type: integer, minimum: 1 }
+            - type: 'null'
 
     WordListClass:
       type: object
@@ -14495,7 +14528,9 @@ paths:
         The active students of one of the caller's classes that have the list: those
         who have not practised this week first, then the one who practised longest
         ago, then by name.
+        `q` matches the student's name, and `total` counts the matches.
       parameters:
+        - $ref: '#/components/parameters/Query'
         - name: practised
           in: query
           required: false
@@ -14897,7 +14932,9 @@ paths:
       description: |
         The active students of one of the caller's classes that have the course:
         those with a reason to look first, the most days first, then by name.
+        `q` matches the student's name, and `total` counts the matches.
       parameters:
+        - $ref: '#/components/parameters/Query'
         - name: attention
           in: query
           required: false

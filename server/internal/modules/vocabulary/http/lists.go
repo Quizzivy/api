@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"quizzivy/gen/openapi"
+	mediadomain "quizzivy/internal/modules/media/domain"
 	"quizzivy/internal/modules/vocabulary/application"
 	"quizzivy/internal/modules/vocabulary/application/command"
 	"quizzivy/internal/modules/vocabulary/application/query"
@@ -16,11 +17,23 @@ import (
 	"quizzivy/internal/shared/validation"
 )
 
-// Vocabulary implements the teacher-vocabulary operations.
-type Vocabulary struct{ app *application.Application }
+// Media is the media library as a word's recording is played through it.
+type Media interface {
+	Get(ctx context.Context, id string) (mediadomain.Asset, error)
+	SignedURL(ctx context.Context, asset mediadomain.Asset) (string, error)
+}
 
-// NewVocabulary serves app. A nil one answers every operation 501.
-func NewVocabulary(app *application.Application) Vocabulary { return Vocabulary{app: app} }
+// Vocabulary implements the teacher-vocabulary operations.
+type Vocabulary struct {
+	app   *application.Application
+	media Media
+}
+
+// NewVocabulary serves app. A nil one answers every operation 501; with a nil
+// media no word shows its recording.
+func NewVocabulary(app *application.Application, media Media) Vocabulary {
+	return Vocabulary{app: app, media: media}
+}
 
 func (h Vocabulary) actor(ctx context.Context) (httpapi.Actor, error) {
 	actor, ok := httpapi.ActorFromContext(ctx)
@@ -45,7 +58,7 @@ func levelOf(level string) *openapi.QuestionLevel {
 func toList(list domain.List) openapi.WordList {
 	return openapi.WordList{
 		Id: httpapi.ParseUUID(list.ID), Name: list.Name, Level: levelOf(list.Level), Description: opt.String(list.Description),
-		WordCount: list.WordCount, Access: openapi.ContentAccess(list.Access),
+		WordCount: list.WordCount, Access: openapi.ContentAccess(list.Access), SharedWith: list.SharedWith,
 		Owner:     openapi.PersonRef{Id: httpapi.ParseUUID(list.OwnerID), Name: list.OwnerName},
 		CreatedAt: list.CreatedAt, UpdatedAt: list.UpdatedAt,
 	}
@@ -85,7 +98,7 @@ func (h Vocabulary) ListWordLists(ctx context.Context, request openapi.ListWordL
 		list := toList(card.List)
 		out.Items[i] = openapi.WordListSummary{
 			Id: list.Id, Name: list.Name, Level: list.Level, WordCount: list.WordCount, Classes: refs(card.Classes),
-			MasteredPercent: card.MasteredPercent, Access: list.Access, Owner: list.Owner, UpdatedAt: list.UpdatedAt,
+			MasteredPercent: card.MasteredPercent, Access: list.Access, Owner: list.Owner, SharedWith: list.SharedWith, UpdatedAt: list.UpdatedAt,
 		}
 	}
 	return out, nil

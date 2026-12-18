@@ -21,14 +21,16 @@ const (
 
 func listColumns(all, user int) string {
 	return `l.id::text, l.owner_id::text, ` + personName + `, l.name, coalesce(l.level, ''), coalesce(l.description, ''),
-	       ` + visibility.WordListAccess("l", all, user) + `, (SELECT count(*) FROM app.words w WHERE w.list_id = l.id), l.created_at, l.updated_at
+	       ` + visibility.WordListAccess("l", all, user) + `, (SELECT count(*) FROM app.words w WHERE w.list_id = l.id),
+	       CASE WHEN ` + visibility.WordListAccess("l", all, user) + ` = 'owner' THEN (SELECT count(*) FROM app.content_shares g WHERE g.word_list_id = l.id) ELSE 0 END,
+	       l.created_at, l.updated_at
 	  FROM app.word_lists l JOIN app.users u ON u.id = l.owner_id`
 }
 
 func scanList(row pgx.Row) (domain.List, error) {
 	var list domain.List
 	return list, row.Scan(&list.ID, &list.OwnerID, &list.OwnerName, &list.Name, &list.Level, &list.Description,
-		&list.Access, &list.WordCount, &list.CreatedAt, &list.UpdatedAt)
+		&list.Access, &list.WordCount, &list.SharedWith, &list.CreatedAt, &list.UpdatedAt)
 }
 
 // Lists returns a page of the caller's own live lists, most recently changed

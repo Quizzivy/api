@@ -29,6 +29,13 @@ func (h Vocabulary) GetWordListStats(ctx context.Context, request openapi.GetWor
 	}
 	out.Bands.NotStarted, out.Bands.Learning = stats.Bands[domain.BandNotStarted], stats.Bands[domain.BandLearning]
 	out.Bands.Hard, out.Bands.Mastered = stats.Bands[domain.BandHard], stats.Bands[domain.BandMastered]
+	if stats.Hardest != nil {
+		out.HardestWord = &struct {
+			ForgottenBy int          `json:"forgottenBy"`
+			Id          openapi.Uuid `json:"id"`
+			Term        string       `json:"term"`
+		}{stats.Hardest.ForgottenBy, httpapi.ParseUUID(stats.Hardest.ID), stats.Hardest.Term}
+	}
 	return out, nil
 }
 
@@ -68,7 +75,7 @@ func (h Vocabulary) ListWordListStudents(ctx context.Context, request openapi.Li
 		return nil, err
 	}
 	listed, err := h.app.Queries.Students.Handle(ctx, query.Students{Scope: actor.Scope, Filter: domain.StudentFilter{
-		ListID: request.Id.String(), ClassID: request.ClassId.String(), Practised: request.Params.Practised,
+		ListID: request.Id.String(), ClassID: request.ClassId.String(), Query: httpapi.DerefString(request.Params.Q), Practised: request.Params.Practised,
 		Page: opt.Int(request.Params.Page), Limit: opt.Int(request.Params.Limit),
 	}})
 	if err != nil {

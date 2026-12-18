@@ -18,12 +18,14 @@ const (
 )
 
 // WordTally counts the students practising a word: all of them, those who have
-// graded it, those who know it, and those whose last grade was Again or Hard.
+// graded it, those who know it, those whose last grade was Again or Hard, and
+// those for whom it was Again.
 type WordTally struct {
 	Students   int
 	Graded     int
 	Known      int
 	Struggling int
+	Forgotten  int
 }
 
 // Band tests the four in one order, so that no word is in two.

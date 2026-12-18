@@ -42,7 +42,8 @@ func (a Access) CanDelete() error {
 }
 
 // List is a teacher's list of words. Level and Description are empty when the
-// list has none; Access is the reader's.
+// list has none; Access is the reader's. SharedWith counts the grants to it, and
+// is 0 for a grantee.
 type List struct {
 	ID          string
 	OwnerID     string
@@ -51,6 +52,7 @@ type List struct {
 	Level       string
 	Description string
 	Access      Access
+	SharedWith  int
 	WordCount   int
 	CreatedAt   time.Time
 	UpdatedAt   time.Time

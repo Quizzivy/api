@@ -23,5 +23,5 @@ func vocabulary(dbx db.Context, media *mediaapp.Application, notifications *noti
 		media.WithStudentReach(adapters.WordReach{Query: app.Queries.AssetReach})
 	}
 	notifications.WithPractice(adapters.Practice{Query: app.Queries.Reminder})
-	return app, vocabularyhttp.NewVocabulary(app)
+	return app, vocabularyhttp.NewVocabulary(app, adapters.VocabularyMedia(media))
 }

@@ -6,11 +6,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	mediaapp "quizzivy/internal/modules/media/application"
 	mediadomain "quizzivy/internal/modules/media/domain"
 	mediarepo "quizzivy/internal/modules/media/repositories"
 	questionsdomain "quizzivy/internal/modules/questions/domain"
 	vocabularyquery "quizzivy/internal/modules/vocabulary/application/query"
 	vocabularydomain "quizzivy/internal/modules/vocabulary/domain"
+	vocabularyhttp "quizzivy/internal/modules/vocabulary/http"
 	"quizzivy/internal/shared/access"
 	"quizzivy/internal/shared/cqrs"
 )
@@ -38,6 +40,14 @@ func (RecordingFiles) Lock(ctx context.Context, tx pgx.Tx, assetID string) error
 		return vocabularydomain.ErrRecordingNotFound
 	}
 	return err
+}
+
+// VocabularyMedia is the media port for the vocabulary transport, nil when object storage is off.
+func VocabularyMedia(app *mediaapp.Application) vocabularyhttp.Media {
+	if app == nil {
+		return nil
+	}
+	return Media{app: app}
 }
 
 // WordReach answers the media module's StudentReach port from the vocabulary

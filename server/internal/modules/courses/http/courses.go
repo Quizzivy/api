@@ -57,7 +57,7 @@ func levelOf(level string) *openapi.QuestionLevel {
 func toCourse(course domain.Course) openapi.Course {
 	out := openapi.Course{
 		Id: httpapi.ParseUUID(course.ID), Title: course.Title, Level: levelOf(course.Level), Description: opt.String(course.Description),
-		Status: openapi.LearnStatus(course.Status), Access: openapi.ContentAccess(course.Access),
+		Status: openapi.LearnStatus(course.Status), Access: openapi.ContentAccess(course.Access), SharedWith: course.SharedWith,
 		Owner:     openapi.PersonRef{Id: httpapi.ParseUUID(course.OwnerID), Name: course.OwnerName},
 		CreatedAt: course.CreatedAt, UpdatedAt: course.UpdatedAt, Units: make([]openapi.CourseUnit, len(course.Units)),
 	}
@@ -92,7 +92,7 @@ func (h Courses) ListCourses(ctx context.Context, request openapi.ListCoursesReq
 		course := toCourse(card.Course)
 		out.Items[i] = openapi.CourseSummary{
 			Id: course.Id, Title: course.Title, Level: course.Level, Status: course.Status, UnitCount: card.UnitCount, LessonCount: card.LessonCount,
-			Classes: refs(card.Classes), AverageCompletion: card.Completion, Access: course.Access, Owner: course.Owner, UpdatedAt: course.UpdatedAt,
+			Classes: refs(card.Classes), AverageCompletion: card.Completion, Access: course.Access, Owner: course.Owner, SharedWith: course.SharedWith, UpdatedAt: course.UpdatedAt,
 		}
 	}
 	return out, nil

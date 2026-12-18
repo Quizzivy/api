@@ -20,18 +20,39 @@ type ListStats struct {
 	// KnownPercent is the average share of the list a student knows, nil when
 	// there is no student or no word.
 	KnownPercent *int
+	// Hardest is the word most of them last graded Again, the first in the
+	// list's order when several tie, and nil when there is none.
+	Hardest *HardWord
 }
 
-// StatsOf sums the tallies of every word of a list practised by assigned
+// HardWord is a word and how many students last graded it Again.
+type HardWord struct {
+	ID          string
+	Term        string
+	ForgottenBy int
+}
+
+// TalliedWord is a word of a list with how it is going.
+type TalliedWord struct {
+	ID   string
+	Term string
+	WordTally
+}
+
+// StatsOf sums every word of a list, in its order, practised by assigned
 // students, practising of whom have graded one.
-func StatsOf(tallies []WordTally, assigned, practising int) ListStats {
-	stats := ListStats{Assigned: assigned, Practising: practising, Words: len(tallies), Bands: map[Band]int{}}
-	known := 0
-	for _, tally := range tallies {
-		stats.Bands[tally.Band()]++
-		known += tally.Known
+func StatsOf(words []TalliedWord, assigned, practising int) ListStats {
+	stats := ListStats{Assigned: assigned, Practising: practising, Words: len(words), Bands: map[Band]int{}}
+	known, forgotten := 0, 0
+	for _, word := range words {
+		stats.Bands[word.Band()]++
+		known += word.Known
+		if word.Forgotten > forgotten {
+			forgotten = word.Forgotten
+			stats.Hardest = &HardWord{ID: word.ID, Term: word.Term, ForgottenBy: forgotten}
+		}
 	}
-	stats.KnownPercent = AverageKnown(known, assigned, len(tallies))
+	stats.KnownPercent = AverageKnown(known, assigned, len(words))
 	return stats
 }
 
