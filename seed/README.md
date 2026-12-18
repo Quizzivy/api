@@ -12,7 +12,10 @@ What is here:
 - `02-dev-assignments.sql` — one published test, one open assignment, one
   submitted-and-flagged attempt, so the dashboard has something to count.
 - `03-dev-students.sql` — a few more students, including a Google-only one.
-- `04-dev-e2e.sql` — the take-test fixtures the live E2E suite uses.
+- `04-dev-e2e.sql` — the take-test fixtures the live E2E suite uses, and for E2E 9 (R10,
+  T-R10.11) a word list and a course with a lesson of each kind, with what a student must not
+  read beside them: a draft lesson, a locked unit, a draft course, and another class's course
+  and list.
 - `05-dev-sections.sql` — a published paper with three parts.
 - `06-dev-access.sql` — two Teachers, each with a class and a draft test, and
   an Assistant (R2).
