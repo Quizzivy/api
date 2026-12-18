@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"quizzivy/internal/modules/classes/application"
 	"quizzivy/internal/modules/classes/application/command"
 	"quizzivy/internal/modules/classes/domain"
@@ -18,8 +21,11 @@ import (
 
 // The seat limit is set inside one transaction that is rolled back, so the
 // packages sharing the database never see it. Those packages add and remove
-// accounts meanwhile, so a try during which the other accounts moved proves
-// nothing and is made again.
+// accounts meanwhile, so the transaction reads one snapshot: at read committed
+// an account of theirs removed before the limit is judged and another added
+// after it would leave room where the test made none, with the count unmoved.
+// A try whose snapshot another package's change to the settings overtook is
+// made again.
 func TestAJoinCodeMakesNoAccountPastTheSeatLimit(t *testing.T) {
 	for _, room := range []int{0, 1} {
 		for try := 1; ; try++ {
@@ -31,7 +37,7 @@ func TestAJoinCodeMakesNoAccountPastTheSeatLimit(t *testing.T) {
 				break
 			}
 			if try == 10 {
-				t.Fatalf("room %d: the other accounts moved during every one of %d tries", room, try)
+				t.Fatalf("room %d: the settings changed under every one of %d tries", room, try)
 			}
 		}
 	}
@@ -40,7 +46,7 @@ func TestAJoinCodeMakesNoAccountPastTheSeatLimit(t *testing.T) {
 func enrolWithRoom(t *testing.T, room int) (string, bool) {
 	t.Helper()
 	ctx := context.Background()
-	tx, err := newPool(t).Begin(ctx)
+	tx, err := newPool(t).BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,6 +69,10 @@ func enrolWithRoom(t *testing.T, room int) (string, bool) {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE app.organization_settings SET limit_seats = $1`, before.Seats+room); err != nil {
+		var conflict *pgconn.PgError
+		if errors.As(err, &conflict) && conflict.Code == "40001" {
+			return "", false
+		}
 		t.Fatal(err)
 	}
 	m := newMember(t)
@@ -70,13 +80,6 @@ func enrolWithRoom(t *testing.T, room int) (string, bool) {
 	var made int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM app.users WHERE email = $1`, m.Email).Scan(&made); err != nil {
 		t.Fatal(err)
-	}
-	after, err := limits.CountAccounts(ctx, tx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if after.Seats-made != before.Seats {
-		return "", false
 	}
 	switch {
 	case room == 0 && (!errors.Is(enrolErr, limits.ErrSeatLimit) || made != 0):
