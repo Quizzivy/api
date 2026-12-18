@@ -17737,7 +17737,7 @@
             ],
             "minimum": 0,
             "maximum": 100,
-            "description": "The average, over the active students of those classes, of the share of\nthe list's words each knows. `null` when no class has the list, when it\nhas no word, and for a caller without `people.students.read`.\n"
+            "description": "The average, over the active students of those classes, of the share of\nthe list's words each knows. `null` when no class has the list, when those\nclasses have no active student, when the list has no word, and for a\ncaller without `people.students.read`.\n"
           },
           "access": {
             "$ref": "#/components/schemas/ContentAccess"
@@ -18054,8 +18054,7 @@
             ],
             "minimum": 0,
             "maximum": 100,
-            "description": "As `masteredPercent`",
-            "for this class. `null` too when the class has no student or the list no word.": null
+            "description": "As `masteredPercent`, for this class. `null` too when the class has no student or the list no word."
           }
         }
       },
@@ -23995,8 +23994,7 @@
                   "file": {
                     "type": "string",
                     "format": "binary",
-                    "description": "CSV in UTF-8 or XLSX",
-                    "at most 2 MiB.": null
+                    "description": "CSV in UTF-8 or XLSX, at most 2 MiB."
                   },
                   "text": {
                     "type": "string",
@@ -24008,8 +24006,7 @@
                   },
                   "preview": {
                     "type": "boolean",
-                    "description": "Answer what the import would do",
-                    "and write nothing.": null
+                    "description": "Answer what the import would do, and write nothing."
                   }
                 }
               }
@@ -24255,8 +24252,7 @@
                   "file": {
                     "type": "string",
                     "format": "binary",
-                    "description": "CSV in UTF-8 or XLSX",
-                    "at most 2 MiB.": null
+                    "description": "CSV in UTF-8 or XLSX, at most 2 MiB."
                   },
                   "text": {
                     "type": "string",
@@ -24268,8 +24264,7 @@
                   },
                   "preview": {
                     "type": "boolean",
-                    "description": "Answer what the import would do",
-                    "and write nothing.": null
+                    "description": "Answer what the import would do, and write nothing."
                   }
                 }
               }

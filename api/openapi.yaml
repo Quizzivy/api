@@ -9534,8 +9534,9 @@ components:
           maximum: 100
           description: |
             The average, over the active students of those classes, of the share of
-            the list's words each knows. `null` when no class has the list, when it
-            has no word, and for a caller without `people.students.read`.
+            the list's words each knows. `null` when no class has the list, when those
+            classes have no active student, when the list has no word, and for a
+            caller without `people.students.read`.
         access: { $ref: '#/components/schemas/ContentAccess' }
         owner: { $ref: '#/components/schemas/PersonRef' }
         updatedAt: { $ref: '#/components/schemas/Timestamp' }
@@ -9631,7 +9632,7 @@ components:
           type: [integer, 'null']
           minimum: 0
           description: Students with a practised day since Monday, in each one's own time zone.
-        knownPercent: { type: [integer, 'null'], minimum: 0, maximum: 100, description: As `masteredPercent`, for this class. `null` too when the class has no student or the list no word. }
+        knownPercent: { type: [integer, 'null'], minimum: 0, maximum: 100, description: "As `masteredPercent`, for this class. `null` too when the class has no student or the list no word." }
 
     WordListStudent:
       type: object
@@ -13096,10 +13097,10 @@ paths:
               properties:
                 name: { type: string, minLength: 1, maxLength: 120 }
                 level: { $ref: '#/components/schemas/QuestionLevel' }
-                file: { type: string, format: binary, description: CSV in UTF-8 or XLSX, at most 2 MiB. }
+                file: { type: string, format: binary, description: "CSV in UTF-8 or XLSX, at most 2 MiB." }
                 text: { type: string, maxLength: 400000, description: 'One word a line, its columns separated by tabs.' }
                 firstRowIsHeader: { type: boolean }
-                preview: { type: boolean, description: Answer what the import would do, and write nothing. }
+                preview: { type: boolean, description: "Answer what the import would do, and write nothing." }
       responses:
         '200':
           description: What it did, or with `preview` would do.
@@ -13224,10 +13225,10 @@ paths:
               type: object
               required: [firstRowIsHeader, preview]
               properties:
-                file: { type: string, format: binary, description: CSV in UTF-8 or XLSX, at most 2 MiB. }
+                file: { type: string, format: binary, description: "CSV in UTF-8 or XLSX, at most 2 MiB." }
                 text: { type: string, maxLength: 400000, description: 'One word a line, its columns separated by tabs.' }
                 firstRowIsHeader: { type: boolean }
-                preview: { type: boolean, description: Answer what the import would do, and write nothing. }
+                preview: { type: boolean, description: "Answer what the import would do, and write nothing." }
       responses:
         '200':
           description: What it did, or with `preview` would do.
