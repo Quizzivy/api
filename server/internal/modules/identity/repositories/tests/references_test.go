@@ -31,6 +31,9 @@ func TestAUsersConstraintTheMapDoesNotNameIsOther(t *testing.T) {
 		"word_lists_owner_id_fkey":               domain.ReferencedByOwnedContent,
 		"word_lists_created_by_fkey":             domain.ReferencedByOwnedContent,
 		"flashcard_assignments_assigned_by_fkey": domain.ReferencedByAssignments,
+		"courses_owner_id_fkey":                  domain.ReferencedByOwnedContent,
+		"courses_created_by_fkey":                domain.ReferencedByOwnedContent,
+		"course_classes_assigned_by_fkey":        domain.ReferencedByAssignments,
 	} {
 		if got := repositories.UserReferencedBy(constraint); got != want {
 			t.Errorf("%q answers %q, want %q", constraint, got, want)

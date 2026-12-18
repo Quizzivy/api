@@ -256,15 +256,16 @@ func TestARefusedDeletionNamesTheAttendanceAndTimetableAUserHolds(t *testing.T) 
 	}
 }
 
-// TestARefusedDeletionNamesTheVocabularyAUserHolds keeps T-R10.1's keys to
-// app.users mapped: a user who owns or made a word list answers referencedBy
-// owned_content, and one who gave a class its flashcards answers assignments.
-// Each is a 409, never a 500.
-func TestARefusedDeletionNamesTheVocabularyAUserHolds(t *testing.T) {
+// TestARefusedDeletionNamesTheLearningContentAUserHolds keeps the keys of
+// T-R10.1 and T-R10.3 to app.users mapped: a user who owns or made a word list
+// or a course answers referencedBy owned_content, and one who gave a class its
+// flashcards or its course answers assignments. Each is a 409, never a 500.
+func TestARefusedDeletionNamesTheLearningContentAUserHolds(t *testing.T) {
 	w := newRosterWorld(t)
 	ctx := context.Background()
 	admin := domain.WriteRequest{ActorID: w.admin, All: true, Grants: access.NewSet(access.All()...)}
 	const list = `INSERT INTO app.word_lists (owner_id, name, created_by) VALUES ($1, 'Từ vựng', $2) RETURNING id::text`
+	const course = `INSERT INTO app.courses (owner_id, title, created_by) VALUES ($1, 'IELTS 6.5', $2) RETURNING id::text`
 	for name, c := range map[string]struct {
 		hold func(t *testing.T, user string)
 		want domain.Reference
@@ -273,6 +274,11 @@ func TestARefusedDeletionNamesTheVocabularyAUserHolds(t *testing.T) {
 		"made a word list": {func(t *testing.T, user string) { w.id(t, list, w.a, user) }, domain.ReferencedByOwnedContent},
 		"assigned flashcards": {func(t *testing.T, user string) {
 			w.exec(t, `INSERT INTO app.flashcard_assignments (word_list_id, class_id, assigned_by) VALUES ($1, $2, $3)`, w.id(t, list, w.a, w.a), w.classA, user)
+		}, domain.ReferencedByAssignments},
+		"owns a course": {func(t *testing.T, user string) { w.id(t, course, user, w.a) }, domain.ReferencedByOwnedContent},
+		"made a course": {func(t *testing.T, user string) { w.id(t, course, w.a, user) }, domain.ReferencedByOwnedContent},
+		"gave a class a course": {func(t *testing.T, user string) {
+			w.exec(t, `INSERT INTO app.course_classes (course_id, class_id, starts_on, pace, assigned_by) VALUES ($1, $2, DATE '2027-01-04', 'self_paced', $3)`, w.id(t, course, w.a, w.a), w.classA, user)
 		}, domain.ReferencedByAssignments},
 	} {
 		user := w.user(t, "student", "Người giữ "+name, nil)
