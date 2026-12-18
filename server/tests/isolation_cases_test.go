@@ -791,6 +791,7 @@ func isolationCases() map[string]isoCase {
 		"writeAiExplanation":       {body: fixed(map[string]any{"language": "en"})},
 		"suggestAiDistractors":     {},
 		"suggestAiGapDistractors":  {},
+		"generateWords":            {},
 		"suggestAiScore":           {as: map[string]string{"path attemptId": "ai-attempt", "path questionId": "ai-question"}},
 		"explainAssignmentResults": {},
 		"cleanUpQuestionBank":      {},

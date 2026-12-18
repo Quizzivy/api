@@ -15277,6 +15277,112 @@
           }
         }
       },
+      "AiWordsRequest": {
+        "type": "object",
+        "description": "A text to pick words from, and nothing else: no list, class or student\nis named, and none is sent to the provider.\n",
+        "required": [
+          "text",
+          "count",
+          "level",
+          "meaningLanguage"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 40,
+            "maxLength": 8000
+          },
+          "count": {
+            "type": "integer",
+            "enum": [
+              8,
+              12,
+              20
+            ],
+            "description": "How many words to pick, at most."
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "a2",
+              "b1",
+              "b2"
+            ],
+            "description": "The students' level. The words are ones a student at it is likely not to know."
+          },
+          "meaningLanguage": {
+            "$ref": "#/components/schemas/AiLanguage"
+          }
+        }
+      },
+      "AiWord": {
+        "type": "object",
+        "description": "A suggested word, within the limits `addWord` takes, so the\nteacher adds it as it is or after changing it.\n",
+        "required": [
+          "term",
+          "partOfSpeech",
+          "level",
+          "meaning",
+          "example"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "term": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "In its dictionary form."
+          },
+          "partOfSpeech": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PartOfSpeech"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` for a word that is none of them, such as a set phrase."
+          },
+          "level": {
+            "$ref": "#/components/schemas/QuestionLevel"
+          },
+          "meaning": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "The word's sense in the text, in `meaningLanguage`."
+          },
+          "example": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "A new English sentence, not one from the text."
+          }
+        }
+      },
+      "AiWordsResult": {
+        "type": "object",
+        "required": [
+          "items",
+          "usage"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/AiWord"
+            }
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AiUsage"
+          }
+        }
+      },
       "AiScoreSuggestion": {
         "type": "object",
         "description": "For a short answer `score` is one of the multiples of 0.5 from 0 to\nthe question's points: what the model proposed is moved to the nearest\none. For an essay `band` is present and `score` is what the band gives,\n`round(band × points ÷ 9, 2)`, as `gradeAttempt` derives it. An essay\nwith rubric criteria also has `criteria`, one band for each criterion\nin the rubric's order, `band` is their mean rounded half up to 0.5,\nand `reasons` holds one line for each criterion, in the same order.\nNothing is saved; a teacher marks the answer with `gradeAttempt`.\n",
@@ -39281,6 +39387,54 @@
                 }
               }
             }
+          },
+          "501": {
+            "$ref": "#/components/responses/AiOff"
+          },
+          "503": {
+            "$ref": "#/components/responses/AiUnavailable"
+          }
+        }
+      }
+    },
+    "/teacher/ai/words/generate": {
+      "post": {
+        "operationId": "generateWords",
+        "x-permission": "ai.use",
+        "tags": [
+          "teacher-ai"
+        ],
+        "summary": "Pick the words of a text worth learning",
+        "description": "Picks the words a student at `level` needs to understand the text, in\nthe order the text uses them, each with its meaning and a new example\nsentence. Reads nothing stored and writes nothing: the teacher adds\nthe ones they keep with `addWord`, which answers `409 WORD_EXISTS`\nfor a word the list has. Only the text and the settings of the request\nare sent to the provider.\n\nReserves the call's ceiling before it reaches the provider and settles\nwhat the provider billed after; `usage` says what it cost.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiWordsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "At most `count` words, no word twice; fewer when the text has fewer or the provider's answer held some that could not be used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiWordsResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "402": {
+            "$ref": "#/components/responses/AiCreditsExhausted"
+          },
+          "403": {
+            "$ref": "#/components/responses/AiNotAllowed"
           },
           "501": {
             "$ref": "#/components/responses/AiOff"

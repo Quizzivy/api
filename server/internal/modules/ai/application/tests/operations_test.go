@@ -71,6 +71,8 @@ func canned(req ports.Request) string {
 		return `{"insights":[{"kind":"problem","title":"A common slip","body":"Six papers wrote the plural.","action":"practice","questions":[1]}]}`
 	case "tags":
 		return `{"tags":[{"question":"q3","tags":["Tenses"],"level":"b1"}]}`
+	case "words":
+		return `{"words":[{"term":"planner","partOfSpeech":"noun","level":"b2","meaning":"người quy hoạch","example":"The planner drew a new park."}]}`
 	case "duplicates":
 		return `{"duplicates":[{"a":"q1","b":"q2","why":"Same grammar point."}]}`
 	}
@@ -261,6 +263,10 @@ func operations() []operation {
 		}},
 		{gapOperation, domain.FeatureDistractors, ports.TierCapable, func(o ops) (domain.Usage, error) {
 			got, err := o.app.Queries.GapDistractors.Handle(context.Background(), parksGap())
+			return got.Usage, err
+		}},
+		{"words", domain.FeatureWords, ports.TierFast, func(o ops) (domain.Usage, error) {
+			got, err := o.app.Queries.Words.Handle(context.Background(), cityWords())
 			return got.Usage, err
 		}},
 	}
@@ -509,7 +515,7 @@ func TestEveryReadIsMadeUnderTheCallersScoreAndTheCleanupUnderTheirOwnRows(t *te
 
 func TestAnotherTeachersIdAnswersAsMissingAndCostsNothing(t *testing.T) {
 	for _, op := range operations() {
-		if op.name == "cleanup" || op.name == gapOperation {
+		if op.name == "cleanup" || op.name == gapOperation || op.name == "words" {
 			continue
 		}
 		t.Run(op.name, func(t *testing.T) {
@@ -678,7 +684,7 @@ func TestNoIdentifierOfAPersonOrARecordReachesAPromptButTheContentDoes(t *testin
 	content := map[string]string{
 		"generate": "Cities around the world", "generate_section": "Choose the past form of go.", "check": "What did planners see parks as?", "variant": "What did planners see parks as?",
 		"explanation": "She ___ in Hanoi", "distractors": "has lived", "score": "green space", "insights": "parks", "cleanup": "Name one park",
-		gapOperation: "Parks give people a place to ____.",
+		gapOperation: "Parks give people a place to ____.", "words": "Cities around the world",
 	}
 	for _, op := range operations() {
 		o := newOps(t, true)

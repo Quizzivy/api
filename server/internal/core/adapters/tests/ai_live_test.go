@@ -101,6 +101,13 @@ func TestLiveEachAIFeatureGetsAUsableAnswerFromTheProvider(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+	t.Run("words on the fast tier", func(t *testing.T) {
+		in := prompts.WordsInput{Text: livePassage, Count: 12, Level: "b1", MeaningLanguage: domain.Vietnamese}
+		got, err := prompts.DecodeWords(ask(t, c, prompts.Words(in)).Object, in)
+		if err != nil || len(got) < 6 {
+			t.Fatalf("kept %d of %d words: %v", len(got), in.Count, err)
+		}
+	})
 	t.Run("tagging on the fast tier", func(t *testing.T) {
 		in := prompts.TaggingInput{Bank: []domain.BankQuestion{{ID: "b1", Type: prompts.ShortAnswer, Prompt: "What is cheaper outside London?"}, {ID: "b2", Type: prompts.SingleChoice, Prompt: "Choose the form: She ___ in Hanoi since 2019."}}, Asked: []int{0, 1}}
 		p, err := prompts.Tagging(in)

@@ -46,6 +46,7 @@ func (f *failure) VisitExplainAssignmentResultsResponse(w http.ResponseWriter) e
 	return f.write(w)
 }
 func (f *failure) VisitCleanUpQuestionBankResponse(w http.ResponseWriter) error    { return f.write(w) }
+func (f *failure) VisitGenerateWordsResponse(w http.ResponseWriter) error          { return f.write(w) }
 func (f *failure) VisitGetAiUsageResponse(w http.ResponseWriter) error             { return f.write(w) }
 func (f *failure) VisitRequestAiCreditsResponse(w http.ResponseWriter) error       { return f.write(w) }
 func (f *failure) VisitGetAiCreditsResponse(w http.ResponseWriter) error           { return f.write(w) }
