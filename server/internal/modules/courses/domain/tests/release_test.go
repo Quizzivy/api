@@ -139,3 +139,31 @@ func TestLessonsPublishedWhileTheCourseWasBuiltKeepTheirOrder(t *testing.T) {
 		t.Errorf("a course given after its start day, its first lesson published last: %s, want open c l", got)
 	}
 }
+
+// TestAStartDayMovedLaterClosesNoUnitTheClassHadStarted fails when a teacher
+// who moves the start takes back units students were working in.
+func TestAStartDayMovedLaterClosesNoUnitTheClassHadStarted(t *testing.T) {
+	const open, after = domain.ReleaseOpen, domain.ReleaseAfterPrevious
+	finished := map[string]time.Time{"a": at(5, 9)}
+	for name, c := range map[string]struct {
+		units   []domain.UnitOutline
+		pace    domain.Pace
+		started int
+		want    string
+	}{
+		"nothing had started": {units: []domain.UnitOutline{unit(open, "a"), unit(after, "b")}, pace: domain.SelfPaced,
+			want: "locked on_date 18 d | locked after_unit l"},
+		"every unit had, at the class's own pace": {units: []domain.UnitOutline{unit(open, "a"), unit(after, "b"), unit(after, "c")}, pace: domain.SelfPaced, started: 3,
+			want: "done d | open c | locked after_unit l"},
+		// The third unit's week is 14 days from the new start: the 1st of February.
+		"two had, at a unit a week": {units: []domain.UnitOutline{unit(open, "a"), unit(after, "b"), unit(open, "c")}, pace: domain.UnitPerWeek, started: 2,
+			want: "done d | open c | locked pace 1 l"},
+		"a unit's own date still holds it back": {units: []domain.UnitOutline{unit(open, "a"), dated(20, "b")}, pace: domain.SelfPaced, started: 2,
+			want: "done d | locked on_date 20 l"},
+	} {
+		taking := domain.Taking{StartsOn: on(18), AssignedAt: at(2, 9), Pace: c.pace, StartedUnits: c.started, Zone: saigon, Finished: finished}
+		if got := told(domain.Release(c.units, taking, at(12, 9))); got != c.want {
+			t.Errorf("%s:\n got %s\nwant %s", name, got, c.want)
+		}
+	}
+}

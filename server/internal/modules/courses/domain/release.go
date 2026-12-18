@@ -61,12 +61,15 @@ func (d Date) addDays(n int) Date {
 
 // Taking is one student's hold on a course: how their class has it, the time
 // zone their days run in, and when they finished each lesson, by lesson id.
+// StartedUnits counts the units, from the first, that the class's start day and
+// pace had let through when either last changed: neither holds them back again.
 type Taking struct {
-	StartsOn   Date
-	AssignedAt time.Time
-	Pace       Pace
-	Zone       *time.Location
-	Finished   map[string]time.Time
+	StartsOn     Date
+	AssignedAt   time.Time
+	Pace         Pace
+	StartedUnits int
+	Zone         *time.Location
+	Finished     map[string]time.Time
 }
 
 type UnitState string
@@ -114,15 +117,18 @@ type UnitRelease struct {
 // A unit opens when its rule holds, once the class has started and its week has
 // come. Inside an open unit a lesson opens when the ones before it are done.
 // What has opened stays open: a lesson published late joins the course where
-// its teacher put it and locks nothing a student had already reached.
+// its teacher put it and locks nothing a student had already reached, and a
+// start day moved later closes no unit the class had started.
 func Release(units []UnitOutline, taking Taking, now time.Time) []UnitRelease {
 	released := make([]UnitRelease, len(units))
-	start := latest(taking.StartsOn.in(taking.Zone), taking.AssignedAt)
 	var previous opening
 	current := false
 	for i, unit := range units {
 		day, reason := unitDay(unit, taking, i)
-		from := latest(start, day.in(taking.Zone))
+		from := taking.AssignedAt
+		if day != (Date{}) {
+			from = latest(from, day.in(taking.Zone))
+		}
 		opened := opening{at: from, ok: !from.After(now)}
 		if unit.Rule == ReleaseAfterPrevious && i > 0 {
 			opened = opening{}
@@ -146,13 +152,18 @@ type opening struct {
 }
 
 // unitDay is the day that alone would open a unit: the latest of the class's
-// start, the unit's own date and its week.
+// start, the unit's own date and its week. A unit the class has started waits
+// for its own date only, and for no day when it has none.
 func unitDay(unit UnitOutline, taking Taking, i int) (Date, LockReason) {
+	started := i < taking.StartedUnits
 	day, reason := taking.StartsOn, LockedOnDate
-	if unit.Rule == ReleaseOnDate && unit.ReleaseOn.in(time.UTC).After(day.in(time.UTC)) {
+	if started {
+		day = Date{}
+	}
+	if unit.Rule == ReleaseOnDate && (day == Date{} || unit.ReleaseOn.in(time.UTC).After(day.in(time.UTC))) {
 		day = unit.ReleaseOn
 	}
-	if taking.Pace == UnitPerWeek {
+	if !started && taking.Pace == UnitPerWeek {
 		if week := taking.StartsOn.addDays(7 * i); week.in(time.UTC).After(day.in(time.UTC)) {
 			day, reason = week, LockedByPace
 		}
