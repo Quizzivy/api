@@ -40,6 +40,14 @@ func (r *refusal) VisitAddCourseClassesResponse(w nethttp.ResponseWriter) error 
 func (r *refusal) VisitUpdateCourseClassResponse(w nethttp.ResponseWriter) error  { return r.write(w) }
 func (r *refusal) VisitRemoveCourseClassResponse(w nethttp.ResponseWriter) error  { return r.write(w) }
 
+func (r *refusal) VisitListCourseClassesResponse(w nethttp.ResponseWriter) error  { return r.write(w) }
+func (r *refusal) VisitGetCourseProgressResponse(w nethttp.ResponseWriter) error  { return r.write(w) }
+func (r *refusal) VisitListCourseStudentsResponse(w nethttp.ResponseWriter) error { return r.write(w) }
+func (r *refusal) VisitPreviewCourseResponse(w nethttp.ResponseWriter) error      { return r.write(w) }
+func (r *refusal) VisitGetStudentCourseResponse(w nethttp.ResponseWriter) error   { return r.write(w) }
+func (r *refusal) VisitGetStudentLessonResponse(w nethttp.ResponseWriter) error   { return r.write(w) }
+func (r *refusal) VisitCompleteLessonResponse(w nethttp.ResponseWriter) error     { return r.write(w) }
+
 type answer struct {
 	err     error
 	status  int
@@ -86,6 +94,11 @@ func withDetails(ctx context.Context, err error) *refusal {
 			httpx.Text(ctx, "Khoá học đang được giao cho lớp nên chưa xoá được.", "A class has this course, so it cannot be deleted yet."),
 			map[string]interface{}{"classes": refs(taken.Classes), "others": taken.Others})}
 	}
+	var locked *domain.LockedError
+	if errors.As(err, &locked) {
+		return &refusal{nethttp.StatusConflict, httpapi.ErrorWithDetails(ctx, openapi.LESSONLOCKED,
+			httpx.Text(ctx, "Bài học này chưa mở.", "This lesson is not open yet."), lockDetails(locked))}
+	}
 	var full *domain.FullError
 	if errors.As(err, &full) {
 		message := httpx.Text(ctx, "Một khoá học có tối đa 500 bài học.", "A course holds at most 500 lessons.")
@@ -109,6 +122,13 @@ func withDetails(ctx context.Context, err error) *refusal {
 			map[string]interface{}{"field": foreign.Field})}
 	}
 	return nil
+}
+
+func lockDetails(locked *domain.LockedError) map[string]interface{} {
+	return map[string]interface{}{
+		"courseId": locked.CourseID, "reason": locked.Reason, "unitNo": locked.UnitNo,
+		"lesson": optionalRef(locked.Lesson), "afterUnitNo": positive(locked.AfterUnitNo), "opensOn": apiDay(locked.OpensOn),
+	}
 }
 
 func lacks(ctx context.Context, missing domain.Missing) string {

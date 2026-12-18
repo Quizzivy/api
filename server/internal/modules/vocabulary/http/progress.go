@@ -50,7 +50,7 @@ func toClasses(ctx context.Context, classes []domain.ClassProgress) []openapi.Wo
 	figures := readsFigures(ctx)
 	for i, class := range classes {
 		out[i] = openapi.WordListClass{
-			Class: ref(class.Class), NewWordsPerDay: openapi.WordListClassNewWordsPerDay(class.NewWordsPerDay), DailyReminder: class.DailyReminder,
+			Class: ref(class.Class), Archived: class.Archived, NewWordsPerDay: openapi.WordListClassNewWordsPerDay(class.NewWordsPerDay), DailyReminder: class.DailyReminder,
 		}
 		if figures {
 			out[i].Students, out[i].PractisedThisWeek = &class.Students, &class.PractisedThisWeek

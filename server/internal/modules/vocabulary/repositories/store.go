@@ -55,10 +55,13 @@ const (
 	known      = `(r.interval_days >= 7 AND r.last_grade > 1)`
 )
 
-func practisingClasses(list string, user int) string {
+func givenClasses(list string, user int) string {
 	return fmt.Sprintf(`app.flashcard_assignments f
-	  JOIN app.classes c ON c.id = f.class_id AND c.archived_at IS NULL AND c.id IN %s AND f.word_list_id = %s`,
-		visibility.TaughtClassIDs(user), list)
+	  JOIN app.classes c ON c.id = f.class_id AND c.id IN %s AND f.word_list_id = %s`, visibility.TaughtClassIDs(user), list)
+}
+
+func practisingClasses(list string, user int) string {
+	return givenClasses(list, user) + ` AND c.archived_at IS NULL`
 }
 
 func joinedMembers(class string) string {

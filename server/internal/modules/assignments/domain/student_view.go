@@ -41,7 +41,9 @@ type StudentCard struct {
 	LastAttemptID *string
 	// LastSubmittedAt is nil while that attempt is still live.
 	LastSubmittedAt *time.Time
-	Score           *Score
+	// Marked is whether every answer of that attempt is, once it is finished.
+	Marked bool
+	Score  *Score
 }
 
 // StudentDetail is the intro page: the card plus every policy §10.2 has to

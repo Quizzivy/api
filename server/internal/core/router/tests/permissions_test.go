@@ -83,8 +83,8 @@ func TestEveryDeclaredValueIsKnown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(requirements) != 278 {
-		t.Errorf("%d operations declare a permission, want 278", len(requirements))
+	if len(requirements) != 286 {
+		t.Errorf("%d operations declare a permission, want 286", len(requirements))
 	}
 	for pattern, requirement := range requirements {
 		for _, k := range requirement.Keys() {
@@ -455,8 +455,8 @@ func TestTheAssistantMeetsOnlyItsSixRows(t *testing.T) {
 			t.Errorf("%s as the Assistant: %d, want %d", pattern, got, want)
 		}
 	}
-	if refused != 125 {
-		t.Errorf("the Assistant is refused %d operations, want 125: eighty-four staff operations (five of them content.share's, one the class announcement, four R8's terms and five its sessions and series), the seventeen AI ones and the twenty-four /app ones (R9's Grades and R10's three flashcard ones among them)", refused)
+	if refused != 129 {
+		t.Errorf("the Assistant is refused %d operations, want 129: eighty-four staff operations (five of them content.share's, one the class announcement, four R8's terms and five its sessions and series), the seventeen AI ones and the twenty-eight /app ones (R9's Grades, R10's three flashcard ones and its four course ones among them)", refused)
 	}
 }
 

@@ -55,7 +55,7 @@ func told(units []domain.UnitRelease) string {
 			s += fmt.Sprintf(" %d", u.OpensOn.Day)
 		}
 		for _, lesson := range u.Lessons {
-			s += " " + string(lesson[:1])
+			s += " " + string(lesson.State[:1])
 		}
 		out = append(out, s)
 	}

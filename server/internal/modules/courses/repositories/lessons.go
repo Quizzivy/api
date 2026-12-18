@@ -31,27 +31,28 @@ func lessonColumns(body string) string {
 	       w.id::text, w.name, (SELECT count(*) FROM app.words x WHERE x.list_id = w.id),
 	       t.id::text, t.title, (SELECT count(*) FROM app.test_versions v JOIN app.test_version_sections s ON s.test_version_id = v.id
 	                               JOIN app.test_version_questions q ON q.test_version_section_id = s.id
-	                              WHERE v.test_id = t.id AND v.version = t.current_version),
+	                              WHERE v.test_id = t.id AND v.version = t.current_version), coalesce(t.current_version, 0),
 	       k.id::text, k.title, u.id::text, u.title, l.updated_at`
 }
 
 type heldRow struct {
 	id, name *string
 	count    int
+	version  int
 }
 
 func (h heldRow) held() *domain.Held {
 	if h.id == nil {
 		return nil
 	}
-	return &domain.Held{ID: *h.id, Name: opt.Deref(h.name), Count: h.count}
+	return &domain.Held{ID: *h.id, Name: opt.Deref(h.name), Count: h.count, Version: h.version}
 }
 
 func scanLesson(row pgx.Row, rest ...any) (domain.Lesson, error) {
 	var lesson domain.Lesson
 	var list, test heldRow
 	err := row.Scan(append([]any{&lesson.ID, &lesson.Kind, &lesson.Title, &lesson.Status, &lesson.Minutes, &lesson.Body, &lesson.Whole,
-		&lesson.MediaID, &lesson.MediaMS, &list.id, &list.name, &list.count, &test.id, &test.name, &test.count,
+		&lesson.MediaID, &lesson.MediaMS, &list.id, &list.name, &list.count, &test.id, &test.name, &test.count, &test.version,
 		&lesson.Course.ID, &lesson.Course.Name, &lesson.Unit.ID, &lesson.Unit.Name, &lesson.UpdatedAt}, rest...)...)
 	lesson.WordList, lesson.Test = list.held(), test.held()
 	return lesson, err

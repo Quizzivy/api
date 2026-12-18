@@ -50,6 +50,7 @@ func AverageKnown(known, students, words int) *int {
 // students are doing.
 type ClassProgress struct {
 	Class             Use
+	Archived          bool
 	NewWordsPerDay    int
 	DailyReminder     bool
 	Students          int

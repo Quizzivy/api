@@ -83,3 +83,13 @@ func (e *AssignedError) Error() string { return "courses: a class has the course
 func FileNotFound(field string) error {
 	return validation.Refuse(field, "Không tìm thấy tệp này trong kho của bạn.", "No such file is among yours.")
 }
+
+// LockedError is a lesson not open to the student yet, with what comes first.
+// Lesson is named when that is another lesson.
+type LockedError struct {
+	CourseID string
+	Lesson   *Ref
+	Lock
+}
+
+func (e *LockedError) Error() string { return "courses: the lesson is locked: " + string(e.Reason) }

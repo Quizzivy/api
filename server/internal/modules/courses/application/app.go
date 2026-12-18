@@ -39,6 +39,7 @@ type Commands struct {
 	RemoveClass   cqrs.CommandHandler[command.RemoveClass, cqrs.Nothing]
 
 	ExtendCourseWindows cqrs.CommandHandler[command.ExtendCourseWindows, command.Extended]
+	CompleteLesson      cqrs.CommandHandler[command.CompleteLesson, command.Completed]
 }
 
 // Queries are the module's reads.
@@ -49,6 +50,16 @@ type Queries struct {
 	// LessonOpenFor is the gate in front of a test lesson's attempt.
 	LessonOpenFor cqrs.QueryHandler[query.LessonOpenFor, bool]
 	NextExtension cqrs.QueryHandler[query.NextExtension, *time.Time]
+
+	StudentCourses cqrs.QueryHandler[query.StudentCourses, []query.CourseAt]
+	StudentCourse  cqrs.QueryHandler[query.StudentCourse, query.CourseOpen]
+	StudentLesson  cqrs.QueryHandler[query.StudentLesson, domain.StudentLesson]
+	LessonList     cqrs.QueryHandler[query.LessonList, string]
+	AssetReach     cqrs.QueryHandler[query.AssetReach, bool]
+
+	CourseClasses  cqrs.QueryHandler[query.CourseClasses, []domain.ClassProgress]
+	Progress       cqrs.QueryHandler[query.Progress, domain.CourseProgress]
+	CourseStudents cqrs.QueryHandler[query.CourseStudents, query.StudentPage]
 }
 
 // New builds the application over repo. files answers what a lesson may play and
@@ -73,6 +84,7 @@ func New(repo domain.Repository, files ports.Files) *Application {
 			RemoveClass:   command.RemoveClassHandler{Service: service},
 
 			ExtendCourseWindows: command.ExtendCourseWindowsHandler{Service: service},
+			CompleteLesson:      command.CompleteLessonHandler{Service: service},
 		},
 		Queries: Queries{
 			Courses:       query.CoursesHandler{Service: service},
@@ -80,9 +92,25 @@ func New(repo domain.Repository, files ports.Files) *Application {
 			Lesson:        query.LessonHandler{Service: service},
 			LessonOpenFor: query.LessonOpenForHandler{Service: service},
 			NextExtension: query.NextExtensionHandler{Service: service},
+
+			StudentCourses: query.StudentCoursesHandler{Service: service},
+			StudentCourse:  query.StudentCourseHandler{Service: service},
+			StudentLesson:  query.StudentLessonHandler{Service: service},
+			LessonList:     query.LessonListHandler{Service: service},
+			AssetReach:     query.AssetReachHandler{Service: service},
+
+			CourseClasses:  query.CourseClassesHandler{Service: service},
+			Progress:       query.ProgressHandler{Service: service},
+			CourseStudents: query.CourseStudentsHandler{Service: service},
 		},
 		service: service,
 	}
+}
+
+// WithSittings shows a student how far they are with a test lesson's test.
+func (a *Application) WithSittings(sittings ports.Sittings) *Application {
+	a.service.Sittings = sittings
+	return a
 }
 
 // SetClock replaces the time source. Tests only.

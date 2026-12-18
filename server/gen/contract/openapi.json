@@ -146,6 +146,10 @@
       "description": "Flashcards (R10): what a student has to practise today, the cards of a\nsession, and each grade they give.\n"
     },
     {
+      "name": "student-courses",
+      "description": "Courses (R10) as a student goes through them: which lessons are open, one\nlesson's content, and marking it done.\n"
+    },
+    {
       "name": "take-test",
       "description": "Taking a test, from starting or resuming an attempt to saving answers, submitting and the integrity beacon."
     },
@@ -308,6 +312,16 @@
       },
       "UserImportRefused": {
         "description": "The file or the request cannot be imported, and the message says which.\n`USER_IMPORT_FILE_UNREADABLE` — not a table this reader opens: damaged,\nnot a workbook, a first sheet that is a chart, a workbook that keeps its\nparts elsewhere than Excel does, or one too large once unpacked.\n`USER_IMPORT_FILE_EMPTY` — no header row.\n`USER_IMPORT_TOO_MANY_ROWS` — more than 2,000 data rows.\n`USER_IMPORT_COLUMNS` — the header lacks `full_name` or `email`, or names\na column twice.\n`CSV_NOT_UTF8` — a CSV file in another encoding; save it as CSV UTF-8.\n`XLSX_MACROS` — a workbook with macros.\n`XLSX_ENCRYPTED` — a workbook with a password.\n`PASSWORD_SIGN_IN_DISABLED` — `sheet` while the centre has turned\npassword sign-in off.\n",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "LessonLocked": {
+        "description": "`LESSON_LOCKED` — the lesson is not open to the student yet, and none of\nits content is here. `details` names what comes first, all of it on the\ncourse's own page:\n\n| Field | Holds |\n|---|---|\n| `courseId` | the course |\n| `reason` | `after_lesson`, or a `UnitLockReason` |\n| `unitNo` | the number of the lesson's unit |\n| `lesson` | for `after_lesson`, the first lesson to finish, as a `PersonRef` |\n| `afterUnitNo` | for `after_unit`, the number of the unit to finish |\n| `opensOn` | for `on_date` and `pace`, the day the unit opens, as a `LocalDate` |\n\nThe last three are `null` for the other reasons.\n",
         "content": {
           "application/json": {
             "schema": {
@@ -18363,6 +18377,856 @@
           }
         }
       },
+      "UnitState": {
+        "type": "string",
+        "enum": [
+          "done",
+          "open",
+          "locked"
+        ]
+      },
+      "LessonState": {
+        "type": "string",
+        "enum": [
+          "done",
+          "current",
+          "available",
+          "locked"
+        ],
+        "description": "`current` is the first open lesson of the course that is not done, and at\nmost one lesson is it. `available` is any other open lesson not done yet.\n"
+      },
+      "UnitLockReason": {
+        "type": "string",
+        "enum": [
+          "after_unit",
+          "on_date",
+          "pace"
+        ],
+        "description": "What holds a unit back: the unit before it, a day, or the class's pace.\n"
+      },
+      "StudentCourseCard": {
+        "type": "object",
+        "description": "A course one of the student's active classes has, as Learn shows it. A\ncourse two of their classes have is there once, with the class that\nstarts it first.\n",
+        "required": [
+          "id",
+          "title",
+          "class",
+          "level",
+          "done",
+          "total",
+          "upNext"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "class": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "level": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "done": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Published lessons the student has finished."
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The course's published lessons."
+          },
+          "upNext": {
+            "description": "The `current` lesson, and `null` when every open lesson is done or none is open yet.",
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "lessonId",
+                  "lessonTitle",
+                  "unitNo",
+                  "unitTitle",
+                  "lessonNo",
+                  "lessonsInUnit"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "lessonId": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "lessonTitle": {
+                    "type": "string"
+                  },
+                  "unitNo": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "unitTitle": {
+                    "type": "string"
+                  },
+                  "lessonNo": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "lessonsInUnit": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "StudentCourse": {
+        "type": "object",
+        "description": "A course as the student sees it. Drafts are not in it, nor is a unit with\nno published lesson, and neither is counted in any number.\n",
+        "required": [
+          "id",
+          "title",
+          "class",
+          "teacherName",
+          "level",
+          "done",
+          "total",
+          "units"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "class": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "teacherName": {
+            "type": "string",
+            "description": "The class's teacher."
+          },
+          "level": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "units": {
+            "type": "array",
+            "maxItems": 60,
+            "items": {
+              "$ref": "#/components/schemas/StudentCourseUnit"
+            }
+          }
+        }
+      },
+      "StudentCourseUnit": {
+        "type": "object",
+        "required": [
+          "id",
+          "no",
+          "title",
+          "state",
+          "lockReason",
+          "opensOn",
+          "done",
+          "total",
+          "lessons"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "no": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Its place among the units the student sees, from 1."
+          },
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/UnitState"
+          },
+          "lockReason": {
+            "description": "Set exactly while the unit is `locked`. `after_unit` is the unit numbered one less.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnitLockReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opensOn": {
+            "description": "The day that opens the unit by itself, in the student's time zone. Set only for `on_date` and `pace`.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LocalDate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "lessons": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/StudentCourseLesson"
+            }
+          }
+        }
+      },
+      "StudentCourseLesson": {
+        "type": "object",
+        "description": "A lesson's line in the student's course.",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "minutes",
+          "words",
+          "questions",
+          "state",
+          "isNew"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LessonKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 240
+          },
+          "words": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "The words of a flashcards lesson's list; `null` for any other kind."
+          },
+          "questions": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "The questions of a test lesson's test; `null` for any other kind."
+          },
+          "state": {
+            "$ref": "#/components/schemas/LessonState"
+          },
+          "isNew": {
+            "type": "boolean",
+            "description": "Published after the student had finished its unit, and not done yet."
+          }
+        }
+      },
+      "StudentLesson": {
+        "type": "object",
+        "description": "A lesson open to the student. Of `media`, `wordList` and `test` only the\none its kind uses is ever set.\n",
+        "required": [
+          "id",
+          "course",
+          "unit",
+          "lessonNo",
+          "lessonsInUnit",
+          "kind",
+          "title",
+          "minutes",
+          "body",
+          "media",
+          "wordList",
+          "test",
+          "done",
+          "next"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "course": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "unit": {
+            "type": "object",
+            "required": [
+              "no",
+              "title"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "no": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          "lessonNo": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "lessonsInUnit": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LessonKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 240
+          },
+          "body": {
+            "description": "A reading's text, or the notes under a video or a recording. `getMediaUrl` signs the files it shows.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SemanticContent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-go-type": "json.RawMessage",
+            "x-go-type-skip-optional-pointer": true
+          },
+          "media": {
+            "description": "The lesson's video or recording, which `getMediaUrl` signs.",
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "assetId",
+                  "kind"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "assetId": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "video",
+                      "audio"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wordList": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "words"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "words": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2000
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "test": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StudentLessonTest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "next": {
+            "description": "The lesson after this one in the course, whether it is open or not. `null` on the last.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "StudentLessonTest": {
+        "type": "object",
+        "description": "Where the student stands with a test lesson. Everything else about the\ntest is the assignment's, read and started as any other.\n",
+        "required": [
+          "assignmentId",
+          "status",
+          "score"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "assignmentId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_started",
+              "in_progress",
+              "submitted",
+              "graded"
+            ],
+            "description": "`submitted` until every answer is marked."
+          },
+          "score": {
+            "description": "Present only once the student's result page shows it.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AttemptScore"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "LessonCompleted": {
+        "type": "object",
+        "description": "The student's count in the course after the lesson, and the lesson that follows it.",
+        "required": [
+          "done",
+          "total",
+          "next"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "done": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "next": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "CourseProgress": {
+        "type": "object",
+        "description": "How a course is going with the active students of the caller's classes that\nhave it, or of one of them. A student in two of the classes counts once.\n",
+        "required": [
+          "students",
+          "averageCompletion",
+          "currentUnitForMost",
+          "lastActivityAt",
+          "needAttention"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "students": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "averageCompletion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "As on `CourseSummary`."
+          },
+          "currentUnitForMost": {
+            "description": "The unit that holds the current lesson of most students, the earlier one on a tie. `null` when no student has a current lesson.",
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "no",
+                  "title"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "no": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastActivityAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a student last finished one of its lessons."
+          },
+          "needAttention": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Students with a `CourseAttention` reason."
+          }
+        }
+      },
+      "CourseAttention": {
+        "type": "string",
+        "enum": [
+          "not_started",
+          "stuck",
+          "behind_pace"
+        ],
+        "description": "Why a student of a course needs a look, the first that holds. None does\nbefore the class starts, nor once every open lesson is done.\n\n`not_started` — no lesson finished three days after the class started, or\nafter the student joined it.\n`stuck` — the current lesson has been the same for three days or more.\n`behind_pace` — with `unit_per_week`, the current lesson is in an earlier\nunit than this week's.\n"
+      },
+      "CourseClassProgress": {
+        "type": "object",
+        "description": "A class of the caller's that has the course, with its own settings. The\nlast three figures are `null` for a caller without `people.students.read`.\n",
+        "required": [
+          "class",
+          "archived",
+          "startsOn",
+          "pace",
+          "students",
+          "averageCompletion",
+          "needAttention"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "class": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "archived": {
+            "type": "boolean",
+            "description": "Its students no longer find the course in Learn."
+          },
+          "startsOn": {
+            "$ref": "#/components/schemas/LocalDate"
+          },
+          "pace": {
+            "$ref": "#/components/schemas/CoursePace"
+          },
+          "students": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "averageCompletion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "`null` too when the class has no student or the course no published lesson."
+          },
+          "needAttention": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        }
+      },
+      "CourseStudent": {
+        "type": "object",
+        "description": "How one student of a class stands with a course.",
+        "required": [
+          "student",
+          "done",
+          "total",
+          "lesson",
+          "reason",
+          "days",
+          "unitsBehind"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "student": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lesson": {
+            "description": "The current lesson, and `null` when there is none.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CourseAttention"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Days since then for `not_started`, and days on the current lesson for the other two. `null` without a reason."
+          },
+          "unitsBehind": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Set only for `behind_pace`."
+          }
+        }
+      },
+      "CoursePreview": {
+        "type": "object",
+        "description": "A course as a student finds it, with every published lesson open. A\nlesson's content is `getCourseLesson`'s.\n",
+        "required": [
+          "id",
+          "title",
+          "level",
+          "total",
+          "units"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "level": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "units": {
+            "type": "array",
+            "maxItems": 60,
+            "items": {
+              "$ref": "#/components/schemas/CoursePreviewUnit"
+            }
+          }
+        }
+      },
+      "CoursePreviewUnit": {
+        "type": "object",
+        "required": [
+          "id",
+          "no",
+          "title",
+          "lessons"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "no": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "lessons": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/CoursePreviewLesson"
+            }
+          }
+        }
+      },
+      "CoursePreviewLesson": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "minutes",
+          "words",
+          "questions",
+          "test"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LessonKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 240
+          },
+          "words": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "questions": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "test": {
+            "description": "What `previewTest` opens for a test lesson. `null` for any other kind, and for a test with no current version.",
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "version"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "PartOfSpeech": {
         "type": "string",
         "enum": [
@@ -18706,6 +19570,7 @@
         "description": "A class of the caller's that has the list, with its own settings. The\nlast three figures are `null` for a caller without `people.students.read`.\n",
         "required": [
           "class",
+          "archived",
           "newWordsPerDay",
           "dailyReminder",
           "students",
@@ -18716,6 +19581,10 @@
         "properties": {
           "class": {
             "$ref": "#/components/schemas/PersonRef"
+          },
+          "archived": {
+            "type": "boolean",
+            "description": "An archived class keeps the list, and its students no longer practise it."
           },
           "newWordsPerDay": {
             "type": "integer",
@@ -25839,7 +26708,7 @@
           "teacher-vocabulary"
         ],
         "summary": "The caller's classes that have a list",
-        "description": "By name. Other teachers' classes are not here.\n",
+        "description": "By name, archived classes last. Other teachers' classes are not here.\n",
         "responses": {
           "200": {
             "description": "OK",
@@ -26588,6 +27457,56 @@
           "$ref": "#/components/parameters/IdPath"
         }
       ],
+      "get": {
+        "operationId": "listCourseClasses",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "course"
+          }
+        ],
+        "x-resource-list": "class",
+        "x-permission": "content.tests.write",
+        "tags": [
+          "teacher-courses"
+        ],
+        "summary": "The caller's classes that have a course",
+        "description": "By name, archived ones last. Other teachers' classes are not here.\n",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CourseClassProgress"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
       "post": {
         "operationId": "addCourseClasses",
         "x-resource": [
@@ -26787,6 +27706,211 @@
         "responses": {
           "204": {
             "$ref": "#/components/responses/NoContent"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/teacher/courses/{id}/classes/{classId}/students": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdPath"
+        },
+        {
+          "name": "classId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listCourseStudents",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "course"
+          },
+          {
+            "in": "path",
+            "name": "classId",
+            "kind": "class"
+          }
+        ],
+        "x-resource-list": "student",
+        "x-permission": "people.students.read",
+        "tags": [
+          "teacher-courses"
+        ],
+        "summary": "How a class's students stand with a course",
+        "description": "The active students of one of the caller's classes that have the course:\nthose with a reason to look first, the most days first, then by name.\n",
+        "parameters": [
+          {
+            "name": "attention",
+            "in": "query",
+            "required": false,
+            "description": "`true` keeps the students with a reason, `false` the others.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PageInfo"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "items"
+                      ],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/CourseStudent"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/teacher/courses/{id}/progress": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdPath"
+        }
+      ],
+      "get": {
+        "operationId": "getCourseProgress",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "course"
+          },
+          {
+            "in": "query",
+            "name": "classId",
+            "kind": "class"
+          }
+        ],
+        "x-permission": "people.students.read",
+        "tags": [
+          "teacher-courses"
+        ],
+        "summary": "How a course is going",
+        "description": "For a course the caller can read, over the caller's own active classes.\n",
+        "parameters": [
+          {
+            "name": "classId",
+            "in": "query",
+            "required": false,
+            "description": "One class alone. 404 when it is not one of the caller's classes that have the course.",
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseProgress"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/teacher/courses/{id}/preview": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdPath"
+        }
+      ],
+      "get": {
+        "operationId": "previewCourse",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "course"
+          }
+        ],
+        "x-permission": "content.tests.write",
+        "tags": [
+          "teacher-courses"
+        ],
+        "summary": "A course as a student finds it",
+        "description": "For anyone who can read the course, published or not. Its draft lessons\nare left out.\n",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoursePreview"
+                }
+              }
+            }
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -39556,6 +40680,170 @@
         }
       }
     },
+    "/app/courses": {
+      "get": {
+        "operationId": "listStudentCourses",
+        "x-permission": "learning.take_tests",
+        "tags": [
+          "student-courses"
+        ],
+        "summary": "The student's courses",
+        "description": "The published courses of their active classes: those with lessons left\nfirst, then by title.\n",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/StudentCourseCard"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/courses/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdPath"
+        }
+      ],
+      "get": {
+        "operationId": "getStudentCourse",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "course"
+          }
+        ],
+        "x-permission": "learning.take_tests",
+        "tags": [
+          "student-courses"
+        ],
+        "summary": "One course, and what of it is open",
+        "description": "What has opened to a student stays open: a lesson published later, or a\nstart day moved later, closes nothing they had reached. 404 unless an\nactive class of theirs has the course and it is published.\n",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudentCourse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/app/lessons/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdPath"
+        }
+      ],
+      "get": {
+        "operationId": "getStudentLesson",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "lesson"
+          }
+        ],
+        "x-permission": "learning.take_tests",
+        "tags": [
+          "student-courses"
+        ],
+        "summary": "One lesson",
+        "description": "Reading it changes nothing. 404 for a draft and for a lesson of a course\nthat `getStudentCourse` does not give the student.\n",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudentLesson"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/LessonLocked"
+          }
+        }
+      }
+    },
+    "/app/lessons/{id}/complete": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdPath"
+        }
+      ],
+      "post": {
+        "operationId": "completeLesson",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "lesson"
+          }
+        ],
+        "x-permission": "learning.take_tests",
+        "tags": [
+          "student-courses"
+        ],
+        "summary": "Mark a lesson as done",
+        "description": "For a reading, a video or a recording; any other kind answers 400. A\nflashcards lesson is done when each of its words has been graded once, and\na test lesson when the test is handed in. Doing it again changes nothing\nand answers the same. Nothing takes it back.\n",
+        "responses": {
+          "200": {
+            "description": "Done, now or before.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonCompleted"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/LessonLocked"
+          }
+        }
+      }
+    },
     "/app/media/{assetId}/url": {
       "parameters": [
         {
@@ -39581,7 +40869,7 @@
           "take-test"
         ],
         "summary": "Mint a short-lived signed URL",
-        "description": "10-minute signature, minted per request (§11.2). A student may only mint\na URL for an asset reachable from an attempt they own — checked against\nthe version questions, not by asset id alone — or for the recording of\na word in a list one of their classes practises.\n\nThe client fetches this **before** enabling the play button, never inside\nthe click handler: iOS Safari requires `.play()` to run synchronously in\nthe gesture, so awaiting anything first would break playback (§11.3).\n",
+        "description": "10-minute signature, minted per request (§11.2). A student may only mint\na URL for an asset reachable from an attempt they own — checked against\nthe version questions, not by asset id alone — or for the recording of\na word in a list one of their classes practises, or for what a lesson\nopen to them plays, shows or practises.\n\nThe client fetches this **before** enabling the play button, never inside\nthe click handler: iOS Safari requires `.play()` to run synchronously in\nthe gesture, so awaiting anything first would break playback (§11.3).\n",
         "responses": {
           "200": {
             "description": "OK",

@@ -71,6 +71,26 @@ type Repository interface {
 
 	// Taken is the lesson's course as the student has it.
 	Taken(ctx context.Context, studentID, lessonID string) (Taken, error)
+	// StudentCourses is the published courses of the student's active classes, by
+	// title, each once and without its Lessons.
+	StudentCourses(ctx context.Context, studentID string) ([]StudentCourse, error)
+	// StudentCourse is ErrCourseNotFound for a course StudentCourses leaves out.
+	StudentCourse(ctx context.Context, studentID, courseID string) (StudentCourse, error)
+	// StudentLesson is a published lesson, whole, with its course and, for a test
+	// lesson, the assignment that delivers it to the student, if one does. It is
+	// ErrLessonNotFound when the student has no such course, and does not ask
+	// whether the lesson is open.
+	StudentLesson(ctx context.Context, studentID, lessonID string) (course StudentCourse, lesson Lesson, assignmentID string, err error)
+	// CompleteLesson keeps the first moment the student finished the lesson.
+	CompleteLesson(ctx context.Context, studentID, lessonID string, at time.Time) error
+	// LessonsShowing is the published lessons that play or show the file, or
+	// practise a word with that recording, in courses the student takes.
+	LessonsShowing(ctx context.Context, studentID, assetID string) ([]string, error)
+
+	// Followed is the caller's classes that have the course, by name with the
+	// archived ones last, or classID alone, which is ErrClassNotFound when it is
+	// not one of them.
+	Followed(ctx context.Context, scope access.Scope, courseID, classID string) (Followed, error)
 
 	// ExtendWindows gives AssignmentWindow more to every assignment of a test
 	// lesson that is open with less than WindowMargin left, while a class it

@@ -96,7 +96,10 @@ func (p *Postgres) fillCards(ctx context.Context, filter domain.CourseFilter, ca
 	const lessons = `app.course_lessons l JOIN app.course_units u ON u.id = l.unit_id AND u.course_id = k.id AND l.status = 'published'`
 	var students, published, done int
 	rows, err = p.Query(ctx, `SELECT k.id::text, (SELECT count(*) FROM `+takers("k.id", 1)+` s), (SELECT count(*) FROM `+lessons+`),
-		       (SELECT count(*) FROM `+lessons+` JOIN app.lesson_progress g ON g.lesson_id = l.id WHERE g.student_id IN `+takers("k.id", 1)+`)
+		       (SELECT count(*) FROM `+lessons+` CROSS JOIN `+takers("k.id", 1)+` s
+		         WHERE EXISTS (SELECT 1 FROM app.lesson_progress g WHERE g.lesson_id = l.id AND g.student_id = s.id)
+		            OR EXISTS (SELECT 1 FROM app.assignments a JOIN app.attempts at ON at.assignment_id = a.id AND at.student_id = s.id
+		                        WHERE a.course_lesson_id = l.id AND `+handedIn+`))
 		  FROM unnest($2::uuid[]) k(id)`, filter.UserID, ids)
 	if err != nil {
 		return fmt.Errorf("courses: completion: %w", err)
