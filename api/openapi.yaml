@@ -9458,7 +9458,8 @@ components:
       type: string
       enum: [owner, edit, use]
       description: |
-        What the caller may do with a test or a question set (D4). `owner` is
+        What the caller may do with a test, a question set, a word list or a
+        course (D4). `owner` is
         the content's owner, and anyone holding `scope.all`; `edit` and `use`
         are a share's two levels, Can edit and Can use. A client tells the
         owner from `owner.id`, never from this, because `scope.all` reads as
@@ -9477,6 +9478,11 @@ components:
         right gets `403` with `SHARE_READ_ONLY` (a use grant writing) or
         `SHARE_OWNER_ONLY` (an owner's action).
 
+        A caller who can read a course also reads, as `use`, the word lists of
+        its published flashcards lessons and the published versions of its
+        published lessons' tests, and may assign both. A test's draft stays
+        closed to them, as `404`.
+
     PersonRef:
       type: object
       description: A person named by an id and a display name, as a line of a page shows them.
@@ -9488,7 +9494,7 @@ components:
 
     ShareKind:
       type: string
-      enum: [test, question_set]
+      enum: [test, question_set, word_list, course]
       description: What a share gives. Later releases add values; a client treats an unknown one as a row it cannot open.
 
     ShareAccess:
@@ -9552,7 +9558,7 @@ components:
         kind: { $ref: '#/components/schemas/ShareKind' }
         resourceId:
           $ref: '#/components/schemas/Uuid'
-          description: The test or the question set, as `kind` says.
+          description: The test, question set, word list or course, as `kind` says.
         granteeIds:
           type: array
           minItems: 1
@@ -9619,24 +9625,26 @@ components:
         shareId: { $ref: '#/components/schemas/Uuid' }
         kind: { $ref: '#/components/schemas/ShareKind' }
         resourceId: { $ref: '#/components/schemas/Uuid' }
-        name: { type: string, description: "The test's title or the set's name, read now." }
+        name: { type: string, description: "The title or the name of what is shared, read now." }
         owner: { $ref: '#/components/schemas/SharedWithMeOwner' }
         access: { $ref: '#/components/schemas/ShareAccess' }
         sharedAt: { $ref: '#/components/schemas/Timestamp' }
         questionCount:
           type: [integer, 'null']
           minimum: 0
-          description: A question set's live questions; `null` for a test.
+          description: A question set's live questions; `null` for any other kind.
 
     SharedWithMeCounts:
       type: object
       description: Live grants to the caller per tab, before `kind` and with `q`.
-      required: [all, test, questionSet]
+      required: [all, test, questionSet, wordList, course]
       additionalProperties: false
       properties:
         all: { type: integer, minimum: 0 }
         test: { type: integer, minimum: 0 }
         questionSet: { type: integer, minimum: 0 }
+        wordList: { type: integer, minimum: 0 }
+        course: { type: integer, minimum: 0 }
 
     # --------------------------------------------------------------- courses
 
@@ -9837,6 +9845,10 @@ components:
 
     LessonTest:
       type: object
+      description: |
+        The test of a test lesson. One with no published version, as the copy of
+        a course has at first, has no question to count, and the lesson's
+        `missing` is `test` until it is published.
       required: [id, title, questionCount]
       additionalProperties: false
       properties:
@@ -13969,6 +13981,29 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /teacher/word-lists/{id}/copy:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    post:
+      operationId: copyWordList
+      x-resource:
+        - { in: path, name: id, kind: word-list }
+      x-permission: content.questions.write
+      tags: [teacher-vocabulary]
+      summary: Make a copy of a word list the caller can read
+      description: |
+        "Make a copy" (D4): a new list of the caller's with the same words, in
+        order. Recordings are shared by reference. Classes, what students have
+        practised and grants are not copied. The copy is named as
+        `duplicateTest` names its copies. Audited as `share.copied`.
+      responses:
+        '201':
+          description: Copied.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WordList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /teacher/word-lists/{id}/import:
     parameters: [{ $ref: '#/components/parameters/IdPath' }]
     post:
@@ -14583,6 +14618,32 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /teacher/courses/{id}/copy:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    post:
+      operationId: copyCourse
+      x-resource:
+        - { in: path, name: id, kind: course }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Make a copy of a course the caller can read
+      description: |
+        "Make a copy" (D4): a draft course of the caller's with the same units
+        and lessons, and a copy of every word list and test its lessons use, each
+        copied once. Files are shared by reference. Lessons keep their status,
+        except that a test lesson is a draft until its copied test, a draft too,
+        is published. Classes, progress and grants are not copied. The copies are
+        named as `duplicateTest` names its copies. Audited as `share.copied`, one
+        row for each copy.
+      responses:
+        '201':
+          description: Copied.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Course' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /teacher/courses/{id}/publish:
     parameters: [{ $ref: '#/components/parameters/IdPath' }]
@@ -15204,11 +15265,10 @@ paths:
         - { in: query, name: resourceId, kind: test }
       x-permission: content.share
       tags: [teacher-sharing]
-      summary: Who has access to a test or a set
+      summary: Who has access to a test, a set, a word list or a course
       description: |
         The share dialog's "People with access". For the owner and
-        `scope.all`. `resourceId` names a test or a question set, as `kind`
-        says; the isolation suite runs it once per kind.
+        `scope.all`. `resourceId` names what `kind` says; the isolation suite runs it once per kind.
       parameters:
         - name: kind
           in: query
@@ -15238,7 +15298,7 @@ paths:
         - { in: body, name: /granteeIds/-, kind: none }
       x-permission: content.share
       tags: [teacher-sharing]
-      summary: Share a test or a set with colleagues
+      summary: Share a test, a set, a word list or a course with colleagues
       description: |
         For the owner and `scope.all`; a recipient never shares further (D4).
         Grants each recipient that qualifies and skips the others with a
