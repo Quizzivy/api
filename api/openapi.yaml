@@ -69,7 +69,7 @@ info:
       `section`, `question`, `version-question`, `version-recording`,
       `question-group`, `media`, `import`, `import-source`, `class`,
       `assignment`, `attempt`, `student`, `notification`, `override`,
-      `question-set`, `word-list`, `word`, `share`, `messaging-peer`,
+      `question-set`, `word-list`, `word`, `lesson`, `share`, `messaging-peer`,
       `messaging-colleague`, `attachment`, `session` or `session-series`. A `share` is
       a grant (`ShareGrant.id`), which its content's owner and its recipient
       can name. A `messaging-peer` is a student a staff member may read a
@@ -230,6 +230,10 @@ tags:
       after it was sent, and sooner when the person asks.
   - name: student
     description: The student console, with its classes, assigned tests, results and settings.
+  - name: student-flashcards
+    description: |
+      Flashcards (R10): what a student has to practise today, the cards of a
+      session, and each grade they give.
   - name: take-test
     description: Taking a test, from starting or resuming an attempt to saving answers, submitting and the integrity beacon.
   - name: student-messages
@@ -9711,6 +9715,130 @@ components:
                 enum: [not_in_list, already_in_target, target_full]
                 description: '`not_in_list` — the list does not hold it. The other two are a move the target list refused.'
 
+    Flashcard:
+      type: object
+      description: |
+        A word as a student practises it. Nothing here tells what other students
+        know, whose list it is or who else has it.
+      required: [wordId, term, partOfSpeech, meaning, example, audioAssetId, isNew, intervals]
+      additionalProperties: false
+      properties:
+        wordId: { $ref: '#/components/schemas/Uuid' }
+        term: { type: string, minLength: 1, maxLength: 120 }
+        partOfSpeech: { oneOf: [{ $ref: '#/components/schemas/PartOfSpeech' }, { type: 'null' }] }
+        meaning: { type: [string, 'null'], maxLength: 300 }
+        example: { type: [string, 'null'], maxLength: 500 }
+        audioAssetId:
+          type: [string, 'null']
+          format: uuid
+          description: |
+            The word's recording, for `getMediaUrl`. A client reads the word with the
+            browser's own voice when there is none.
+        isNew: { type: boolean, description: The student has never graded it. }
+        intervals: { $ref: '#/components/schemas/FlashcardIntervals' }
+
+    FlashcardIntervals:
+      type: object
+      description: |
+        In how many days the card comes back after each grade. After `again` it
+        comes back within the session, a minute later.
+      required: [hard, good, easy]
+      additionalProperties: false
+      properties:
+        hard: { type: integer, minimum: 1, maximum: 365 }
+        good: { type: integer, minimum: 1, maximum: 365 }
+        easy: { type: integer, minimum: 1, maximum: 365 }
+
+    FlashcardGrade:
+      type: string
+      enum: [again, hard, good, easy]
+      description: How well the student remembered the word.
+
+    FlashcardsHome:
+      type: object
+      description: |
+        What the student has to practise, over the lists their active classes
+        have. A day is the student's own, in their time zone.
+      required: [dueToday, minutes, nextDue, lists, streak]
+      additionalProperties: false
+      properties:
+        dueToday:
+          type: object
+          required: [total, review, new]
+          additionalProperties: false
+          properties:
+            total: { type: integer, minimum: 0 }
+            review: { type: integer, minimum: 0, description: Words met before that are due before the day ends. }
+            new: { type: integer, minimum: 0, description: What is left of today's new words. }
+        minutes: { type: integer, minimum: 0, description: "About how long today's words take, at 20 seconds each." }
+        nextDue:
+          description: The next day with words due. Set only when nothing is due today and some word will be.
+          oneOf:
+            - type: object
+              required: ['on', count]
+              additionalProperties: false
+              properties:
+                'on': { $ref: '#/components/schemas/LocalDate' }
+                count: { type: integer, minimum: 1 }
+            - type: 'null'
+        lists:
+          type: array
+          description: One entry for each list of each class, by class and then by list.
+          items: { $ref: '#/components/schemas/FlashcardList' }
+        streak:
+          type: object
+          required: [current, week]
+          additionalProperties: false
+          properties:
+            current: { type: integer, minimum: 0, description: "Days practised in a row, ending today or yesterday." }
+            week:
+              type: array
+              minItems: 7
+              maxItems: 7
+              description: This week, Monday to Sunday.
+              items:
+                type: object
+                required: [date, practised]
+                additionalProperties: false
+                properties:
+                  date: { $ref: '#/components/schemas/LocalDate' }
+                  practised: { type: boolean }
+
+    FlashcardList:
+      type: object
+      description: A list one of the student's classes has. A list two classes have is there twice with the same figures.
+      required: [id, name, class, words, known, due]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string }
+        class: { $ref: '#/components/schemas/PersonRef' }
+        words: { type: integer, minimum: 0, maximum: 2000 }
+        known: { type: integer, minimum: 0, description: The words whose interval is at least seven days and whose last grade was not `again`. }
+        due: { type: integer, minimum: 0, description: "Today's words of this list, met and new together." }
+
+    FlashcardSession:
+      type: object
+      required: [cards, remaining]
+      additionalProperties: false
+      properties:
+        cards:
+          type: array
+          maxItems: 50
+          description: The words met before first, the longest due first; then the new ones in their list's order.
+          items: { $ref: '#/components/schemas/Flashcard' }
+        remaining: { type: integer, minimum: 0, description: Words to practise now that did not fit in `cards`. }
+
+    FlashcardReviewed:
+      type: object
+      description: When a graded word comes back.
+      required: [dueAt, intervalDays, known]
+      additionalProperties: false
+      properties:
+        dueAt: { $ref: '#/components/schemas/Timestamp' }
+        intervalDays: { type: integer, minimum: 0, maximum: 365, description: 0 after `again`. }
+        known: { type: boolean }
+
     # ---------------------------------------------------------- question sets
 
     QuestionSetSummary:
@@ -13515,6 +13643,110 @@ paths:
                 properties:
                   items: { type: array, items: { $ref: '#/components/schemas/WordListClass' } }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: addWordListClasses
+      x-resource:
+        - { in: path, name: id, kind: word-list }
+        - { in: body, name: /classIds/-, kind: class }
+      x-permission: teaching.assignments.write
+      tags: [teacher-vocabulary]
+      summary: Give a list to classes
+      description: |
+        For anyone who can read the list, and for their own classes. Every class
+        named starts with the same settings. One that has the list already keeps its
+        own, and no other class changes. Either every class gets the list or none
+        does. Audited as `word_list.class_added`, once for each class that got it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [classIds, newWordsPerDay, dailyReminder]
+              additionalProperties: false
+              properties:
+                classIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  uniqueItems: true
+                  items: { $ref: '#/components/schemas/Uuid' }
+                newWordsPerDay: { type: integer, enum: [5, 10, 15, 20] }
+                dailyReminder: { type: boolean }
+      responses:
+        '200':
+          description: The named classes as they now are with the list, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                additionalProperties: false
+                properties:
+                  items: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/WordListClass' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`CLASS_ARCHIVED` — one of the classes is archived; restore it first.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /teacher/word-lists/{id}/classes/{classId}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - name: classId
+        in: path
+        required: true
+        description: One of the caller's classes that have the list. Any other answers 404.
+        schema: { $ref: '#/components/schemas/Uuid' }
+    patch:
+      operationId: updateWordListClass
+      x-resource:
+        - { in: path, name: id, kind: word-list }
+        - { in: path, name: classId, kind: class }
+      x-permission: teaching.assignments.write
+      tags: [teacher-vocabulary]
+      summary: Change how one class practises a list
+      description: |
+        For that class alone. Audited as `word_list.class_updated`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                newWordsPerDay: { type: integer, enum: [5, 10, 15, 20] }
+                dailyReminder: { type: boolean }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WordListClass' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: removeWordListClass
+      x-resource:
+        - { in: path, name: id, kind: word-list }
+        - { in: path, name: classId, kind: class }
+      x-permission: teaching.assignments.write
+      tags: [teacher-vocabulary]
+      summary: Take a list away from one class
+      description: |
+        Its students keep what they know of the words, and find it again if a class
+        of theirs gets the list later. Audited as `word_list.class_removed`.
+      responses:
+        '204': { description: Removed. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /teacher/word-lists/{id}/classes/{classId}/students:
@@ -21038,6 +21270,99 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /app/flashcards:
+    get:
+      operationId: getFlashcards
+      x-permission: learning.take_tests
+      tags: [student-flashcards]
+      summary: What the student has to practise
+      description: |
+        Over the lists of the active classes the student is in. New words arrive at
+        the class's daily number, in the list's order. With one list in two classes
+        the larger number counts, not the sum. Words met before are never capped.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlashcardsHome' }
+
+  /app/flashcards/session:
+    get:
+      operationId: getFlashcardSession
+      x-resource:
+        - { in: query, name: listId, kind: word-list }
+        - { in: query, name: lessonId, kind: lesson }
+      x-permission: learning.take_tests
+      tags: [student-flashcards]
+      summary: The cards to practise now
+      description: |
+        At most 50, over every list of the student's unless one is named. Reading
+        writes nothing, so a card comes back until it is graded.
+      parameters:
+        - name: listId
+          in: query
+          required: false
+          description: This list alone. 404 unless a class of the student's has it.
+          schema: { $ref: '#/components/schemas/Uuid' }
+        - name: lessonId
+          in: query
+          required: false
+          description: |
+            The list of a flashcards lesson that is open to the student. The daily
+            number of new words does not hold there. Not together with `listId`.
+          schema: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlashcardSession' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /app/flashcards/reviews:
+    post:
+      operationId: reviewFlashcard
+      x-resource:
+        - { in: body, name: /wordId, kind: word }
+        - { in: body, name: /lessonId, kind: lesson }
+        - { in: body, name: /reviewId, kind: none }
+      x-permission: learning.take_tests
+      tags: [student-flashcards]
+      summary: Grade a word
+      description: |
+        The server works out when the word comes back; the client sends the grade
+        alone. The day counts as practised in the student's time zone.
+
+        `reviewId` is made by the client, one for each grade. Sending the same one
+        again answers as the first time and changes nothing, so a grade that may not
+        have arrived can be sent again.
+
+        With `lessonId`, the grade that leaves no word of the lesson's list ungraded
+        also completes the lesson.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reviewId, wordId, grade]
+              additionalProperties: false
+              properties:
+                reviewId: { $ref: '#/components/schemas/Uuid' }
+                wordId: { $ref: '#/components/schemas/Uuid' }
+                grade: { $ref: '#/components/schemas/FlashcardGrade' }
+                lessonId: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '200':
+          description: Graded, now or the first time this `reviewId` came.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlashcardReviewed' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /app/media/{assetId}/url:
     parameters:

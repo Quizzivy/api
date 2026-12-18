@@ -205,6 +205,14 @@ func freshWordList(_ *iso, own *party) *party {
 	return own.with("word-list", id(own.c.must(http.StatusCreated, http.MethodPost, "/teacher/word-lists", map[string]any{"name": "Danh sách dùng một lần"})))
 }
 
+func freshGivenList(x *iso, own *party) *party {
+	own = freshWordList(x, own)
+	own.c.must(http.StatusOK, http.MethodPost, "/teacher/word-lists/"+own.id("word-list")+"/classes", map[string]any{
+		"classIds": []any{own.id("class")}, "newWordsPerDay": 5, "dailyReminder": false,
+	})
+	return own
+}
+
 func freshWord(_ *iso, own *party) *party {
 	return own.with("word", id(own.c.must(http.StatusCreated, http.MethodPost, "/teacher/word-lists/"+own.id("word-list")+"/words", map[string]any{
 		"term": "dùng một lần " + uuid.NewString(),
@@ -352,6 +360,8 @@ const (
 
 	anyTeacher = "names no owned resource: any teacher the directory returns is a valid recipient, and a recipient who is not answers 201 with a skip code (NOT_A_TEACHER for a missing account), so the slot is kind none and never substituted"
 
+	notBesideAList     = "a session names a list or a lesson, never both, so the other variant tries this one"
+	noLessonYet        = "no lesson is open to a student before T-R10.9, so every lesson answers 404; give the student one there"
 	reportedPerStudent = "answers 200 and reports each student it cannot reset as NOT_FOUND, another teacher's as a missing one's; the bulk reset flow test proves the rows stay untouched"
 	budgetSpent        = "the third call in a minute is refused 429 (two a minute per user), so the caller's own id cannot be tried here; the bulk reset flow test resets the caller's own students beside another teacher's in one batch"
 )
@@ -518,6 +528,9 @@ func isolationCases() map[string]isoCase {
 		"getWordListStats":     {},
 		"listWordListClasses":  {},
 		"listWordListStudents": {},
+		"addWordListClasses":   {body: fixed(map[string]any{"classIds": []any{""}, "newWordsPerDay": 10, "dailyReminder": true})},
+		"updateWordListClass":  {body: fixed(map[string]any{"dailyReminder": false})},
+		"removeWordListClass":  {fresh: freshGivenList},
 
 		"searchTeacherDirectory": {query: map[string]string{"q": "lan"}},
 		"listShares": {each: []isoCase{
@@ -659,6 +672,27 @@ func isolationCases() map[string]isoCase {
 		"recordGroupAudioPlay": {student: true, body: func(_ *iso, own *party, _ string) any {
 			return map[string]any{"recordingId": "", "playId": uuid.NewString(), "sessionId": own.session}
 		}},
+		"getFlashcards": {student: true},
+		"getFlashcardSession": {each: []isoCase{
+			{
+				student: true, omit: []string{"lessonId"},
+				excuse: map[string]string{"query lessonId": notBesideAList}, blind: map[string]string{"query lessonId": notBesideAList},
+			},
+			{
+				student: true, omit: []string{"listId"},
+				blind: map[string]string{"query listId": notBesideAList, "query lessonId": noLessonYet},
+			},
+		}},
+		"reviewFlashcard": {
+			student: true, blind: map[string]string{"body /lessonId": noLessonYet},
+			body: func(_ *iso, _ *party, slot string) any {
+				body := map[string]any{"reviewId": uuid.NewString(), "wordId": "", "grade": "good"}
+				if slot == "/lessonId" {
+					body["lessonId"] = ""
+				}
+				return body
+			},
+		},
 		"submitAttempt":    {student: true, body: session(map[string]any{"reason": "manual"})},
 		"getAttemptResult": {student: true},
 		"getMediaUrl":      {student: true},

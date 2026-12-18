@@ -111,18 +111,23 @@ func (p *Postgres) practisingClass(ctx context.Context, scope access.Scope, list
 
 // Classes returns the caller's classes that practise the list, by name.
 func (p *Postgres) Classes(ctx context.Context, scope access.Scope, listID string, now time.Time) ([]domain.ClassProgress, error) {
-	list, err := getList(ctx, p, scope, listID)
+	return classesOf(ctx, p, scope, listID, nil, now)
+}
+
+func classesOf(ctx context.Context, q db.Querier, scope access.Scope, listID string, only []string, now time.Time) ([]domain.ClassProgress, error) {
+	list, err := getList(ctx, q, scope, listID)
 	if err != nil {
 		return nil, err
 	}
-	classes, err := db.QueryMany(ctx, p, `SELECT c.id::text, c.name, f.new_words_per_day, f.daily_reminder, s.students, s.practised, s.known
+	classes, err := db.QueryMany(ctx, q, `SELECT c.id::text, c.name, f.new_words_per_day, f.daily_reminder, s.students, s.practised, s.known
 		  FROM `+practisingClasses("$1::uuid", 2)+`
 		  CROSS JOIN LATERAL (
 		    SELECT count(*) AS students, count(*) FILTER (WHERE `+fmt.Sprintf(practisedThisWeek, "$3")+`) AS practised,
 		           coalesce(sum((SELECT count(*) FROM app.words w JOIN app.word_reviews r ON r.word_id = w.id AND `+known+`
 		             WHERE w.list_id = $1::uuid AND r.student_id = u.id)), 0)::int AS known
 		      FROM (VALUES (c.id)) k(id) JOIN `+joinedMembers("k.id")+`) s
-		 ORDER BY c.name, c.id`, []any{listID, opt.String(scope.UserID), now}, func(rows pgx.Rows) (domain.ClassProgress, error) {
+		 WHERE $4::uuid[] IS NULL OR c.id = ANY($4::uuid[])
+		 ORDER BY c.name, c.id`, []any{listID, opt.String(scope.UserID), now, only}, func(rows pgx.Rows) (domain.ClassProgress, error) {
 		var class domain.ClassProgress
 		var knows int
 		err := rows.Scan(&class.Class.ID, &class.Class.Name, &class.NewWordsPerDay, &class.DailyReminder,

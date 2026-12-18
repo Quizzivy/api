@@ -1,6 +1,7 @@
-// Package application is the vocabulary module's use cases (T-R10.4): a
+// Package application is the vocabulary module's use cases (T-R10.4, T-R10.5): a
 // teacher's word lists and their words, adding words from a file or a pasted
-// text, and how the teacher's classes are doing with a list.
+// text, the classes that practise a list and how they are doing, and a
+// student's flashcards.
 package application
 
 import (
@@ -31,6 +32,10 @@ type Commands struct {
 	UpdateWord  cqrs.CommandHandler[command.UpdateWord, domain.Word]
 	DeleteWord  cqrs.CommandHandler[command.DeleteWord, cqrs.Nothing]
 	BulkWords   cqrs.CommandHandler[command.BulkWords, domain.BulkResult]
+	AddClasses  cqrs.CommandHandler[command.AddClasses, []domain.ClassProgress]
+	UpdateClass cqrs.CommandHandler[command.UpdateClass, domain.ClassProgress]
+	RemoveClass cqrs.CommandHandler[command.RemoveClass, cqrs.Nothing]
+	Review      cqrs.CommandHandler[command.Review, domain.Scheduled]
 }
 
 // Queries are the module's reads.
@@ -41,6 +46,8 @@ type Queries struct {
 	Stats    cqrs.QueryHandler[query.Stats, domain.ListStats]
 	Classes  cqrs.QueryHandler[query.Classes, []domain.ClassProgress]
 	Students cqrs.QueryHandler[query.Students, query.StudentPage]
+	Home     cqrs.QueryHandler[query.Home, domain.PracticeHome]
+	Session  cqrs.QueryHandler[query.Session, domain.Session]
 }
 
 // New builds the application over repo. Until WithRecordings no word can be
@@ -57,6 +64,10 @@ func New(repo domain.Repository) *Application {
 			UpdateWord:  command.UpdateWordHandler{Service: service},
 			DeleteWord:  command.DeleteWordHandler{Service: service},
 			BulkWords:   command.BulkWordsHandler{Service: service},
+			AddClasses:  command.AddClassesHandler{Service: service},
+			UpdateClass: command.UpdateClassHandler{Service: service},
+			RemoveClass: command.RemoveClassHandler{Service: service},
+			Review:      command.ReviewHandler{Service: service},
 		},
 		Queries: Queries{
 			Lists:    query.ListsHandler{Service: service},
@@ -65,6 +76,8 @@ func New(repo domain.Repository) *Application {
 			Stats:    query.StatsHandler{Service: service},
 			Classes:  query.ClassesHandler{Service: service},
 			Students: query.StudentsHandler{Service: service},
+			Home:     query.HomeHandler{Service: service},
+			Session:  query.SessionHandler{Service: service},
 		},
 		service: service,
 	}
@@ -73,6 +86,12 @@ func New(repo domain.Repository) *Application {
 // WithRecordings lets a word be given a recording that recordings can read.
 func (a *Application) WithRecordings(recordings ports.Recordings) *Application {
 	a.service.Recordings = recordings
+	return a
+}
+
+// WithLessons lets a student practise and grade within a flashcards lesson.
+func (a *Application) WithLessons(lessons ports.Lessons) *Application {
+	a.service.Lessons = lessons
 	return a
 }
 

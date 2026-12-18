@@ -18,6 +18,11 @@ var (
 	// ErrClassNotFound is a class that is not one of the caller's that have the
 	// list.
 	ErrClassNotFound = errors.New("vocabulary: no such class has the list")
+	// ErrClassArchived is a list given to an archived class.
+	ErrClassArchived = errors.New("vocabulary: the class is archived")
+	// ErrLessonNotFound is a lesson that is missing, not a flashcards lesson or
+	// not open to the student, answered alike.
+	ErrLessonNotFound = errors.New("vocabulary: lesson not found")
 	// ErrReadOnly is a change by a caller who may read the list but not edit it.
 	ErrReadOnly = errors.New("vocabulary: the list can be read but not changed")
 	// ErrOwnerOnly is an owner's action by a caller who holds a grant.

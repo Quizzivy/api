@@ -83,4 +83,31 @@ type Repository interface {
 	Stats(ctx context.Context, scope access.Scope, listID, classID string) (ListStats, error)
 	Classes(ctx context.Context, scope access.Scope, listID string, now time.Time) ([]ClassProgress, error)
 	Students(ctx context.Context, scope access.Scope, filter StudentFilter, now time.Time) ([]StudentProgress, paging.Page, error)
+
+	// AddClasses gives a list the caller can read to classes they teach, and
+	// answers those classes. One that has it keeps its settings. Nothing is
+	// given when a class is ErrClassNotFound or ErrClassArchived.
+	AddClasses(ctx context.Context, w Write, listID string, classIDs []string, settings ClassSettings) ([]ClassProgress, error)
+	UpdateClass(ctx context.Context, w Write, listID, classID string, settings ClassSettings) (ClassProgress, error)
+	// RemoveClass takes the list away from the class; its students keep their
+	// reviews.
+	RemoveClass(ctx context.Context, w Write, listID, classID string) error
+
+	Practice
+}
+
+// Practice keeps what each student knows. A student practises the live lists of
+// the classes they are in that are not archived.
+type Practice interface {
+	Home(ctx context.Context, studentID string, now time.Time) (PracticeHome, error)
+	// Session is the cards of every list of the student's, or of listID alone,
+	// which is ErrListNotFound when it is not one of them.
+	Session(ctx context.Context, studentID, listID string, now time.Time) (Session, error)
+	// LessonSession is the cards of a flashcards lesson's list, every word the
+	// student has not met among them.
+	LessonSession(ctx context.Context, studentID, listID string, now time.Time) (Session, error)
+	// Review grades a word of one of the student's lists, or of lessonListID when
+	// the grade names a lesson, and is ErrWordNotFound for any other. A grade
+	// sent again answers as it first did.
+	Review(ctx context.Context, grade Graded, lessonListID string) (Scheduled, error)
 }
