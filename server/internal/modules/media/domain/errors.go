@@ -6,15 +6,26 @@ import (
 )
 
 var (
-	ErrUnsupportedType = errors.New("media: not an audio or image file we accept")
-	ErrUnmeasurable    = errors.New("media: the audio's duration cannot be read")
+	ErrUnsupportedType = errors.New("media: not an audio, image or video file we accept")
+	ErrUnmeasurable    = errors.New("media: the file's duration cannot be read")
 	ErrTooLarge        = errors.New("media: file is larger than the limit")
-	ErrTooLong         = errors.New("media: audio is longer than the limit")
+	ErrTooLong         = errors.New("media: the file is longer than the limit")
 )
 
 // ErrImageTooLarge is ErrTooLarge for a file identified as an image and over
 // the image limit, so the refusal can name that limit.
 var ErrImageTooLarge = fmt.Errorf("%w: an image over the image limit", ErrTooLarge)
+
+// ErrVideoTooLarge and ErrVideoTooLong are ErrTooLarge and ErrTooLong for a
+// video, so the refusal can name the video's own limits.
+var (
+	ErrVideoTooLarge = fmt.Errorf("%w: a video over the video limit", ErrTooLarge)
+	ErrVideoTooLong  = fmt.Errorf("%w: a video over the video limit", ErrTooLong)
+)
+
+// ErrUploadBusy refuses an upload larger than audio may be while this process
+// already takes one; nothing is wrong with the file.
+var ErrUploadBusy = errors.New("media: another large video is being uploaded")
 
 // ErrQuotaExceeded refuses a file that would take its owner's library past the quota.
 var ErrQuotaExceeded = errors.New("media: the owner's library would exceed its quota")

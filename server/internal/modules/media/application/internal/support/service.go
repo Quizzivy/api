@@ -17,10 +17,14 @@ type Service struct {
 	Object ports.ObjectStore
 	Probe  ports.AudioProbe
 	Images ports.ImageProbe
+	Videos ports.VideoProbe
 	Now    func() time.Time
 	TTL    time.Duration
 	Quota  int64
 	Limits *limits.Reader
+	// large holds the one upload this process takes that is larger than audio
+	// may be, so that a few at once cannot fill the disk they wait on.
+	large chan struct{}
 }
 
 // Bounds returns what one owner's library may hold and what every stored file
@@ -52,13 +56,20 @@ func (s *Service) WithLimits(reader limits.Reader) *Service {
 }
 
 func NewService(repo domain.Repository, object ports.ObjectStore, probe ports.AudioProbe) *Service {
-	return &Service{Repo: repo, Object: object, Probe: probe, Now: time.Now, TTL: DefaultSignedURLTTL, Quota: domain.DefaultOwnerQuotaBytes}
+	return &Service{Repo: repo, Object: object, Probe: probe, Now: time.Now, TTL: DefaultSignedURLTTL, Quota: domain.DefaultOwnerQuotaBytes, large: make(chan struct{}, 1)}
 }
 
 // WithImageProbe sets what reads an image's pixel size at upload. Without
 // one, images are stored with no size.
 func (s *Service) WithImageProbe(images ports.ImageProbe) *Service {
 	s.Images = images
+	return s
+}
+
+// WithVideoProbe sets what tells a video from audio in the same container.
+// Without one no file is a video, and an MP4 is audio as before.
+func (s *Service) WithVideoProbe(videos ports.VideoProbe) *Service {
+	s.Videos = videos
 	return s
 }
 
@@ -97,6 +108,16 @@ func (s *Service) Identify(r io.ReaderAt, size int64) (domain.Kind, string, *int
 
 	if mime := SniffImage(head); mime != "" {
 		return domain.KindImage, mime, nil, nil
+	}
+
+	if s.Videos != nil {
+		mime, durationMs, ok, err := s.Videos.Video(r, size)
+		if err != nil {
+			return "", "", nil, err
+		}
+		if ok {
+			return domain.KindVideo, mime, &durationMs, nil
+		}
 	}
 
 	mime, durationMs, err := s.Probe.Audio(r, size)

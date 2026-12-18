@@ -38,6 +38,7 @@ func media(ctx context.Context, cfg config.Config, logger *slog.Logger, dbx db.C
 
 	app := mediaapp.New(repo, objects, adapters.AudioProbe{}).
 		WithImageProbe(adapters.ImageProbe{}).
+		WithVideoProbe(adapters.VideoProbe{}).
 		WithSignedURLTTL(cfg.SignedURLTTL).
 		WithOwnerQuota(int64(cfg.MediaOwnerQuotaMiB) << 20).
 		WithLimits(limits.Reader{DB: dbx, Env: cfg.Limits})

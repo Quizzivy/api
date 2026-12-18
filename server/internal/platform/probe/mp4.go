@@ -12,6 +12,13 @@ import (
 // zero; neither should turn an upload into an infinite loop.
 const maxAtoms = 4096
 
+// maxTracks bounds the tracks read when looking for a picture: a real file
+// holds a handful.
+const maxTracks = 64
+
+// errNoAtom is findAtom reaching the end of a level without the box.
+var errNoAtom = errors.New("no such atom")
+
 // mp4Duration finds moov/mvhd and computes duration / timescale.
 //
 // Only two atoms matter, but they can be anywhere: `moov` sits after `mdat` in
@@ -112,5 +119,5 @@ func findAtom(r io.ReaderAt, from, until int64, want string) (int64, int64, erro
 		}
 		offset += size
 	}
-	return 0, 0, fmt.Errorf("no %q atom", want)
+	return 0, 0, fmt.Errorf("%w: %q", errNoAtom, want)
 }

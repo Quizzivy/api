@@ -35,6 +35,13 @@ func (a *Application) WithImageProbe(images ports.ImageProbe) *Application {
 	return a
 }
 
+// WithVideoProbe sets what tells a video from audio; without one no upload is
+// a video.
+func (a *Application) WithVideoProbe(videos ports.VideoProbe) *Application {
+	a.service.WithVideoProbe(videos)
+	return a
+}
+
 // WithLimits sets where the usage limits are read: the library quota and the
 // centre's storage limit then come from them.
 func (a *Application) WithLimits(reader limits.Reader) *Application {

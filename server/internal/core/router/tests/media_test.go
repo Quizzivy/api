@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"quizzivy/internal/core/adapters"
 	"quizzivy/internal/core/router"
 	identitytoken "quizzivy/internal/modules/identity/application/token"
 	mediaapp "quizzivy/internal/modules/media/application"
@@ -82,12 +83,12 @@ func (m *mediaLibrary) TotalBytes(_ context.Context, in mediadomain.ListInput) (
 
 func (m *mediaLibrary) Facets(_ context.Context, in mediadomain.ListInput) (mediadomain.Facets, error) {
 	m.faceted = append(m.faceted, in)
-	return mediadomain.Facets{All: 8, Audio: 5, Image: 3, Unused: 1}, nil
+	return mediadomain.Facets{All: 8, Audio: 5, Image: 2, Video: 1, Unused: 1}, nil
 }
 
 func (m *mediaLibrary) Usage(_ context.Context, scope access.Scope) (mediadomain.Usage, error) {
 	m.usageOf = append(m.usageOf, scope)
-	return mediadomain.Usage{AudioBytes: 1_127_428_915, ImageBytes: 214_748_364}, nil
+	return mediadomain.Usage{AudioBytes: 1_127_428_915, ImageBytes: 214_748_364, VideoBytes: 99_614_720}, nil
 }
 
 func (m *mediaLibrary) QuestionCounts(context.Context, []string) (map[string]int, error) {
@@ -139,7 +140,7 @@ func cambridge() mediadomain.Asset {
 func mediaRouter(t *testing.T, issuer *identitytoken.Issuer) (http.Handler, *mediaLibrary) {
 	t.Helper()
 	library := &mediaLibrary{stored: cambridge()}
-	modules := router.Modules{Media: mediahttp.NewMedia(mediaapp.New(library, library, library))}
+	modules := router.Modules{Media: mediahttp.NewMedia(mediaapp.New(library, library, library).WithVideoProbe(adapters.VideoProbe{}))}
 	h, err := router.New(router.Deps{Modules: modules, Principals: rolePrincipals(), DB: fakeDB{}, Tokens: issuer},
 		slog.New(slog.NewTextHandler(io.Discard, nil)), []string{"https://app.quizzivy.com"}, "")
 	if err != nil {
@@ -250,7 +251,7 @@ func TestFramingPastTheBodyCapAnswersTheFiles413(t *testing.T) {
 	h, library := mediaRouter(t, issuer)
 
 	rec := streamUpload(t, h, issuer, "",
-		formPart{field: "note", bytes: 53 << 20},
+		formPart{field: "note", bytes: 96 << 20},
 		formPart{field: "file", filename: "sau-cung.mp3", bytes: 1024})
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("a body over the transport cap answered %d, want 413: %s", rec.Code, rec.Body.String())
@@ -428,19 +429,19 @@ func TestListMediaTakesItsFiltersFromTheQuery(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.Facets["all"] != 8 || body.Facets["audio"] != 5 || body.Facets["image"] != 3 || body.Facets["unused"] != 1 || len(body.Facets) != 4 {
+	if body.Facets["all"] != 8 || body.Facets["audio"] != 5 || body.Facets["image"] != 2 || body.Facets["video"] != 1 || body.Facets["unused"] != 1 || len(body.Facets) != 5 {
 		t.Errorf("facets = %v", body.Facets)
 	}
-	if body.Usage["audioBytes"] != 1_127_428_915 || body.Usage["imageBytes"] != 214_748_364 || body.Usage["quotaBytes"] != float64(mediadomain.DefaultOwnerQuotaBytes) || body.Usage["heldBytes"] != 0 || body.Usage["pendingBytes"] != 0 || len(body.Usage) != 5 {
+	if body.Usage["audioBytes"] != 1_127_428_915 || body.Usage["imageBytes"] != 214_748_364 || body.Usage["videoBytes"] != 99_614_720 || body.Usage["quotaBytes"] != float64(mediadomain.DefaultOwnerQuotaBytes) || body.Usage["heldBytes"] != 0 || body.Usage["pendingBytes"] != 0 || len(body.Usage) != 6 {
 		t.Errorf("usage = %v, want the library's bytes beside the default quota, with nothing held and nothing pending", body.Usage)
 	}
 	if len(body.Items) != 1 || body.Items[0]["displayName"] != "Cambridge 15 · Test 2 · Part 1.mp3" || body.Items[0]["questionCount"] != float64(4) || body.Items[0]["defaultMaxPlays"] != float64(2) {
 		t.Errorf("items = %v", body.Items)
 	}
 
-	for _, query := range []string{"?unused=maybe", "?kind=video", "?q=" + strings.Repeat("a", 201)} {
+	for _, query := range []string{"?unused=maybe", "?kind=document", "?q=" + strings.Repeat("a", 201)} {
 		if rec := sendAs(t, h, issuer, http.MethodGet, "/teacher/media"+query, teacherUser, ""); rec.Code != http.StatusBadRequest {
-			t.Errorf("%s answered %d, want 400", query[:12], rec.Code)
+			t.Errorf("%s answered %d, want 400", query[:min(len(query), 16)], rec.Code)
 		}
 	}
 

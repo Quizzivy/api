@@ -9,21 +9,30 @@ import (
 // AssetManager is the acceptance policy for uploads: what may be stored and how long it may run.
 type AssetManager struct{}
 
-// CheckDuration refuses audio longer than the practice's listening tasks ever are.
-func (AssetManager) CheckDuration(durationMs *int) error {
-	if durationMs != nil && *durationMs > MaxDurationMs {
+// CheckDuration refuses a file over the duration of its kind: ErrVideoTooLong
+// for a video, ErrTooLong for audio, which is never longer than the practice's
+// listening tasks are. An image has no duration.
+func (AssetManager) CheckDuration(kind Kind, durationMs *int) error {
+	switch {
+	case durationMs == nil:
+		return nil
+	case kind == KindVideo && *durationMs > MaxVideoDurationMs:
+		return fmt.Errorf("%w: %d ms", ErrVideoTooLong, *durationMs)
+	case kind != KindVideo && *durationMs > MaxDurationMs:
 		return fmt.Errorf("%w: %d ms", ErrTooLong, *durationMs)
 	}
 	return nil
 }
 
 // CheckSize refuses a file over the limit of its kind: ErrImageTooLarge for
-// an image, ErrTooLarge for audio.
+// an image, ErrVideoTooLarge for a video, ErrTooLarge for audio.
 func (AssetManager) CheckSize(kind Kind, bytes int64) error {
-	if kind == KindImage && bytes > MaxImageBytes {
+	switch {
+	case kind == KindImage && bytes > MaxImageBytes:
 		return ErrImageTooLarge
-	}
-	if bytes > MaxAudioBytes {
+	case kind == KindVideo && bytes > MaxVideoBytes:
+		return ErrVideoTooLarge
+	case kind != KindVideo && bytes > MaxAudioBytes:
 		return ErrTooLarge
 	}
 	return nil

@@ -1092,3 +1092,61 @@ func TestTheVocabularyFilesApplyOverPopulatedTablesAndRollBack(t *testing.T) {
 		}
 	}
 }
+
+// TestTheVideoFilesApplyOverStoredMediaAndRefuseToLeaveAVideoBehind runs 00188
+// and 00189 over a stored recording and a picture, walks them down and up
+// again, and then finds both Downs refusing while a video exists.
+func TestTheVideoFilesApplyOverStoredMediaAndRefuseToLeaveAVideoBehind(t *testing.T) {
+	if os.Getenv("TEST_DESTRUCTIVE") != "1" {
+		t.Skip("TEST_DESTRUCTIVE=1 required for an isolated migration database")
+	}
+	conn, err := sql.Open("pgx", scratchDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if err := goose.SetDialect("postgres"); err != nil {
+		t.Fatal(err)
+	}
+	goose.SetLogger(goose.NopLogger())
+	dir := db.MigrationsDir(t)
+	const allowed int64 = 189
+	if err := goose.UpTo(conn, dir, vocabulary); err != nil {
+		t.Fatal(err)
+	}
+	var existing fixture
+	withTx(t, conn, func(tx *sql.Tx, f fixture) {
+		existing = f
+		mustExec(t, tx, `INSERT INTO app.media_assets (kind, storage_key, mime_type, bytes, duration_ms, original_filename, checksum_sha256, uploaded_by, owner_id)
+			VALUES ('audio', 'a', 'audio/mp4', 52428800, 300000, 'a.m4a', repeat('x', 32)::bytea, $1, $1),
+			       ('image', 'i', 'image/png', 10485760, NULL, 'i.png', repeat('x', 32)::bytea, $1, $1)`, f.adminID)
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	for _, step := range []struct {
+		name string
+		run  func() error
+	}{
+		{"up", func() error { return goose.UpTo(conn, dir, allowed) }},
+		{"down", func() error { return goose.DownTo(conn, dir, vocabulary) }},
+		{"second up", func() error { return goose.UpTo(conn, dir, allowed) }},
+	} {
+		if err := step.run(); err != nil {
+			t.Fatalf("%s over stored media: %v", step.name, err)
+		}
+	}
+	var video string
+	if err := conn.QueryRow(videoInsert, existing.adminID, "video/mp4", 1024, 1000).Scan(&video); err != nil {
+		t.Fatal(err)
+	}
+	if err := goose.DownTo(conn, dir, vocabulary); err == nil || !strings.Contains(err.Error(), "a video asset exists") {
+		t.Errorf("down with a video stored: %v, want it refused", err)
+	}
+	if _, err := conn.Exec(`DELETE FROM app.media_assets WHERE id = $1`, video); err != nil {
+		t.Fatal(err)
+	}
+	if err := goose.DownTo(conn, dir, vocabulary); err != nil {
+		t.Errorf("down once the video is gone: %v", err)
+	}
+}

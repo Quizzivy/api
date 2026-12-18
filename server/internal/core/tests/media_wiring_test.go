@@ -51,6 +51,7 @@ func TestTheMediaApplicationIsBuiltWithItsProbesAndItsQuota(t *testing.T) {
 	passed := configFieldsPassedTo(t, "media.go", "media")
 	for option, want := range map[string]string{
 		"WithImageProbe":   "adapters.ImageProbe",
+		"WithVideoProbe":   "adapters.VideoProbe",
 		"WithOwnerQuota":   "cfg.MediaOwnerQuotaMiB",
 		"WithSignedURLTTL": "cfg.SignedURLTTL",
 	} {
