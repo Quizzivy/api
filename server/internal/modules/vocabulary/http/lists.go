@@ -139,6 +139,19 @@ func (h Vocabulary) UpdateWordList(ctx context.Context, request openapi.UpdateWo
 	return openapi.UpdateWordList200JSONResponse(toList(list)), nil
 }
 
+// CopyWordList implements POST /teacher/word-lists/{id}/copy.
+func (h Vocabulary) CopyWordList(ctx context.Context, request openapi.CopyWordListRequestObject) (openapi.CopyWordListResponseObject, error) {
+	actor, err := h.actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list, err := h.app.Commands.CopyList.Handle(ctx, command.CopyList{By: actor, ID: request.Id.String()})
+	if err != nil {
+		return refuse(ctx, err)
+	}
+	return openapi.CopyWordList201JSONResponse(toList(list)), nil
+}
+
 // DeleteWordList implements DELETE /teacher/word-lists/{id}.
 func (h Vocabulary) DeleteWordList(ctx context.Context, request openapi.DeleteWordListRequestObject) (openapi.DeleteWordListResponseObject, error) {
 	actor, err := h.actor(ctx)

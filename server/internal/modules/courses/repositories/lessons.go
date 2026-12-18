@@ -21,11 +21,11 @@ const lessonTables = ` FROM app.course_lessons l
 	  JOIN app.courses k ON k.id = u.course_id
 	  LEFT JOIN app.media_assets a ON a.id = l.media_asset_id
 	  LEFT JOIN app.word_lists w ON w.id = l.word_list_id
-	  LEFT JOIN app.tests t ON t.id = l.test_id AND t.deleted_at IS NULL AND t.current_version > 0`
+	  LEFT JOIN app.tests t ON t.id = l.test_id AND t.deleted_at IS NULL`
 
 func lessonColumns(body string) string {
 	return `l.id::text, l.kind, l.title, l.status, coalesce(l.minutes, 0), ` + body + `,
-	       CASE l.kind WHEN 'reading' THEN l.body IS NOT NULL WHEN 'flashcards' THEN w.id IS NOT NULL WHEN 'test' THEN t.id IS NOT NULL
+	       CASE l.kind WHEN 'reading' THEN l.body IS NOT NULL WHEN 'flashcards' THEN w.id IS NOT NULL WHEN 'test' THEN coalesce(t.current_version, 0) > 0
 	                   ELSE l.media_asset_id IS NOT NULL END,
 	       coalesce(l.media_asset_id::text, ''), coalesce(a.duration_ms, 0),
 	       w.id::text, w.name, (SELECT count(*) FROM app.words x WHERE x.list_id = w.id),
@@ -55,6 +55,9 @@ func scanLesson(row pgx.Row, rest ...any) (domain.Lesson, error) {
 		&lesson.MediaID, &lesson.MediaMS, &list.id, &list.name, &list.count, &test.id, &test.name, &test.count, &test.version,
 		&lesson.Course.ID, &lesson.Course.Name, &lesson.Unit.ID, &lesson.Unit.Name, &lesson.UpdatedAt}, rest...)...)
 	lesson.WordList, lesson.Test = list.held(), test.held()
+	if lesson.Test != nil {
+		lesson.Test.Unpublished = lesson.Test.Version == 0
+	}
 	return lesson, err
 }
 
@@ -146,7 +149,7 @@ func (p *Postgres) saveLesson(ctx context.Context, tx pgx.Tx, w domain.Write, co
 	if err := change.CheckFields(held.Kind); err != nil {
 		return err
 	}
-	if err := checkReferences(ctx, tx, course, change); err != nil {
+	if err := checkReferences(ctx, tx, w.Scope, course, held, change); err != nil {
 		return err
 	}
 	if err := p.lockFiles(ctx, tx, held.Kind, change); err != nil {
@@ -168,23 +171,27 @@ func (p *Postgres) saveLesson(ctx context.Context, tx pgx.Tx, w domain.Write, co
 	return touchCourse(ctx, tx, w, course.id)
 }
 
-func checkReferences(ctx context.Context, tx pgx.Tx, course lockedCourse, change domain.LessonChange) error {
+func checkReferences(ctx context.Context, tx pgx.Tx, scope access.Scope, course lockedCourse, held domain.Lesson, change domain.LessonChange) error {
 	if id := opt.Deref(change.WordListID); id != "" {
 		var found bool
-		err := tx.QueryRow(ctx, `SELECT true FROM app.word_lists WHERE id = $1::uuid AND owner_id = $2::uuid AND deleted_at IS NULL FOR SHARE`,
-			id, course.owner).Scan(&found)
+		err := tx.QueryRow(ctx, `SELECT true FROM app.word_lists wl
+			 WHERE wl.id = $1::uuid AND wl.owner_id = $2::uuid AND wl.deleted_at IS NULL
+			   AND (wl.id = $5::uuid OR `+visibility.WordListAccess("wl", 3, 4)+` IS NOT NULL) FOR SHARE OF wl`,
+			id, course.owner, scope.All, opt.String(scope.UserID), heldID(held.WordList)).Scan(&found)
 		if err != nil {
 			return fmt.Errorf("courses: word list: %w", notFoundAs(err, &domain.NotOwnedError{Field: "wordListId"}))
 		}
 	}
 	if id := opt.Deref(change.TestID); id != "" {
 		var published bool
-		err := tx.QueryRow(ctx, `SELECT current_version > 0 FROM app.tests WHERE id = $1::uuid AND owner_id = $2::uuid AND deleted_at IS NULL FOR SHARE`,
-			id, course.owner).Scan(&published)
+		err := tx.QueryRow(ctx, `SELECT t.current_version > 0 FROM app.tests t
+			 WHERE t.id = $1::uuid AND t.owner_id = $2::uuid AND t.deleted_at IS NULL
+			   AND (t.id = $5::uuid OR `+visibility.TestVersionsAccess("t", 3, 4)+` IS NOT NULL) FOR SHARE OF t`,
+			id, course.owner, scope.All, opt.String(scope.UserID), heldID(held.Test)).Scan(&published)
 		if err != nil {
 			return fmt.Errorf("courses: test: %w", notFoundAs(err, &domain.NotOwnedError{Field: "testId"}))
 		}
-		if !published {
+		if !published && id != opt.Deref(heldID(held.Test)) {
 			return domain.ErrTestNotPublished
 		}
 	}

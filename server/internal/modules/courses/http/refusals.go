@@ -28,6 +28,7 @@ func (r *refusal) VisitGetCourseResponse(w nethttp.ResponseWriter) error        
 func (r *refusal) VisitUpdateCourseResponse(w nethttp.ResponseWriter) error       { return r.write(w) }
 func (r *refusal) VisitDeleteCourseResponse(w nethttp.ResponseWriter) error       { return r.write(w) }
 func (r *refusal) VisitPublishCourseResponse(w nethttp.ResponseWriter) error      { return r.write(w) }
+func (r *refusal) VisitCopyCourseResponse(w nethttp.ResponseWriter) error         { return r.write(w) }
 func (r *refusal) VisitSaveCourseOutlineResponse(w nethttp.ResponseWriter) error  { return r.write(w) }
 func (r *refusal) VisitAddCourseUnitResponse(w nethttp.ResponseWriter) error      { return r.write(w) }
 func (r *refusal) VisitUpdateCourseUnitResponse(w nethttp.ResponseWriter) error   { return r.write(w) }

@@ -225,6 +225,7 @@ POST /teacher/classes/{id}/members teaching.classes.write
 POST /teacher/classes/{id}/sessions teaching.classes.write
 POST /teacher/courses content.tests.write
 POST /teacher/courses/{id}/classes teaching.assignments.write
+POST /teacher/courses/{id}/copy content.tests.write
 POST /teacher/courses/{id}/publish content.tests.write
 POST /teacher/courses/{id}/units content.tests.write
 POST /teacher/imports content.tests.write
@@ -269,6 +270,7 @@ POST /teacher/units/{id}/lessons content.tests.write
 POST /teacher/word-lists content.questions.write
 POST /teacher/word-lists/import content.questions.write
 POST /teacher/word-lists/{id}/classes teaching.assignments.write
+POST /teacher/word-lists/{id}/copy content.questions.write
 POST /teacher/word-lists/{id}/import content.questions.write
 POST /teacher/word-lists/{id}/words content.questions.write
 POST /teacher/word-lists/{id}/words/bulk content.questions.write

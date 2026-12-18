@@ -286,6 +286,11 @@ func golden(t *testing.T) map[string]email.Letter {
 	set := noticeFixture(t, email.ContentShared, "Nguyễn Văn An").(email.ContentSharedParams)
 	set.Kind, set.Access, set.Message = email.SharedQuestionSet, email.SharedUse, &message
 	add("content_shared.set", set, true)
+	for name, kind := range map[string]string{"word_list": email.SharedWordList, "course": email.SharedCourse} {
+		shared := noticeFixture(t, email.ContentShared, "Nguyễn Văn An").(email.ContentSharedParams)
+		shared.Kind = kind
+		add("content_shared."+name, shared, true)
+	}
 	announcement := email.MessageReceivedParams{ConversationID: someThread, ClassID: someClass, FullName: "Nguyễn Văn An", SenderName: "Cô Thương", ClassName: "IELTS Foundation A", Count: 2}
 	add("message_received.announcement", announcement, false)
 	one := noticeFixture(t, email.SubmissionsDigest, "Nguyễn Văn An").(email.SubmissionsDigestParams)

@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"quizzivy/internal/core/adapters"
+	coursesapp "quizzivy/internal/modules/courses/application"
+	coursesrepo "quizzivy/internal/modules/courses/repositories"
 	notificationsapp "quizzivy/internal/modules/notifications/application"
 	notificationsrepo "quizzivy/internal/modules/notifications/repositories"
 	questionsapp "quizzivy/internal/modules/questions/application"
@@ -24,6 +26,8 @@ import (
 	sharingrepo "quizzivy/internal/modules/sharing/repositories"
 	testsapp "quizzivy/internal/modules/tests/application"
 	testsrepo "quizzivy/internal/modules/tests/repositories"
+	vocabularyapp "quizzivy/internal/modules/vocabulary/application"
+	vocabularyrepo "quizzivy/internal/modules/vocabulary/repositories"
 	"quizzivy/internal/platform/db"
 	"quizzivy/internal/shared/access"
 	"quizzivy/internal/shared/actor"
@@ -63,7 +67,11 @@ func newWorld(t *testing.T) *world {
 	sets := questionsapp.New(questions, nil).WithSets(questions, questions)
 	tests := testsapp.New(testsrepo.NewPostgres(dbx, nil, nil))
 	notes := notificationsapp.New(notificationsrepo.NewPostgres(dbx))
-	app := application.New(sharingrepo.NewPostgres(dbx), adapters.SharedContent{Tests: tests.Queries.Ownership, Sets: sets.Queries.GetSet}).
+	app := application.New(sharingrepo.NewPostgres(dbx), adapters.SharedContent{
+		Tests: tests.Queries.Ownership, Sets: sets.Queries.GetSet,
+		WordLists: vocabularyapp.New(vocabularyrepo.NewPostgres(dbx)).Queries.GetList,
+		Courses:   coursesapp.New(coursesrepo.NewPostgres(dbx, nil, nil), nil).Queries.Course,
+	}).
 		WithAvatars(photos{}).
 		WithNotifier(notes.Commands.Notify, nil)
 	return &world{t: t, tx: tx, app: app, marker: "zq" + strings.ReplaceAll(uuid.NewString()[:8], "-", "")}
@@ -113,6 +121,16 @@ func (w *world) set(owner, name string, live, deleted int) string {
 		}
 	}
 	return set
+}
+
+func (w *world) list(owner, name string) string {
+	w.t.Helper()
+	return w.id(`INSERT INTO app.word_lists (owner_id, name, created_by) VALUES ($1::uuid, $2, $1::uuid) RETURNING id::text`, owner, name)
+}
+
+func (w *world) course(owner, title string) string {
+	w.t.Helper()
+	return w.id(`INSERT INTO app.courses (owner_id, title, created_by) VALUES ($1::uuid, $2, $1::uuid) RETURNING id::text`, owner, title)
 }
 
 func by(id string) actor.Actor {

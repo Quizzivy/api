@@ -62,6 +62,18 @@ func (h DeleteListHandler) Handle(ctx context.Context, cmd DeleteList) (cqrs.Not
 	return cqrs.Nothing{}, h.Repo.DeleteList(ctx, h.Write(cmd.By), cmd.ID)
 }
 
+// CopyList makes a list of the actor's with the words of any list they can read.
+type CopyList struct {
+	By actor.Actor
+	ID string
+}
+
+type CopyListHandler struct{ *support.Service }
+
+func (h CopyListHandler) Handle(ctx context.Context, cmd CopyList) (domain.List, error) {
+	return h.Repo.CopyList(ctx, h.Write(cmd.By), cmd.ID)
+}
+
 // ImportWords adds a sheet's words to the list ListID, or to a new one that
 // New describes when ListID is empty. A Preview answers the same and writes
 // nothing.

@@ -206,9 +206,12 @@ func (h Sharing) ListSharedWithMe(ctx context.Context, request openapi.ListShare
 		return nil, err
 	}
 	out := openapi.ListSharedWithMe200JSONResponse{
-		Items:  make([]openapi.SharedWithMeItem, len(shared.Items)),
-		Counts: openapi.SharedWithMeCounts{All: shared.Counts.All, Test: shared.Counts.Test, QuestionSet: shared.Counts.QuestionSet},
-		Page:   shared.Page.Number, PageSize: shared.Page.Size, Total: shared.Page.Total,
+		Items: make([]openapi.SharedWithMeItem, len(shared.Items)),
+		Counts: openapi.SharedWithMeCounts{
+			All: shared.Counts.All, Test: shared.Counts.Test, QuestionSet: shared.Counts.QuestionSet,
+			WordList: shared.Counts.WordList, Course: shared.Counts.Course,
+		},
+		Page: shared.Page.Number, PageSize: shared.Page.Size, Total: shared.Page.Total,
 	}
 	for i, item := range shared.Items {
 		out.Items[i] = openapi.SharedWithMeItem{

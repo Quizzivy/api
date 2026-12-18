@@ -15,7 +15,7 @@ import (
 // the media application reads, and lets a student play those they practise.
 // notifications asks it whom to remind to practise (T-R10.6), and courses tells
 // it the list of a flashcards lesson (T-R10.9).
-func vocabulary(dbx db.Context, media *mediaapp.Application, notifications *notificationsapp.Application, courses *coursesapp.Application) vocabularyhttp.Vocabulary {
+func vocabulary(dbx db.Context, media *mediaapp.Application, notifications *notificationsapp.Application, courses *coursesapp.Application) (*vocabularyapp.Application, vocabularyhttp.Vocabulary) {
 	app := vocabularyapp.New(vocabularyrepo.NewPostgres(dbx).WithFiles(adapters.RecordingFiles{})).
 		WithRecordings(adapters.Recordings{Kinds: adapters.MediaKinds{Media: media}}).
 		WithLessons(adapters.LessonLists{Query: courses.Queries.LessonList})
@@ -23,5 +23,5 @@ func vocabulary(dbx db.Context, media *mediaapp.Application, notifications *noti
 		media.WithStudentReach(adapters.WordReach{Query: app.Queries.AssetReach})
 	}
 	notifications.WithPractice(adapters.Practice{Query: app.Queries.Reminder})
-	return vocabularyhttp.NewVocabulary(app)
+	return app, vocabularyhttp.NewVocabulary(app)
 }

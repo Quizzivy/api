@@ -158,8 +158,9 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *db
 		return Assembly{}, err
 	}
 
+	vocabularyApp, vocabularyTransport := vocabulary(dbx, mediaApp, notificationsApp, coursesApp)
 	sharingApp, sharingTransport := sharing(dbx, sharingModules{
-		tests: testsApp, questions: questionsApp, identity: identityApp, notifier: notificationsApp.Commands.Notify,
+		tests: testsApp, questions: questionsApp, vocabulary: vocabularyApp, courses: coursesApp, identity: identityApp, notifier: notificationsApp.Commands.Notify,
 	}, logger)
 	messagingApp, messagingTransport, studentMessagingTransport := messaging(logger, dbx, objects, images, identityApp, attemptsApp, notificationsApp)
 	timetableApp, timetableTransport := timetable(dbx, identityApp, organizationApp)
@@ -198,7 +199,7 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *db
 			Messaging:     messagingTransport,
 			Timetable:     timetableTransport,
 			Gradebook:     gradebook(dbx, identityApp),
-			Vocabulary:    vocabulary(dbx, mediaApp, notificationsApp, coursesApp),
+			Vocabulary:    vocabularyTransport,
 			Courses:       coursesTransport(coursesApp, mediaApp),
 
 			StudentMessaging: studentMessagingTransport,

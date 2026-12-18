@@ -1671,9 +1671,9 @@ func refusesEachShare(t *testing.T, cases []shareRefusal) {
 
 func TestAShareNamesExactlyOneResource(t *testing.T) {
 	refusesEachShare(t, []shareRefusal{
-		{"content_shares_one_resource", `INSERT INTO app.content_shares (kind, test_id, question_set_id, grantee_id, access, granted_by)
+		{"content_shares_kind_matches", `INSERT INTO app.content_shares (kind, test_id, question_set_id, grantee_id, access, granted_by)
 			VALUES ('test', $1, $2, $3, 'use', $4)`},
-		{"content_shares_one_resource", `INSERT INTO app.content_shares (kind, grantee_id, access, granted_by)
+		{"content_shares_kind_matches", `INSERT INTO app.content_shares (kind, grantee_id, access, granted_by)
 			SELECT 'question_set', $3, 'use', $4 WHERE $1::uuid IS NOT NULL AND $2::uuid IS NOT NULL`},
 	})
 }
@@ -1685,12 +1685,45 @@ func TestAShareKindMustAgreeWithItsResource(t *testing.T) {
 		{"content_shares_kind_matches", `INSERT INTO app.content_shares (kind, question_set_id, grantee_id, access, granted_by)
 			SELECT 'test', $2, $3, 'edit', $4 WHERE $1::uuid IS NOT NULL`},
 		{"content_shares_kind_check", `INSERT INTO app.content_shares (kind, test_id, grantee_id, access, granted_by)
+			SELECT 'folder', $1, $3, 'use', $4 WHERE $2::uuid IS NOT NULL`},
+		{"content_shares_kind_matches", `INSERT INTO app.content_shares (kind, test_id, grantee_id, access, granted_by)
 			SELECT 'word_list', $1, $3, 'use', $4 WHERE $2::uuid IS NOT NULL`},
+		{"content_shares_kind_matches", `INSERT INTO app.content_shares (kind, question_set_id, grantee_id, access, granted_by)
+			SELECT 'course', $2, $3, 'use', $4 WHERE $1::uuid IS NOT NULL`},
 		{"content_shares_access_check", `INSERT INTO app.content_shares (kind, test_id, grantee_id, access, granted_by)
 			SELECT 'test', $1, $3, 'own', $4 WHERE $2::uuid IS NOT NULL`},
 		{"content_shares_message_check", `INSERT INTO app.content_shares (kind, test_id, grantee_id, access, granted_by, message)
 			SELECT 'test', $1, $3, 'use', $4, '' WHERE $2::uuid IS NOT NULL`},
 	})
+}
+
+func TestAWordListAndACourseAreGrantedOnceAndGoWithTheirGrants(t *testing.T) {
+	for kind, insert := range map[string]string{
+		"word_list": `INSERT INTO app.word_lists (owner_id, name, created_by) VALUES ($1, 'Từ', $1) RETURNING id`,
+		"course":    `INSERT INTO app.courses (owner_id, title, created_by) VALUES ($1, 'Khoá', $1) RETURNING id`,
+	} {
+		grant := `INSERT INTO app.content_shares (kind, ` + kind + `_id, grantee_id, access, granted_by) VALUES ('` + kind + `', $1, $2, 'use', $3)`
+		withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+			var resource string
+			if err := tx.QueryRow(insert, f.adminID).Scan(&resource); err != nil {
+				t.Fatal(err)
+			}
+			mustExec(t, tx, grant, resource, f.studentID, f.adminID)
+			mustExec(t, tx, `DELETE FROM app.`+kind+`s WHERE id = $1`, resource)
+			var left int
+			if err := tx.QueryRow(`SELECT count(*) FROM app.content_shares WHERE grantee_id = $1`, f.studentID).Scan(&left); err != nil || left != 0 {
+				t.Errorf("%d grants outlive their %s (%v)", left, kind, err)
+			}
+		})
+		withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
+			var resource string
+			if err := tx.QueryRow(insert, f.adminID).Scan(&resource); err != nil {
+				t.Fatal(err)
+			}
+			mustExec(t, tx, grant, resource, f.studentID, f.adminID)
+			rejectsWith(t, tx, "content_shares_"+kind+"_grantee_key", grant, resource, f.studentID, f.adminID)
+		})
+	}
 }
 
 func TestAGranteeHoldsOneGrantPerResource(t *testing.T) {

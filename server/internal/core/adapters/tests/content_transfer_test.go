@@ -193,11 +193,25 @@ func TestATransferMovesDeletedRowsUncountedLeavesProvenanceAndAuditsTheCounts(t 
 	from, fromRole := w.user(t, "teacher", true)
 	to, _ := w.user(t, "teacher", false)
 	w.content(t, from)
+	for _, sql := range []string{
+		`INSERT INTO app.content_shares (kind, word_list_id, grantee_id, access, granted_by)
+		 SELECT 'word_list', id, $2::uuid, 'use', $1::uuid FROM app.word_lists WHERE owner_id = $1::uuid`,
+		`INSERT INTO app.content_shares (kind, course_id, grantee_id, access, granted_by)
+		 SELECT 'course', id, $2::uuid, 'edit', $1::uuid FROM app.courses WHERE owner_id = $1::uuid`,
+	} {
+		if _, err := w.pool.Exec(context.Background(), sql, from, to); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	got, err := w.move(from, fromRole, to, nil)
 
 	if err != nil {
 		t.Fatal(err)
+	}
+	var held int
+	if err := w.pool.QueryRow(context.Background(), `SELECT count(*) FROM app.content_shares WHERE grantee_id = $1::uuid`, to).Scan(&held); err != nil || held != 0 {
+		t.Errorf("the recipient still holds %d grants to what is now theirs (%v)", held, err)
 	}
 	want := identitydomain.MovedContent{Classes: 2, Tests: 1, Questions: 2, QuestionGroups: 1, QuestionSets: 1, WordLists: 1, Courses: 1, Media: 0, Assignments: 0}
 	if got.Moved != want {

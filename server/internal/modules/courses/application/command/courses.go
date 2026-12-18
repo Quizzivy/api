@@ -58,6 +58,19 @@ func (h DeleteCourseHandler) Handle(ctx context.Context, cmd DeleteCourse) (cqrs
 	return cqrs.Nothing{}, h.Repo.DeleteCourse(ctx, h.Write(cmd.By), cmd.ID)
 }
 
+// CopyCourse makes a draft of the actor's out of any course they can read, with
+// a copy of every word list and test its lessons use.
+type CopyCourse struct {
+	By actor.Actor
+	ID string
+}
+
+type CopyCourseHandler struct{ *support.Service }
+
+func (h CopyCourseHandler) Handle(ctx context.Context, cmd CopyCourse) (domain.Course, error) {
+	return h.Repo.CopyCourse(ctx, h.Write(cmd.By), cmd.ID)
+}
+
 // PublishCourse publishes a course and, WithDrafts, the draft lessons that are
 // whole.
 type PublishCourse struct {

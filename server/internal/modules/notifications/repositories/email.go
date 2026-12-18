@@ -339,14 +339,16 @@ func (m *Mail) Ready(ctx context.Context, userID string, p email.ResultReadyPara
 // stands and the content is not deleted.
 func (m *Mail) Shared(ctx context.Context, userID string, p email.ContentSharedParams, _ time.Time) (email.ContentSharedParams, bool, error) {
 	ok, err := one(m.QueryRow(ctx, `
-		SELECT coalesce(nullif(g.display_name, ''), g.full_name), coalesce(t.title, qs.name), cs.access, cs.message
+		SELECT coalesce(nullif(g.display_name, ''), g.full_name), coalesce(t.title, qs.name, wl.name, k.title), cs.access, cs.message
 		  FROM app.content_shares cs
 		  JOIN app.users g ON g.id = cs.granted_by
 		  LEFT JOIN app.tests t ON t.id = cs.test_id AND t.deleted_at IS NULL
 		  LEFT JOIN app.question_sets qs ON qs.id = cs.question_set_id AND qs.deleted_at IS NULL
+		  LEFT JOIN app.word_lists wl ON wl.id = cs.word_list_id AND wl.deleted_at IS NULL
+		  LEFT JOIN app.courses k ON k.id = cs.course_id AND k.deleted_at IS NULL
 		 WHERE cs.grantee_id = $1::uuid AND cs.kind = $2
-		   AND $3::uuid IN (cs.test_id, cs.question_set_id)
-		   AND coalesce(t.id, qs.id) IS NOT NULL`,
+		   AND $3::uuid IN (cs.test_id, cs.question_set_id, cs.word_list_id, cs.course_id)
+		   AND coalesce(t.id, qs.id, wl.id, k.id) IS NOT NULL`,
 		userID, p.Kind, p.ResourceID).Scan(&p.SharerName, &p.Name, &p.Access, &p.Message), "share")
 	return p, ok, err
 }

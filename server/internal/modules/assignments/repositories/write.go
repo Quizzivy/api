@@ -395,8 +395,9 @@ func updateAction(in domain.WriteInput, current lockedRow) string {
 }
 
 // publishedTestFor is the live, published test whose version versionID a
-// scope may assign: any test the scope can read (visibility.TestAccess), its
-// owner's, scope.all's, and one shared with the scope at either level (D4).
+// scope may assign: any test whose versions the scope can read
+// (visibility.TestVersionsAccess), its owner's, scope.all's, and one shared
+// with the scope at either level (D4), itself or through a course (T-R10.10).
 // Anything else is domain.ErrTestNotPublished.
 func publishedTestFor(ctx context.Context, tx pgx.Tx, scope access.Scope, versionID string) (string, error) {
 	var testID string
@@ -405,7 +406,7 @@ func publishedTestFor(ctx context.Context, tx pgx.Tx, scope access.Scope, versio
 		  FROM app.test_versions v
 		  JOIN app.tests t ON t.id = v.test_id
 		 WHERE v.id = $1::uuid AND t.deleted_at IS NULL AND t.status = 'published'
-		   AND `+visibility.TestAccess("t", 2, 3)+` IS NOT NULL`,
+		   AND `+visibility.TestVersionsAccess("t", 2, 3)+` IS NOT NULL`,
 		versionID, scope.All, opt.String(scope.UserID)).Scan(&testID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", domain.ErrTestNotPublished

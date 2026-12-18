@@ -58,11 +58,18 @@ type resourceTable struct {
 }
 
 func tableOf(kind domain.Kind) resourceTable {
-	if kind == domain.KindQuestionSet {
+	switch kind {
+	case domain.KindQuestionSet:
 		return resourceTable{table: "app.question_sets", column: "question_set_id"}
+	case domain.KindWordList:
+		return resourceTable{table: "app.word_lists", column: "word_list_id"}
+	case domain.KindCourse:
+		return resourceTable{table: "app.courses", column: "course_id"}
 	}
 	return resourceTable{table: "app.tests", column: "test_id"}
 }
+
+const resourceID = `coalesce(g.test_id, g.question_set_id, g.word_list_id, g.course_id)`
 
 const personColumns = `%[1]s.id::text, %[1]s.full_name, ` + displayName + `, %[1]s.email, %[1]s.avatar_key, %[1]s.disabled_at IS NOT NULL`
 
@@ -124,7 +131,7 @@ func (p *Postgres) Holds(ctx context.Context, kind domain.Kind, resourceID, user
 	return held, nil
 }
 
-const grantColumns = `g.id::text, g.kind, coalesce(g.test_id, g.question_set_id)::text, g.access, g.created_at, ` + `%s, b.id::text, ` + `%s
+const grantColumns = `g.id::text, g.kind, ` + resourceID + `::text, g.access, g.created_at, ` + `%s, b.id::text, ` + `%s
 	  FROM app.content_shares g
 	  JOIN app.users u ON u.id = g.grantee_id
 	  JOIN app.users b ON b.id = g.granted_by`
@@ -164,7 +171,7 @@ func grantsByID(ctx context.Context, q db.Querier, ids []string) ([]domain.Grant
 func (p *Postgres) Share(ctx context.Context, id string) (domain.Share, error) {
 	var s domain.Share
 	var kind, level string
-	err := p.QueryRow(ctx, `SELECT g.id::text, g.kind, coalesce(g.test_id, g.question_set_id)::text, g.grantee_id::text, g.access
+	err := p.QueryRow(ctx, `SELECT g.id::text, g.kind, `+resourceID+`::text, g.grantee_id::text, g.access
 		  FROM app.content_shares g WHERE g.id = $1::uuid`, id).Scan(&s.ID, &kind, &s.ResourceID, &s.GranteeID, &level)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Share{}, domain.ErrNotFound
@@ -180,16 +187,20 @@ const sharedRows = `
 	  FROM app.content_shares g
 	  LEFT JOIN app.tests t ON t.id = g.test_id AND t.deleted_at IS NULL
 	  LEFT JOIN app.question_sets s ON s.id = g.question_set_id AND s.deleted_at IS NULL
-	  JOIN app.users o ON o.id = coalesce(t.owner_id, s.owner_id)
-	 WHERE g.grantee_id = $1::uuid AND (t.id IS NOT NULL OR s.id IS NOT NULL)`
+	  LEFT JOIN app.word_lists w ON w.id = g.word_list_id AND w.deleted_at IS NULL
+	  LEFT JOIN app.courses k ON k.id = g.course_id AND k.deleted_at IS NULL
+	  JOIN app.users o ON o.id = coalesce(t.owner_id, s.owner_id, w.owner_id, k.owner_id)
+	 WHERE g.grantee_id = $1::uuid`
+
+const sharedName = `coalesce(t.title, s.name, w.name, k.title)`
 
 func sharedMatch(param int) string {
 	return fmt.Sprintf(`($%d::text = '' OR %s OR %s OR %s)`, param,
-		contains(`coalesce(t.title, s.name)`, param), contains(`o.full_name`, param), contains(`coalesce(o.display_name, '')`, param))
+		contains(sharedName, param), contains(`o.full_name`, param), contains(`coalesce(o.display_name, '')`, param))
 }
 
 // SharedWithMe returns one page of the live grants to f.UserID, newest grant
-// first: a grant to a soft-deleted test or set is left out. The query matches
+// first: a grant to something soft-deleted is left out. The query matches
 // the resource's name and its owner's names accent-insensitively; the counts
 // are taken under it, before the kind.
 func (p *Postgres) SharedWithMe(ctx context.Context, f domain.SharedFilter) ([]domain.SharedItem, domain.Counts, paging.Page, error) {
@@ -197,23 +208,18 @@ func (p *Postgres) SharedWithMe(ctx context.Context, f domain.SharedFilter) ([]d
 	query := db.EscapeLike(strings.TrimSpace(f.Query))
 
 	var counts domain.Counts
-	if err := p.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE g.kind = 'test'), count(*) FILTER (WHERE g.kind = 'question_set')`+
-		sharedRows+` AND `+sharedMatch(2), f.UserID, query).Scan(&counts.All, &counts.Test, &counts.QuestionSet); err != nil {
+	if err := p.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE g.kind = 'test'), count(*) FILTER (WHERE g.kind = 'question_set'),
+		       count(*) FILTER (WHERE g.kind = 'word_list'), count(*) FILTER (WHERE g.kind = 'course')`+
+		sharedRows+` AND `+sharedMatch(2), f.UserID, query).Scan(&counts.All, &counts.Test, &counts.QuestionSet, &counts.WordList, &counts.Course); err != nil {
 		return nil, domain.Counts{}, paging.Page{}, fmt.Errorf("sharing: shared with me counts: %w", err)
 	}
-	page := paging.Page{Number: number, Size: size, Total: counts.All}
-	switch f.Kind {
-	case domain.KindTest:
-		page.Total = counts.Test
-	case domain.KindQuestionSet:
-		page.Total = counts.QuestionSet
-	}
+	page := paging.Page{Number: number, Size: size, Total: counts.Of(f.Kind)}
 	items := []domain.SharedItem{}
 	if offset >= page.Total {
 		return items, counts, page, nil
 	}
 	items, err := db.QueryMany(ctx, p, `
-		SELECT g.id::text, g.kind, coalesce(g.test_id, g.question_set_id)::text, coalesce(t.title, s.name),
+		SELECT g.id::text, g.kind, `+resourceID+`::text, `+sharedName+`,
 		       o.id::text, `+nameOf("o")+`, o.avatar_key, o.disabled_at IS NOT NULL, g.access, g.created_at,
 		       CASE WHEN s.id IS NOT NULL THEN (SELECT count(*)::int FROM app.question_set_items i
 		         JOIN app.questions q ON q.id = i.question_id AND q.deleted_at IS NULL WHERE i.set_id = s.id) END`+
@@ -233,8 +239,8 @@ func (p *Postgres) SharedWithMe(ctx context.Context, f domain.SharedFilter) ([]d
 	return items, counts, page, nil
 }
 
-// CountSharedWithMe is the number of live grants to userID: those whose test
-// or set is not soft-deleted.
+// CountSharedWithMe is the number of live grants to userID: those whose content
+// is not soft-deleted.
 func (p *Postgres) CountSharedWithMe(ctx context.Context, userID string) (int, error) {
 	count, err := db.Count(ctx, p, `SELECT count(*)`+sharedRows, userID)
 	if err != nil {

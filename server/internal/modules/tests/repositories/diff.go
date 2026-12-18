@@ -61,7 +61,11 @@ func (s *Postgres) DiffPapers(ctx context.Context, req domain.DiffRequest) (doma
 }
 
 func readDiffVersions(ctx context.Context, tx pgx.Tx, req domain.DiffRequest) ([]versionRow, error) {
-	if err := requireVisibleTest(ctx, tx, req.Scope, req.TestID); err != nil {
+	action := domain.ActionReadVersions
+	if req.Against.Kind == domain.AgainstDraft {
+		action = domain.ActionRead
+	}
+	if _, err := reachTest(ctx, tx, req.Scope, req.TestID, action, testUnlocked); err != nil {
 		return nil, err
 	}
 	versions, err := db.QueryMany(ctx, tx, `SELECT id::text, version, published_at FROM app.test_versions

@@ -34,6 +34,7 @@ func (r *refusal) VisitCreateWordListResponse(w nethttp.ResponseWriter) error   
 func (r *refusal) VisitGetWordListResponse(w nethttp.ResponseWriter) error         { return r.write(w) }
 func (r *refusal) VisitUpdateWordListResponse(w nethttp.ResponseWriter) error      { return r.write(w) }
 func (r *refusal) VisitDeleteWordListResponse(w nethttp.ResponseWriter) error      { return r.write(w) }
+func (r *refusal) VisitCopyWordListResponse(w nethttp.ResponseWriter) error        { return r.write(w) }
 func (r *refusal) VisitImportNewWordListResponse(w nethttp.ResponseWriter) error   { return r.write(w) }
 func (r *refusal) VisitImportWordsResponse(w nethttp.ResponseWriter) error         { return r.write(w) }
 func (r *refusal) VisitListWordsResponse(w nethttp.ResponseWriter) error           { return r.write(w) }

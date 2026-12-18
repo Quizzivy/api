@@ -23,6 +23,7 @@ type Postgres struct {
 	db.Repository
 	files       Files
 	assignments Assignments
+	copies      Copies
 }
 
 // Files holds a file still while a lesson is given it.
@@ -37,6 +38,20 @@ type Files interface {
 // show, and assignments delivers the test lessons.
 func NewPostgres(dbx db.Context, files Files, assignments Assignments) *Postgres {
 	return &Postgres{Repository: db.NewRepository(dbx), files: files, assignments: assignments}
+}
+
+// Copies copies what a lesson uses for the actor of a course's copy, in its
+// transaction. What the course uses is read through the course, whoever may
+// read it alone.
+type Copies interface {
+	WordList(ctx context.Context, tx pgx.Tx, w domain.Write, id string) (string, error)
+	Test(ctx context.Context, tx pgx.Tx, w domain.Write, id string) (string, error)
+}
+
+// WithCopies supplies what CopyCourse needs.
+func (p *Postgres) WithCopies(copies Copies) *Postgres {
+	p.copies = copies
+	return p
 }
 
 var _ domain.Repository = (*Postgres)(nil)

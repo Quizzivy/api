@@ -57,7 +57,7 @@ func scanVersion(row pgx.Row) (domain.Version, error) {
 // domain.ErrNotFound, as an unknown id is.
 func (s *Postgres) ListVersions(ctx context.Context, scope access.Scope, testID string) ([]domain.Version, error) {
 	rows, err := s.Query(ctx, `SELECT `+versionColumns+` JOIN app.tests vt ON vt.id = v.test_id
-		WHERE v.test_id = $1 AND vt.deleted_at IS NULL AND `+testAccess("vt", 2, 3)+` IS NOT NULL
+		WHERE v.test_id = $1 AND vt.deleted_at IS NULL AND `+versionsAccess("vt", 2, 3)+` IS NOT NULL
 		ORDER BY v.version DESC`,
 		testID, scope.All, opt.String(scope.UserID))
 	if err != nil {
@@ -77,7 +77,7 @@ func (s *Postgres) ListVersions(ctx context.Context, scope access.Scope, testID 
 		return nil, fmt.Errorf("tests: list versions: %w", err)
 	}
 	if len(out) == 0 {
-		if err := requireVisibleTest(ctx, s, scope, testID); err != nil {
+		if err := requireVisibleVersions(ctx, s, scope, testID); err != nil {
 			return nil, err
 		}
 	}

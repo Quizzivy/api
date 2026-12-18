@@ -158,6 +158,19 @@ func (h Courses) DeleteCourse(ctx context.Context, request openapi.DeleteCourseR
 	return openapi.DeleteCourse204Response{}, nil
 }
 
+// CopyCourse implements POST /teacher/courses/{id}/copy.
+func (h Courses) CopyCourse(ctx context.Context, request openapi.CopyCourseRequestObject) (openapi.CopyCourseResponseObject, error) {
+	actor, err := h.actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	course, err := h.app.Commands.CopyCourse.Handle(ctx, command.CopyCourse{By: actor, ID: request.Id.String()})
+	if err != nil {
+		return refuse(ctx, err)
+	}
+	return openapi.CopyCourse201JSONResponse(toCourse(course)), nil
+}
+
 // PublishCourse implements POST /teacher/courses/{id}/publish.
 func (h Courses) PublishCourse(ctx context.Context, request openapi.PublishCourseRequestObject) (openapi.PublishCourseResponseObject, error) {
 	actor, err := h.actor(ctx)

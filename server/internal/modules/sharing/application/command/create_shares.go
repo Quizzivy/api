@@ -11,7 +11,7 @@ import (
 	"quizzivy/internal/shared/actor"
 )
 
-// CreateShares shares the test or question set Kind and ResourceID name with
+// CreateShares shares the content Kind and ResourceID name with
 // GranteeIDs at Access, for its owner or scope.all; a grantee gets
 // domain.ErrOwnerOnly, since a recipient never shares further (D4), and anyone
 // who cannot read it domain.ErrNotFound. GranteeIDs are normalised ids

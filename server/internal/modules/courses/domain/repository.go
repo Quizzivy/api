@@ -41,6 +41,10 @@ type Repository interface {
 	// DeleteCourse is an AssignedError while a class that is not archived has the
 	// course.
 	DeleteCourse(ctx context.Context, w Write, id string) error
+	// CopyCourse copies a course the scope can read, with its units and lessons,
+	// into a draft of the actor's, and each word list and test they use once. A
+	// test lesson of the copy is a draft, since its test has no version yet.
+	CopyCourse(ctx context.Context, w Write, id string) (Course, error)
 	// PublishCourse publishes the course and, with withDrafts, every whole draft
 	// lesson, and is ErrNoLesson when that leaves no lesson published.
 	PublishCourse(ctx context.Context, w Write, id string, withDrafts bool) (Course, error)
@@ -56,7 +60,8 @@ type Repository interface {
 	// MaxLessons in the course.
 	AddLesson(ctx context.Context, w Write, unitID string, lesson Lesson) (Lesson, error)
 	// UpdateLesson makes the whole change or none of it. The word list and the
-	// test must be the course owner's, and every file it names is locked so that
+	// test must be the course owner's and, unless the lesson has them already,
+	// ones the scope can read, and every file it names is locked so that
 	// none is deleted before the lesson names it.
 	UpdateLesson(ctx context.Context, w Write, id string, change LessonChange) (Lesson, error)
 	DeleteLesson(ctx context.Context, w Write, id string) error
