@@ -34,6 +34,9 @@ type Commands struct {
 	AddLesson     cqrs.CommandHandler[command.AddLesson, domain.Lesson]
 	UpdateLesson  cqrs.CommandHandler[command.UpdateLesson, domain.Lesson]
 	DeleteLesson  cqrs.CommandHandler[command.DeleteLesson, cqrs.Nothing]
+	AddClasses    cqrs.CommandHandler[command.AddClasses, []domain.CourseClass]
+	UpdateClass   cqrs.CommandHandler[command.UpdateClass, domain.CourseClass]
+	RemoveClass   cqrs.CommandHandler[command.RemoveClass, cqrs.Nothing]
 }
 
 // Queries are the module's reads.
@@ -60,6 +63,9 @@ func New(repo domain.Repository, files ports.Files) *Application {
 			AddLesson:     command.AddLessonHandler{Service: service},
 			UpdateLesson:  command.UpdateLessonHandler{Service: service},
 			DeleteLesson:  command.DeleteLessonHandler{Service: service},
+			AddClasses:    command.AddClassesHandler{Service: service},
+			UpdateClass:   command.UpdateClassHandler{Service: service},
+			RemoveClass:   command.RemoveClassHandler{Service: service},
 		},
 		Queries: Queries{
 			Courses: query.CoursesHandler{Service: service},

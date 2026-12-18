@@ -60,4 +60,12 @@ type Repository interface {
 	// none is deleted before the lesson names it.
 	UpdateLesson(ctx context.Context, w Write, id string, change LessonChange) (Lesson, error)
 	DeleteLesson(ctx context.Context, w Write, id string) error
+
+	// AddClasses gives a published course to classes the caller teaches, all of
+	// them or none, and answers them by name. A class that has it keeps its own
+	// settings.
+	AddClasses(ctx context.Context, w Write, courseID string, classIDs []string, settings ClassSettings) ([]CourseClass, error)
+	// UpdateClass never takes back a unit the class had been let into.
+	UpdateClass(ctx context.Context, w Write, courseID, classID string, settings ClassSettings) (CourseClass, error)
+	RemoveClass(ctx context.Context, w Write, courseID, classID string) error
 }

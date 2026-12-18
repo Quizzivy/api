@@ -55,6 +55,7 @@ type lockedCourse struct {
 	id     string
 	owner  string
 	access domain.Access
+	status domain.Status
 }
 
 const (
@@ -65,9 +66,9 @@ const (
 
 func lockCourse(ctx context.Context, tx pgx.Tx, scope access.Scope, course, id string, missing error) (lockedCourse, error) {
 	var locked lockedCourse
-	err := tx.QueryRow(ctx, `SELECT k.id::text, k.owner_id::text, `+visibility.CourseAccess("k", 2, 3)+` FROM app.courses k
+	err := tx.QueryRow(ctx, `SELECT k.id::text, k.owner_id::text, `+visibility.CourseAccess("k", 2, 3)+`, k.status FROM app.courses k
 		 WHERE k.id = `+course+` AND k.deleted_at IS NULL AND `+visibility.CourseAccess("k", 2, 3)+` IS NOT NULL
-		   FOR UPDATE OF k`, id, scope.All, opt.String(scope.UserID)).Scan(&locked.id, &locked.owner, &locked.access)
+		   FOR UPDATE OF k`, id, scope.All, opt.String(scope.UserID)).Scan(&locked.id, &locked.owner, &locked.access, &locked.status)
 	if err != nil {
 		return lockedCourse{}, fmt.Errorf("courses: lock course: %w", notFoundAs(err, missing))
 	}
