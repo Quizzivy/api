@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"quizzivy/gen/openapi"
 	"quizzivy/internal/modules/vocabulary/application/query"
 	"quizzivy/internal/modules/vocabulary/domain"
 )
@@ -149,5 +150,35 @@ func TestTheClassesAndStudentsOfAListCountTheWeekInEachZone(t *testing.T) {
 	}
 	if _, err := w.app.Queries.Students.Handle(ctx, query.Students{Scope: by(w.b).Scope, Filter: domain.StudentFilter{ListID: list.ID, ClassID: class}}); !errors.Is(err, domain.ErrListNotFound) {
 		t.Errorf("another teacher reads the students: %v", err)
+	}
+}
+
+func TestAPageIsAsLongAsTheContractSays(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	list := w.list(w.a, "Sân bay")
+	class := w.class(w.a, "Lớp A")
+	w.give(list.ID, class)
+	spec, err := openapi.GetSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lists, err := w.app.Queries.Lists.Handle(ctx, query.Lists{Filter: domain.ListFilter{UserID: w.a}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	students, err := w.app.Queries.Students.Handle(ctx, query.Students{Scope: by(w.a).Scope, Filter: domain.StudentFilter{ListID: list.ID, ClassID: class}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, size := range map[string]int{
+		"/teacher/word-lists":                                 lists.Page.Size,
+		"/teacher/word-lists/{id}/words":                      w.words(by(w.a), domain.WordFilter{ListID: list.ID}).Page.Size,
+		"/teacher/word-lists/{id}/classes/{classId}/students": students.Page.Size,
+	} {
+		limit := spec.Paths.Value(path).Get.Parameters.GetByInAndName("query", "limit")
+		if limit == nil || limit.Schema.Value.Default != float64(size) {
+			t.Errorf("%s pages by %d, and the contract says otherwise", path, size)
+		}
 	}
 }

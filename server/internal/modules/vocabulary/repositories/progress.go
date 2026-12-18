@@ -14,7 +14,7 @@ import (
 	"quizzivy/internal/shared/paging"
 )
 
-const defaultStudents = 24
+const defaultStudents = 20
 
 const practisedThisWeek = `EXISTS (SELECT 1 FROM app.practice_days d WHERE d.student_id = u.id
 	AND d.day >= date_trunc('week', %s::timestamptz AT TIME ZONE coalesce(u.time_zone, '` + domain.DefaultZone + `'))::date)`
