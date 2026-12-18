@@ -49,6 +49,7 @@ type Queries struct {
 	Score          cqrs.QueryHandler[query.Score, query.Scored]
 	Insights       cqrs.QueryHandler[query.Insights, query.Interpreted]
 	Cleanup        cqrs.QueryHandler[query.Cleanup, query.Cleaned]
+	Words          cqrs.QueryHandler[query.Words, query.PickedWords]
 }
 
 // Options is what the application takes from outside its module: the price of each tier, the calendar zone months are counted in, the way to tell a user (nil tells no one), the logger and the time one bank clean-up or one variant may spend with the provider (zero is support.DefaultCleanupBudget). Completer is the provider and nil when none is configured, so every suggestion answers domain.ErrOff; Tests, Questions, Grading, Analysis and People are what the suggestions read.
@@ -107,6 +108,7 @@ func New(repo domain.Repository, opts Options) *Application {
 			Score:          query.ScoreHandler{Service: service},
 			Insights:       query.InsightsHandler{Service: service},
 			Cleanup:        query.CleanupHandler{Service: service},
+			Words:          query.WordsHandler{Service: service},
 		},
 		service: service,
 	}

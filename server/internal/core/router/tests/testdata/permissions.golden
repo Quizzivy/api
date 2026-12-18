@@ -209,6 +209,7 @@ POST /teacher/ai/questions/{id}/distractors ai.use
 POST /teacher/ai/questions/{id}/explanation ai.use
 POST /teacher/ai/tests/{id}/check ai.use
 POST /teacher/ai/tests/{id}/variant ai.use
+POST /teacher/ai/words/generate ai.use
 POST /teacher/assignments teaching.assignments.write
 POST /teacher/assignments/{id}/duplicate teaching.assignments.write
 POST /teacher/assignments/{id}/extend teaching.assignments.write

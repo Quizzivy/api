@@ -66,6 +66,7 @@ var aiSuggestions = []string{
 	"POST /teacher/ai/questions/{id}/explanation",
 	"POST /teacher/ai/questions/{id}/distractors",
 	"POST /teacher/ai/gaps/distractors",
+	"POST /teacher/ai/words/generate",
 	"POST /teacher/ai/attempts/{attemptId}/answers/{questionId}/score-suggestion",
 	"POST /teacher/ai/assignments/{id}/insights",
 }
