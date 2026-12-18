@@ -5,6 +5,7 @@ import (
 	"errors"
 	"quizzivy/internal/modules/attempts/application/ports"
 	"quizzivy/internal/modules/attempts/domain"
+	coursesquery "quizzivy/internal/modules/courses/application/query"
 	testsquery "quizzivy/internal/modules/tests/application/query"
 	testsdomain "quizzivy/internal/modules/tests/domain"
 	"quizzivy/internal/shared/access"
@@ -19,6 +20,7 @@ type Service struct {
 	Store        domain.Repository
 	Groups       ports.GroupContexts
 	Zones        ports.Zones
+	Lessons      ports.LessonGate
 	Now          func() time.Time
 	NewSessionID func() string
 	NewSeed      func() (int64, error)
@@ -93,7 +95,24 @@ func (s *Service) StartOrResume(ctx context.Context, assignmentID, studentID, re
 		}
 		return domain.Session{}, domain.ErrLimitReached
 	}
+	if err := s.lessonOpen(ctx, studentID, rules.CourseLessonID); err != nil {
+		return domain.Session{}, err
+	}
 	return s.Create(ctx, assignmentID, studentID, tally.Next, rules)
+}
+
+func (s *Service) lessonOpen(ctx context.Context, studentID, lessonID string) error {
+	if lessonID == "" {
+		return nil
+	}
+	if s.Lessons == nil {
+		return domain.ErrLessonLocked
+	}
+	open, err := s.Lessons.Handle(ctx, coursesquery.LessonOpenFor{StudentID: studentID, LessonID: lessonID})
+	if err == nil && !open {
+		return domain.ErrLessonLocked
+	}
+	return err
 }
 
 func (s *Service) ResumeIfLive(ctx context.Context, assignmentID, studentID, resume string, r domain.Rules) (domain.Session, bool, error) {

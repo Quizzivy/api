@@ -68,4 +68,18 @@ type Repository interface {
 	// UpdateClass never takes back a unit the class had been let into.
 	UpdateClass(ctx context.Context, w Write, courseID, classID string, settings ClassSettings) (CourseClass, error)
 	RemoveClass(ctx context.Context, w Write, courseID, classID string) error
+
+	// Taken is the lesson's course as the student has it, with no Taking when
+	// none of their classes does.
+	Taken(ctx context.Context, studentID, lessonID string) (Taken, error)
+
+	// ExtendWindows gives AssignmentWindow more to every assignment of a test
+	// lesson that is open with less than WindowMargin left, while a class of its
+	// teacher has the course. It is the system's own write, under the
+	// notification scheduler's lock, and answers busy, having written nothing,
+	// while another run holds that.
+	ExtendWindows(ctx context.Context, now time.Time) (extended int, busy bool, err error)
+	// NextExtension is the next moment after now that ExtendWindows has work, or
+	// nil.
+	NextExtension(ctx context.Context, now time.Time) (*time.Time, error)
 }

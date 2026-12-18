@@ -11,7 +11,7 @@ import (
 func (p *Postgres) LiveAssignments(ctx context.Context, scope access.Scope, now time.Time) (int, error) {
 	var count int
 	err := p.QueryRow(ctx, `SELECT count(*) FROM app.assignments a WHERE `+ownAssignments()+`
- AND a.published_at IS NOT NULL AND (a.closed_at IS NULL OR a.closed_at > $3)
+ AND a.published_at IS NOT NULL AND a.course_lesson_id IS NULL AND (a.closed_at IS NULL OR a.closed_at > $3)
  AND a.opens_at <= $3 AND a.closes_at > $3`, append(homeArgs(scope), now)...).Scan(&count)
 	return count, err
 }

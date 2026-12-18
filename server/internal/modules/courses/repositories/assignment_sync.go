@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -20,6 +21,9 @@ type Assignments interface {
 	// Release closes the assignment, which keeps its classes and papers as one a
 	// teacher made by hand.
 	Release(ctx context.Context, tx pgx.Tx, w domain.Write, id, lessonID string) error
+	// Lengthen moves the assignment's close later by the given time, as the
+	// system and telling nobody.
+	Lengthen(ctx context.Context, tx pgx.Tx, id string, by time.Duration, now time.Time) error
 }
 
 type deliveryKey struct{ lesson, teacher string }
@@ -40,8 +44,8 @@ type wanted struct {
 // on the course. A run that finds them so writes nothing. The lock is the
 // course's own, for the writers that do not hold its row.
 func (p *Postgres) syncLessons(ctx context.Context, tx pgx.Tx, w domain.Write, courseID string) error {
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('course:' || $1::text, 0))`, courseID); err != nil {
-		return fmt.Errorf("courses: lock assignments: %w", err)
+	if err := lockSync(ctx, tx, courseID); err != nil {
+		return err
 	}
 	held, err := deliveredBy(ctx, tx, `u.course_id`, courseID)
 	if err != nil {
@@ -62,9 +66,16 @@ func (p *Postgres) syncLessons(ctx context.Context, tx pgx.Tx, w domain.Write, c
 	return p.leave(ctx, tx, w, courseID, held)
 }
 
+func lockSync(ctx context.Context, tx pgx.Tx, courseID string) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('course:' || $1::text, 0))`, courseID); err != nil {
+		return fmt.Errorf("courses: lock assignments: %w", err)
+	}
+	return nil
+}
+
 func (p *Postgres) deliver(ctx context.Context, tx pgx.Tx, w domain.Write, want wanted, have delivered, found bool) error {
 	if found && have.testID != want.testID {
-		if err := p.release(ctx, tx, w, have.id, want.LessonID); err != nil {
+		if err := p.replace(ctx, tx, w, have.id, want.LessonID); err != nil {
 			return err
 		}
 		found = false
@@ -161,6 +172,18 @@ func (p *Postgres) release(ctx context.Context, tx pgx.Tx, w domain.Write, id, l
 		return fmt.Errorf("courses: detach assignment: %w", err)
 	}
 	return nil
+}
+
+// replace releases the assignment of a lesson whose test has changed. Students
+// who handed the old test in keep the lesson as finished, so nothing it had
+// opened to them closes.
+func (p *Postgres) replace(ctx context.Context, tx pgx.Tx, w domain.Write, id, lessonID string) error {
+	if _, err := tx.Exec(ctx, `INSERT INTO app.lesson_progress (lesson_id, student_id, completed_at)
+		 `+finishedWith+` AND a.id = $1::uuid GROUP BY 1, 2
+		 ON CONFLICT (lesson_id, student_id) DO NOTHING`, id); err != nil {
+		return fmt.Errorf("courses: keep finished lessons: %w", err)
+	}
+	return p.release(ctx, tx, w, id, lessonID)
 }
 
 func (p *Postgres) releaseAll(ctx context.Context, tx pgx.Tx, w domain.Write, column, id string) error {

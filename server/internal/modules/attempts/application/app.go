@@ -43,6 +43,13 @@ func (a *Application) WithNotifier(notifier ports.Notifier, logger *slog.Logger)
 	return a
 }
 
+// WithLessons sets the gate a start on a course's test lesson asks. Without one
+// none can be started.
+func (a *Application) WithLessons(gate ports.LessonGate) *Application {
+	a.service.Lessons = gate
+	return a
+}
+
 // WithZones supplies the reader of a caller's calendar zone, which the results
 // export writes its times in. Without it the export uses query.DefaultZone.
 func (a *Application) WithZones(zones ports.Zones) *Application {

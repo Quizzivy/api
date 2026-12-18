@@ -68,7 +68,7 @@ func (p *Postgres) Columns(ctx context.Context, q domain.ColumnsQuery) ([]domain
 		  FROM app.assignment_classes ac
 		  JOIN app.assignments a ON a.id = ac.assignment_id
 		  JOIN app.tests t ON t.id = a.test_id
-		 WHERE ac.class_id = $1::uuid AND a.published_at IS NOT NULL
+		 WHERE ac.class_id = $1::uuid AND a.published_at IS NOT NULL AND a.course_lesson_id IS NULL
 		   AND ($2::date IS NULL OR (a.closes_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date)
 		 ORDER BY a.closes_at, a.id`,
 		q.ClassID, from, to, q.Zone)

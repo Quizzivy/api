@@ -40,6 +40,7 @@ func (p *Postgres) takingNow(ctx context.Context, q domain.HomeQuery) (domain.Ta
 	var out domain.TakingNow
 	err := p.QueryRow(ctx, `WITH taking AS (
  SELECT at.id,at.student_id,at.assignment_id,at.started_at FROM app.attempts at
+ JOIN app.assignments a ON a.id=at.assignment_id AND a.course_lesson_id IS NULL
  WHERE at.status = 'in_progress' AND at.deadline_at > $3 AND `+ownPapers()+`)
  SELECT count(DISTINCT student_id),count(DISTINCT assignment_id),
  (SELECT assignment_id::text FROM taking ORDER BY started_at DESC,id DESC LIMIT 1)

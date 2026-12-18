@@ -20,8 +20,6 @@ import (
 	"quizzivy/internal/shared/access"
 )
 
-const lessonWindow = 365 * 24 * time.Hour
-
 // LessonAssignments implements the courses repository's Assignments with the
 // assignments module's own handlers, in the course's transaction, so a lesson
 // and its assignments change together or not at all.
@@ -69,7 +67,7 @@ func (l LessonAssignments) Give(ctx context.Context, tx pgx.Tx, w coursesdomain.
 	opens := w.Now.Truncate(time.Minute)
 	_, err = l.handlers(tx).Commands.Create.Handle(ctx, assignmentscmd.Create{Request: onBehalf(w, ""), Input: assignmentsdomain.WriteInput{
 		TestVersionID: delivery.VersionID, ClassIDs: delivery.ClassIDs, CourseLessonID: delivery.LessonID, TeacherID: delivery.TeacherID,
-		OpensAt: opens, ClosesAt: opens.Add(lessonWindow), Now: w.Now,
+		OpensAt: opens, ClosesAt: opens.Add(coursesdomain.AssignmentWindow), Now: w.Now,
 		Mode: assignmentsdomain.Mode(orElse(defaults.Mode, "strict")), DurationMin: orElse(defaults.DurationMinutes, 45), MaxAttempts: 1,
 		ShuffleQ: orElse(defaults.ShuffleQuestions, false),
 		Review:   assignmentsdomain.Review{ShowScore: orElse(defaults.ShowScore, true), Release: assignmentsdomain.ReleaseOnSubmit},
@@ -90,7 +88,7 @@ func (l LessonAssignments) Target(ctx context.Context, tx pgx.Tx, w coursesdomai
 	}
 	if len(held.Classes) == 0 && len(delivery.ClassIDs) > 0 {
 		opened, err := app.Commands.Reopen.Handle(ctx, assignmentscmd.Reopen{
-			Request: onBehalf(w, id), ClosesAt: w.Now.Truncate(time.Minute).Add(lessonWindow), Reason: "course", Now: w.Now,
+			Request: onBehalf(w, id), ClosesAt: w.Now.Truncate(time.Minute).Add(coursesdomain.AssignmentWindow), Reason: "course", Now: w.Now,
 		})
 		switch {
 		case err == nil:
@@ -115,6 +113,14 @@ func (l LessonAssignments) Release(ctx context.Context, tx pgx.Tx, w coursesdoma
 	in := asStored(held, lessonID, w.Now)
 	in.CloseNow = true
 	_, err = app.Commands.Update.Handle(ctx, assignmentscmd.Update{Request: onBehalf(w, id), Input: in})
+	return err
+}
+
+// Lengthen implements the courses repository's Assignments.
+func (l LessonAssignments) Lengthen(ctx context.Context, tx pgx.Tx, id string, by time.Duration, now time.Time) error {
+	_, err := l.handlers(tx).Commands.Extend.Handle(ctx, assignmentscmd.Extend{
+		Request: assignmentsdomain.Request{ID: id, All: true}, Minutes: int(by / time.Minute), Now: now,
+	})
 	return err
 }
 

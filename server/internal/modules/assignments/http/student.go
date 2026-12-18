@@ -94,6 +94,12 @@ func (h Assignments) GetMyAssignment(ctx context.Context, request openapi.GetMyA
 		id := httpapi.ParseUUID(*d.LastAttemptID)
 		out.LastAttemptId = &id
 	}
+	if d.Lesson != nil {
+		out.CourseLesson = &struct {
+			CourseId openapi.Uuid `json:"courseId"`
+			LessonId openapi.Uuid `json:"lessonId"`
+		}{httpapi.ParseUUID(d.Lesson.CourseID), httpapi.ParseUUID(d.Lesson.LessonID)}
+	}
 	return openapi.GetMyAssignment200JSONResponse(out), nil
 }
 

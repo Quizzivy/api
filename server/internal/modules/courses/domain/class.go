@@ -21,11 +21,7 @@ type CourseClass struct {
 
 // Today is the day now falls on at the centre.
 func Today(now time.Time) Date {
-	zone, err := time.LoadLocation(CentreZone)
-	if err != nil {
-		zone = time.FixedZone(CentreZone, 7*60*60)
-	}
-	return DateOf(now.In(zone))
+	return DateOf(now.In(ZoneOf("")))
 }
 
 // Started counts the units, from the first, that a start day and a pace have let

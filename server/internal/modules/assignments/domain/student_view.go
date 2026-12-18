@@ -60,6 +60,14 @@ type StudentDetail struct {
 	// ShowsTranscript is true when any question or shared recording releases one.
 	ShowsTranscript bool
 	AudioMaxPlays   *int
+	// Lesson is the course lesson the test belongs to; nil outside a course.
+	Lesson *StudentLesson
+}
+
+// StudentLesson is the lesson an assignment's page leads back to.
+type StudentLesson struct {
+	CourseID string
+	LessonID string
 }
 
 type Score struct {

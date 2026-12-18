@@ -26,7 +26,7 @@ var calendarWindows = `
 	                    AND ($1::boolean OR c.id IN ` + visibility.TaughtClassIDs(2) + `)), '{}'::text[])
 	  FROM app.assignments a
 	  JOIN app.tests t ON t.id = a.test_id
-	 WHERE a.published_at IS NOT NULL
+	 WHERE a.published_at IS NOT NULL AND a.course_lesson_id IS NULL
 	   AND ($1::boolean OR a.id IN ` + visibility.AssignmentIDs(2) + `)
 	   AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM app.assignment_classes ac
 	                                     WHERE ac.assignment_id = a.id AND ac.class_id = $3::uuid))

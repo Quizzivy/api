@@ -3,6 +3,7 @@
 package application_test
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 
 	"quizzivy/internal/modules/courses/application/command"
 	"quizzivy/internal/modules/courses/domain"
+	"quizzivy/internal/platform/db"
 )
 
 func (w *world) testLesson(owner, unit string) string {
@@ -152,5 +154,46 @@ func TestWhatDeliveredADeletedLessonStaysClosedAndOnItsOwn(t *testing.T) {
 		if got := w.delivered(lesson); what == "its test" && got != "Cô An open A1" {
 			t.Errorf("the new test is delivered as %q", got)
 		}
+	}
+}
+
+// Two teachers give the course to their classes at once, over and over: each
+// ends with one assignment for exactly the classes that have the course.
+func TestTwoTeachersGiveACourseAtOnce(t *testing.T) {
+	pool := connect(t)
+	w := worldOn(t, pool, db.NewContext(pool))
+	t.Cleanup(func() {
+		for _, sql := range []string{
+			`DELETE FROM app.assignments WHERE created_by = ANY($1::uuid[])`, `DELETE FROM app.audit_log WHERE actor_user_id = ANY($1::uuid[])`,
+			`DELETE FROM app.classes WHERE teacher_id = ANY($1::uuid[])`, `DELETE FROM app.courses WHERE owner_id = ANY($1::uuid[])`,
+			`DELETE FROM app.test_versions WHERE published_by = ANY($1::uuid[])`,
+			`DELETE FROM app.tests WHERE owner_id = ANY($1::uuid[])`, `DELETE FROM app.users WHERE id = ANY($1::uuid[])`,
+		} {
+			if _, err := pool.Exec(context.Background(), sql, []string{w.a, w.b}); err != nil {
+				t.Errorf("cleanup: %v", err)
+			}
+		}
+	})
+	course := w.published(w.a, 1)
+	lesson := w.testLesson(w.a, w.read(by(w.a), course).Units[0].ID)
+	classes := map[string]string{}
+	for i := range 4 {
+		classes[w.class(w.a, fmt.Sprint("A", i))] = w.a
+		classes[w.class(w.b, fmt.Sprint("B", i))] = w.b
+	}
+	given := make(chan error, len(classes))
+	for class, teacher := range classes {
+		go func() {
+			_, err := w.add(admin(teacher), course, settings(day(12, 18), domain.SelfPaced), class)
+			given <- err
+		}()
+	}
+	for range classes {
+		if err := <-given; err != nil {
+			t.Error(err)
+		}
+	}
+	if got, want := w.delivered(lesson), "Cô An open A0+A1+A2+A3, Thầy Bình open B0+B1+B2+B3"; got != want {
+		t.Errorf("delivered as %q, want %q", got, want)
 	}
 }
