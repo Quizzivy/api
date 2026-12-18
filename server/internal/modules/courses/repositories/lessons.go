@@ -159,6 +159,11 @@ func (p *Postgres) saveLesson(ctx context.Context, tx pgx.Tx, w domain.Write, co
 	if err != nil || !wrote {
 		return err
 	}
+	if held.Kind == domain.Test {
+		if err := p.syncLessons(ctx, tx, w, course.id); err != nil {
+			return err
+		}
+	}
 	return touchCourse(ctx, tx, w, course.id)
 }
 
@@ -345,6 +350,9 @@ func (p *Postgres) DeleteLesson(ctx context.Context, w domain.Write, id string) 
 	return p.InTx(ctx, "courses: delete lesson", func(tx pgx.Tx) error {
 		course, err := lockForEdit(ctx, tx, w.Scope, byLesson, id, domain.ErrLessonNotFound)
 		if err != nil {
+			return err
+		}
+		if err := p.releaseAll(ctx, tx, w, `l.id`, id); err != nil {
 			return err
 		}
 		var title string

@@ -1,0 +1,177 @@
+package repositories
+
+import (
+	"context"
+	"fmt"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+
+	"quizzivy/internal/modules/courses/domain"
+)
+
+// Assignments makes and changes the assignments that deliver test lessons, in
+// the transaction that changes the course.
+type Assignments interface {
+	Give(ctx context.Context, tx pgx.Tx, w domain.Write, delivery domain.Delivery) error
+	// Target gives the assignment exactly the classes, and opens it again when
+	// its last class had left it. With no class it closes.
+	Target(ctx context.Context, tx pgx.Tx, w domain.Write, id string, delivery domain.Delivery) error
+	// Release closes the assignment, which keeps its classes and papers as one a
+	// teacher made by hand.
+	Release(ctx context.Context, tx pgx.Tx, w domain.Write, id, lessonID string) error
+}
+
+type deliveryKey struct{ lesson, teacher string }
+
+type delivered struct {
+	id       string
+	testID   string
+	classIDs []string
+}
+
+type wanted struct {
+	domain.Delivery
+	testID string
+}
+
+// syncLessons brings the assignments of the course's test lessons in line with
+// its classes: one for each published test lesson and each teacher with classes
+// on the course. A run that finds them so writes nothing. The lock is the
+// course's own, for the writers that do not hold its row.
+func (p *Postgres) syncLessons(ctx context.Context, tx pgx.Tx, w domain.Write, courseID string) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('course:' || $1::text, 0))`, courseID); err != nil {
+		return fmt.Errorf("courses: lock assignments: %w", err)
+	}
+	held, err := deliveredBy(ctx, tx, `u.course_id`, courseID)
+	if err != nil {
+		return err
+	}
+	deliveries, err := wantedBy(ctx, tx, courseID)
+	if err != nil {
+		return err
+	}
+	for _, want := range deliveries {
+		key := deliveryKey{want.LessonID, want.TeacherID}
+		have, found := held[key]
+		delete(held, key)
+		if err := p.deliver(ctx, tx, w, want, have, found); err != nil {
+			return err
+		}
+	}
+	return p.leave(ctx, tx, w, courseID, held)
+}
+
+func (p *Postgres) deliver(ctx context.Context, tx pgx.Tx, w domain.Write, want wanted, have delivered, found bool) error {
+	if found && have.testID != want.testID {
+		if err := p.release(ctx, tx, w, have.id, want.LessonID); err != nil {
+			return err
+		}
+		found = false
+	}
+	if !found {
+		return p.assignments.Give(ctx, tx, w, want.Delivery)
+	}
+	if slices.Equal(have.classIDs, want.ClassIDs) {
+		return nil
+	}
+	return p.assignments.Target(ctx, tx, w, have.id, want.Delivery)
+}
+
+func (p *Postgres) leave(ctx context.Context, tx pgx.Tx, w domain.Write, courseID string, held map[deliveryKey]delivered) error {
+	for key, have := range held {
+		classes, err := classesTaughtBy(ctx, tx, courseID, key.teacher)
+		if err != nil {
+			return err
+		}
+		if slices.Equal(have.classIDs, classes) {
+			continue
+		}
+		if err := p.assignments.Target(ctx, tx, w, have.id, domain.Delivery{LessonID: key.lesson, TeacherID: key.teacher, ClassIDs: classes}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func classesTaughtBy(ctx context.Context, tx pgx.Tx, courseID, teacherID string) ([]string, error) {
+	rows, err := tx.Query(ctx, `SELECT c.id::text FROM app.course_classes cc JOIN app.classes c ON c.id = cc.class_id
+		 WHERE cc.course_id = $1::uuid AND c.teacher_id = $2::uuid ORDER BY c.id`, courseID, teacherID)
+	if err != nil {
+		return nil, fmt.Errorf("courses: read a teacher's classes: %w", err)
+	}
+	classes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("courses: read a teacher's classes: %w", err)
+	}
+	return classes, nil
+}
+
+func wantedBy(ctx context.Context, tx pgx.Tx, courseID string) ([]wanted, error) {
+	rows, err := tx.Query(ctx, `SELECT l.id::text, c.teacher_id::text, v.id::text, t.id::text, array_agg(c.id::text ORDER BY c.id)
+		  FROM app.course_units u
+		  JOIN app.course_lessons l ON l.unit_id = u.id AND l.kind = 'test' AND l.status = 'published'
+		  JOIN app.tests t ON t.id = l.test_id AND t.deleted_at IS NULL AND t.status = 'published'
+		  JOIN app.test_versions v ON v.test_id = t.id AND v.version = t.current_version
+		  JOIN app.course_classes cc ON cc.course_id = u.course_id
+		  JOIN app.classes c ON c.id = cc.class_id
+		 WHERE u.course_id = $1::uuid
+		 GROUP BY u.ordinal, l.ordinal, l.id, c.teacher_id, v.id, t.id
+		 ORDER BY u.ordinal, l.ordinal, c.teacher_id`, courseID)
+	if err != nil {
+		return nil, fmt.Errorf("courses: read test lessons: %w", err)
+	}
+	deliveries, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (wanted, error) {
+		var want wanted
+		return want, row.Scan(&want.LessonID, &want.TeacherID, &want.VersionID, &want.testID, &want.ClassIDs)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("courses: read test lessons: %w", err)
+	}
+	return deliveries, nil
+}
+
+func deliveredBy(ctx context.Context, tx pgx.Tx, column, id string) (map[deliveryKey]delivered, error) {
+	rows, err := tx.Query(ctx, `SELECT l.id::text, a.created_by::text, a.id::text, a.test_id::text,
+		       ARRAY(SELECT ac.class_id::text FROM app.assignment_classes ac WHERE ac.assignment_id = a.id ORDER BY ac.class_id)
+		  FROM app.assignments a
+		  JOIN app.course_lessons l ON l.id = a.course_lesson_id
+		  JOIN app.course_units u ON u.id = l.unit_id
+		 WHERE `+column+` = $1::uuid`, id)
+	if err != nil {
+		return nil, fmt.Errorf("courses: read assignments: %w", err)
+	}
+	held := map[deliveryKey]delivered{}
+	var key deliveryKey
+	var one delivered
+	if _, err := pgx.ForEachRow(rows, []any{&key.lesson, &key.teacher, &one.id, &one.testID, &one.classIDs}, func() error {
+		held[key] = delivered{one.id, one.testID, slices.Clone(one.classIDs)}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("courses: read assignments: %w", err)
+	}
+	return held, nil
+}
+
+func (p *Postgres) release(ctx context.Context, tx pgx.Tx, w domain.Write, id, lessonID string) error {
+	if err := p.assignments.Release(ctx, tx, w, id, lessonID); err != nil {
+		return fmt.Errorf("courses: release assignment: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE app.assignments SET course_lesson_id = NULL WHERE id = $1::uuid`, id); err != nil {
+		return fmt.Errorf("courses: detach assignment: %w", err)
+	}
+	return nil
+}
+
+func (p *Postgres) releaseAll(ctx context.Context, tx pgx.Tx, w domain.Write, column, id string) error {
+	held, err := deliveredBy(ctx, tx, column, id)
+	if err != nil {
+		return err
+	}
+	for key, have := range held {
+		if err := p.release(ctx, tx, w, have.id, key.lesson); err != nil {
+			return err
+		}
+	}
+	return nil
+}

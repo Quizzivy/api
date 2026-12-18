@@ -223,6 +223,21 @@ func freshCourse(_ *iso, own *party) *party {
 	return own.with("course", id(own.c.must(http.StatusCreated, http.MethodPost, "/teacher/courses", map[string]any{"title": "Khoá dùng một lần"})))
 }
 
+func freshPublishedCourse(x *iso, own *party) *party {
+	own = freshLesson("reading")(x, own)
+	own.c.must(http.StatusOK, http.MethodPatch, "/teacher/lessons/"+own.id("lesson"), map[string]any{"body": imageDoc(own)})
+	own.c.must(http.StatusOK, http.MethodPost, "/teacher/courses/"+own.id("course")+"/publish", map[string]any{"withFinishedDrafts": true})
+	return own
+}
+
+func freshGivenCourse(x *iso, own *party) *party {
+	own = freshPublishedCourse(x, own)
+	own.c.must(http.StatusOK, http.MethodPost, "/teacher/courses/"+own.id("course")+"/classes", map[string]any{
+		"classIds": []any{own.id("class")}, "startsOn": "2026-12-01", "pace": "self_paced",
+	})
+	return own
+}
+
 func freshUnit(x *iso, own *party) *party {
 	own = freshCourse(x, own)
 	return own.with("unit", id(own.c.must(http.StatusCreated, http.MethodPost, "/teacher/courses/"+own.id("course")+"/units", map[string]any{
@@ -561,11 +576,14 @@ func isolationCases() map[string]isoCase {
 		"saveCourseOutline": {body: func(_ *iso, own *party, _ string) any {
 			return map[string]any{"units": []any{map[string]any{"id": own.id("unit"), "lessonIds": []any{own.id("lesson")}}}}
 		}},
-		"addCourseUnit":    {fresh: freshCourse, body: fixed(map[string]any{"title": "Chương mới", "releaseRule": "after_previous"})},
-		"updateCourseUnit": {body: fixed(map[string]any{"title": "Chương đã đổi tên"})},
-		"deleteCourseUnit": {fresh: freshUnit},
-		"addCourseLesson":  {fresh: freshUnit, body: fixed(map[string]any{"kind": "reading", "title": "Bài mới"})},
-		"getCourseLesson":  {},
+		"addCourseClasses":  {fresh: freshPublishedCourse, body: fixed(map[string]any{"classIds": []any{""}, "startsOn": "2026-12-01", "pace": "unit_per_week"})},
+		"updateCourseClass": {fresh: freshGivenCourse, body: fixed(map[string]any{"pace": "unit_per_week"})},
+		"removeCourseClass": {fresh: freshGivenCourse},
+		"addCourseUnit":     {fresh: freshCourse, body: fixed(map[string]any{"title": "Chương mới", "releaseRule": "after_previous"})},
+		"updateCourseUnit":  {body: fixed(map[string]any{"title": "Chương đã đổi tên"})},
+		"deleteCourseUnit":  {fresh: freshUnit},
+		"addCourseLesson":   {fresh: freshUnit, body: fixed(map[string]any{"kind": "reading", "title": "Bài mới"})},
+		"getCourseLesson":   {},
 		"updateCourseLesson": {each: []isoCase{
 			{
 				fresh: freshLesson("reading"), only: []string{"path id", "body /body/blocks/-/assetId", "body /unitId"},

@@ -277,6 +277,9 @@ func (p *Postgres) PublishCourse(ctx context.Context, w domain.Write, id string,
 		if err := publish(ctx, tx, w, course, drafts); err != nil {
 			return err
 		}
+		if err := p.syncLessons(ctx, tx, w, id); err != nil {
+			return err
+		}
 		course, err = getCourse(ctx, tx, w.Scope, id)
 		return err
 	})

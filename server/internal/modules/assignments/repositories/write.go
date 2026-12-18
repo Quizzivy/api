@@ -1,6 +1,7 @@
 package repositories
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -66,7 +67,7 @@ func (s *Postgres) Create(ctx context.Context, req domain.Request, in domain.Wri
 		string(in.Review.Release), in.Review.ShowClassAverage, in.StudentNote,
 		in.Integrity.RequireFullscreen, in.Integrity.BlockCopyPaste,
 		in.Integrity.MaxFocusLoss, in.Integrity.OnLimitExceeded, in.Integrity.MinAwayMs,
-		req.ActorID, domain.Schedule.PublishedAtOf(in), string(in.Mode.OrStrict()),
+		cmp.Or(in.TeacherID, req.ActorID), domain.Schedule.PublishedAtOf(in), string(in.Mode.OrStrict()),
 		string(gradebookOf(in).Category), gradebookOf(in).Weight, opt.String(in.CourseLessonID)).Scan(&id); err != nil {
 		return domain.Assignment{}, fmt.Errorf("assignments: insert: %w", err)
 	}

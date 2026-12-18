@@ -34,23 +34,11 @@ func (p *Postgres) AddClasses(ctx context.Context, w domain.Write, courseID stri
 		if err := lockTaught(ctx, tx, w, classIDs); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `INSERT INTO app.course_classes (course_id, class_id, starts_on, pace, assigned_by, assigned_at)
-			 SELECT $1::uuid, c.id, $3::date, $4, $5::uuid, $6 FROM unnest($2::uuid[]) c(id) ORDER BY c.id
-			 ON CONFLICT (course_id, class_id) DO NOTHING RETURNING class_id::text`,
-			courseID, classIDs, dayOrNil(*settings.StartsOn), *settings.Pace, w.ID, w.Now)
-		if err != nil {
-			return fmt.Errorf("courses: give course: %w", err)
+		if err := giveCourse(ctx, tx, w, courseID, classIDs, settings); err != nil {
+			return err
 		}
-		given, err := pgx.CollectRows(rows, pgx.RowTo[string])
-		if err != nil {
-			return fmt.Errorf("courses: give course: %w", err)
-		}
-		for _, id := range given {
-			if err := record(ctx, tx, w, "course.class_added", "course", courseID, map[string]any{
-				classField: id, "startsOn": dayText(*settings.StartsOn), "pace": *settings.Pace,
-			}); err != nil {
-				return err
-			}
+		if err := p.syncLessons(ctx, tx, w, courseID); err != nil {
+			return err
 		}
 		held, err := classesOf(ctx, tx, w, courseID, classIDs)
 		for _, class := range held {
@@ -62,6 +50,28 @@ func (p *Postgres) AddClasses(ctx context.Context, w domain.Write, courseID stri
 		return nil, err
 	}
 	return classes, nil
+}
+
+func giveCourse(ctx context.Context, tx pgx.Tx, w domain.Write, courseID string, classIDs []string, settings domain.ClassSettings) error {
+	rows, err := tx.Query(ctx, `INSERT INTO app.course_classes (course_id, class_id, starts_on, pace, assigned_by, assigned_at)
+		 SELECT $1::uuid, c.id, $3::date, $4, $5::uuid, $6 FROM unnest($2::uuid[]) c(id) ORDER BY c.id
+		 ON CONFLICT (course_id, class_id) DO NOTHING RETURNING class_id::text`,
+		courseID, classIDs, dayOrNil(*settings.StartsOn), *settings.Pace, w.ID, w.Now)
+	if err != nil {
+		return fmt.Errorf("courses: give course: %w", err)
+	}
+	given, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("courses: give course: %w", err)
+	}
+	for _, id := range given {
+		if err := record(ctx, tx, w, "course.class_added", "course", courseID, map[string]any{
+			classField: id, "startsOn": dayText(*settings.StartsOn), "pace": *settings.Pace,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func lockTaught(ctx context.Context, tx pgx.Tx, w domain.Write, ids []string) error {
@@ -175,6 +185,9 @@ func (p *Postgres) RemoveClass(ctx context.Context, w domain.Write, courseID, cl
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM app.course_classes WHERE course_id = $1::uuid AND class_id = $2::uuid`, courseID, classID); err != nil {
 			return fmt.Errorf("courses: remove class: %w", err)
+		}
+		if err := p.syncLessons(ctx, tx, w, courseID); err != nil {
+			return err
 		}
 		return record(ctx, tx, w, "course.class_removed", "course", courseID, map[string]any{classField: classID})
 	})

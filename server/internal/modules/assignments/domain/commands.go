@@ -79,6 +79,10 @@ type WriteInput struct {
 	// lesson, and an update may change what ErrManagedByCourse refuses a teacher.
 	// The version is then the course owner's test, whoever teaches the classes.
 	CourseLessonID string
+	// TeacherID is whose assignment a create makes when that is not the actor's
+	// own: a lesson its course's owner publishes reaches every teacher who gave
+	// the course to a class. Empty for a request.
+	TeacherID string
 	// Draft withholds it from students.
 	Draft bool
 	Now   time.Time

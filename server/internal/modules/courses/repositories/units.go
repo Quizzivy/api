@@ -115,6 +115,9 @@ func (p *Postgres) DeleteUnit(ctx context.Context, w domain.Write, id string) er
 		if err != nil {
 			return err
 		}
+		if err := p.releaseAll(ctx, tx, w, `u.id`, id); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM app.course_units WHERE id = $1::uuid`, id); err != nil {
 			return fmt.Errorf("courses: delete unit: %w", err)
 		}

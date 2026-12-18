@@ -21,7 +21,8 @@ import (
 // Postgres is the courses module's domain.Repository.
 type Postgres struct {
 	db.Repository
-	files Files
+	files       Files
+	assignments Assignments
 }
 
 // Files holds a file still while a lesson is given it.
@@ -33,9 +34,9 @@ type Files interface {
 }
 
 // NewPostgres builds the repository over dbx. files locks what lessons play and
-// show.
-func NewPostgres(dbx db.Context, files Files) *Postgres {
-	return &Postgres{Repository: db.NewRepository(dbx), files: files}
+// show, and assignments delivers the test lessons.
+func NewPostgres(dbx db.Context, files Files, assignments Assignments) *Postgres {
+	return &Postgres{Repository: db.NewRepository(dbx), files: files, assignments: assignments}
 }
 
 var _ domain.Repository = (*Postgres)(nil)
