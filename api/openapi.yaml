@@ -2785,6 +2785,28 @@ components:
           format: uuid
           description: Owning test, absent for an independent bank group.
 
+    ReferencingWord:
+      type: object
+      description: A word whose recording is the file, with the list that holds it.
+      additionalProperties: false
+      required: [id, term, listId, listName]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        term: { type: string }
+        listId: { $ref: '#/components/schemas/Uuid' }
+        listName: { type: string }
+
+    ReferencingLesson:
+      type: object
+      description: A lesson that plays the file or shows it in its text, with its course. A draft lesson counts as a published one does.
+      additionalProperties: false
+      required: [id, title, courseId, courseTitle]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        title: { type: string }
+        courseId: { $ref: '#/components/schemas/Uuid' }
+        courseTitle: { type: string }
+
     ReferencedBy:
       type: string
       description: |
@@ -2801,10 +2823,12 @@ components:
     MediaReplacementCounts:
       type: object
       additionalProperties: false
-      required: [questions, groups]
+      required: [questions, groups, words, lessons]
       properties:
         questions: { type: integer, minimum: 0 }
         groups: { type: integer, minimum: 0 }
+        words: { type: integer, minimum: 0, description: Words of word lists that are not deleted. }
+        lessons: { type: integer, minimum: 0, description: 'Lessons of courses that are not deleted, each counted once.' }
     MediaReplacement:
       type: object
       additionalProperties: false
@@ -2819,10 +2843,10 @@ components:
             server from before files were kept for the tests that use them.
         repointed:
           $ref: '#/components/schemas/MediaReplacementCounts'
-          description: Distinct live question rows and groups actually changed; question rows differ from LibraryAsset.questionCount's derived usage.
+          description: Distinct live question rows, groups, words and lessons actually changed; question rows differ from LibraryAsset.questionCount's derived usage.
         left:
           $ref: '#/components/schemas/MediaReplacementCounts'
-          description: Other owners' live question rows and groups still using the old asset; excludes versions, import reviews and late same-owner bindings.
+          description: Other owners' live question rows, groups, words and lessons still using the old asset; excludes versions, import reviews and late same-owner bindings.
     MediaRetirement:
       type: object
       description: |
@@ -2864,7 +2888,8 @@ components:
         the site that was actually shipping a body its own contract rejected.
       required:
         [id, kind, url, mimeType, bytes, originalFilename, createdAt,
-         displayName, defaultMaxPlays, width, height, questionCount]
+         displayName, defaultMaxPlays, width, height, questionCount,
+         wordCount, lessonCount, usedInWords, usedInLessons]
       additionalProperties: false
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
@@ -2924,6 +2949,32 @@ components:
           description: |
             The published tests behind `usageCount`, one entry per version,
             so the blocked-delete dialog can name them (A-07).
+        wordCount:
+          type: integer
+          minimum: 0
+          description: |
+            How many words of word lists that are not deleted have the file as
+            their recording, whoever owns the list. Non-zero blocks delete.
+        lessonCount:
+          type: integer
+          minimum: 0
+          description: |
+            How many lessons of courses that are not deleted play the file or
+            show it in their text, each counted once, whoever owns the course.
+            Non-zero blocks delete.
+        usedInWords:
+          type: array
+          items: { $ref: '#/components/schemas/ReferencingWord' }
+          description: |
+            The words behind `wordCount` in lists of the file's own owner, by
+            list name then term. Another owner's are only counted.
+        usedInLessons:
+          type: array
+          items: { $ref: '#/components/schemas/ReferencingLesson' }
+          description: |
+            The lessons behind `lessonCount` in courses of the file's own
+            owner, by course title then lesson title. Another owner's are only
+            counted.
 
     MediaFacets:
       type: object
@@ -2931,7 +2982,8 @@ components:
         How many files of the caller's library each tab holds for the CURRENT
         search, ignoring the `kind` and `unused` filters themselves, so that
         choosing a tab does not zero the others. `unused` counts the files
-        whose `questionCount` is zero.
+        that no live question, word or lesson uses: `questionCount`,
+        `wordCount` and `lessonCount` are all zero.
       required: [all, audio, image, video, unused]
       additionalProperties: false
       properties:
@@ -15295,8 +15347,8 @@ paths:
           in: query
           required: false
           description: |
-            `true` keeps only the files whose `questionCount` is zero. `false`
-            is the same as leaving it out. A file that only a published
+            `true` keeps only the files whose `questionCount`, `wordCount` and
+            `lessonCount` are all zero. `false` is the same as leaving it out. A file that only a published
             version or an empty group still holds is unused here, and
             `deleteMedia` still refuses it.
           schema: { type: boolean, default: false }
@@ -15469,7 +15521,7 @@ paths:
       description: |
         Creates a new immutable file of the same kind, retaining the old owner's
         display name and default play limit. Repoints that owner's editable
-        questions and bank or draft-owned groups atomically. Published versions,
+        questions, bank or draft-owned groups, words and lessons atomically. Published versions,
         other owners' rows and import review documents retain the old live file.
         The old file leaves the library but remains readable and bindable.
 
@@ -15574,8 +15626,8 @@ paths:
       description: |
         Soft-deletes an unreferenced asset: it leaves the library at once and
         its object is removed from storage seven days after nothing uses it,
-        which `deleteMedia` has just checked for published versions and
-        independent groups. Nothing restores it; the answer's `url` is the
+        which `deleteMedia` has just checked for published versions,
+        independent groups, words and lessons. Nothing restores it; the answer's `url` is the
         chance to download it. A file a live question outside any group still
         attaches keeps counting toward the quota (`listMedia`'s
         `usage.heldBytes`) and is removed seven days after that stops.
@@ -15590,12 +15642,14 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: |
-            `MEDIA_REFERENCED` — a published version or independent question group still uses it (§8, §15).
+            `MEDIA_REFERENCED` — a published version, independent question group, word or lesson still uses it (§8, §15).
             `details.tests` names those versions as `ReferencingTest[]`,
             sorted by title then version (A-07). `details.groups` names protected
             draft/bank context as `ReferencingGroup[]`, sorted by title then ID.
-            `MEDIA_IN_USE_ELSEWHERE` — a live bank question or draft group of
-            another teacher uses it, through a copy or a share.
+            `details.words` names words as `ReferencingWord[]` and `details.lessons` lessons as `ReferencingLesson[]`;
+            each is absent when there are none.
+            `MEDIA_IN_USE_ELSEWHERE` — a live bank question, draft group, word or
+            lesson of another teacher uses it, through a copy or a share.
             `details.count` says how many; nothing of theirs is named.
           content:
             application/json:
@@ -21389,7 +21443,8 @@ paths:
       description: |
         10-minute signature, minted per request (§11.2). A student may only mint
         a URL for an asset reachable from an attempt they own — checked against
-        the version questions, not by asset id alone.
+        the version questions, not by asset id alone — or for the recording of
+        a word in a list one of their classes practises.
 
         The client fetches this **before** enabling the play button, never inside
         the click handler: iOS Safari requires `.play()` to run synchronously in

@@ -40,15 +40,16 @@ type Commands struct {
 
 // Queries are the module's reads.
 type Queries struct {
-	Lists    cqrs.QueryHandler[query.Lists, query.ListPage]
-	GetList  cqrs.QueryHandler[query.GetList, domain.List]
-	Words    cqrs.QueryHandler[query.Words, query.WordPage]
-	Stats    cqrs.QueryHandler[query.Stats, domain.ListStats]
-	Classes  cqrs.QueryHandler[query.Classes, []domain.ClassProgress]
-	Students cqrs.QueryHandler[query.Students, query.StudentPage]
-	Home     cqrs.QueryHandler[query.Home, domain.PracticeHome]
-	Session  cqrs.QueryHandler[query.Session, domain.Session]
-	Reminder cqrs.QueryHandler[query.Reminder, query.Waiting]
+	Lists      cqrs.QueryHandler[query.Lists, query.ListPage]
+	GetList    cqrs.QueryHandler[query.GetList, domain.List]
+	Words      cqrs.QueryHandler[query.Words, query.WordPage]
+	Stats      cqrs.QueryHandler[query.Stats, domain.ListStats]
+	Classes    cqrs.QueryHandler[query.Classes, []domain.ClassProgress]
+	Students   cqrs.QueryHandler[query.Students, query.StudentPage]
+	Home       cqrs.QueryHandler[query.Home, domain.PracticeHome]
+	Session    cqrs.QueryHandler[query.Session, domain.Session]
+	AssetReach cqrs.QueryHandler[query.AssetReach, bool]
+	Reminder   cqrs.QueryHandler[query.Reminder, query.Waiting]
 }
 
 // New builds the application over repo. Until WithRecordings no word can be
@@ -71,15 +72,16 @@ func New(repo domain.Repository) *Application {
 			Review:      command.ReviewHandler{Service: service},
 		},
 		Queries: Queries{
-			Lists:    query.ListsHandler{Service: service},
-			GetList:  query.GetListHandler{Service: service},
-			Words:    query.WordsHandler{Service: service},
-			Stats:    query.StatsHandler{Service: service},
-			Classes:  query.ClassesHandler{Service: service},
-			Students: query.StudentsHandler{Service: service},
-			Home:     query.HomeHandler{Service: service},
-			Session:  query.SessionHandler{Service: service},
-			Reminder: query.ReminderHandler{Service: service},
+			Lists:      query.ListsHandler{Service: service},
+			GetList:    query.GetListHandler{Service: service},
+			Words:      query.WordsHandler{Service: service},
+			Stats:      query.StatsHandler{Service: service},
+			Classes:    query.ClassesHandler{Service: service},
+			Students:   query.StudentsHandler{Service: service},
+			Home:       query.HomeHandler{Service: service},
+			Session:    query.SessionHandler{Service: service},
+			AssetReach: query.AssetReachHandler{Service: service},
+			Reminder:   query.ReminderHandler{Service: service},
 		},
 		service: service,
 	}

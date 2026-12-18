@@ -138,6 +138,7 @@ func TestMediaRefusalsSpeakTheCallersLanguage(t *testing.T) {
 		Tests:  []domain.TestRef{{ID: testID, Title: "Published", Version: 2}},
 		Groups: []domain.GroupRef{{ID: uuid.NewString(), Title: "Shared context", TestID: &testID}},
 	}
+	inALesson := &domain.ReferencedError{Lessons: []domain.LessonRef{{ID: uuid.NewString(), Title: "Nghe", CourseID: uuid.NewString(), CourseTitle: "Starters"}}}
 	for _, c := range []struct {
 		name   string
 		serve  refusing
@@ -169,6 +170,14 @@ func TestMediaRefusalsSpeakTheCallersLanguage(t *testing.T) {
 			code:   openapi.MEDIAREFERENCED,
 			vi:     "Tệp đang được dùng trong nhóm câu hỏi hoặc đề đã xuất bản nên không thể xoá.",
 			en:     "The file is used in a question group or a published test, so it cannot be deleted.",
+		},
+		{
+			name:   "deleting a file a lesson uses",
+			serve:  deleting(inALesson),
+			status: http.StatusConflict,
+			code:   openapi.MEDIAREFERENCED,
+			vi:     "Tệp đang được dùng trong đề, nhóm câu hỏi, từ vựng hoặc bài học nên không thể xoá.",
+			en:     "The file is used in a test, a question group, a word or a lesson, so it cannot be deleted.",
 		},
 		{
 			name:   "a student asking for a file they cannot reach",

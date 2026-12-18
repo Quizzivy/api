@@ -22,6 +22,8 @@ type Service struct {
 	TTL    time.Duration
 	Quota  int64
 	Limits *limits.Reader
+	// Reach is what lets a student reach an asset beside their own attempts.
+	Reach []ports.StudentReach
 	// large holds the one upload this process takes that is larger than audio
 	// may be, so that a few at once cannot fill the disk they wait on.
 	large chan struct{}
@@ -129,7 +131,8 @@ func (s *Service) Identify(r io.ReaderAt, size int64) (domain.Kind, string, *int
 
 // Describe fills what a library row shows beyond its own columns: the
 // published versions that reference it (every owner's counted, only the
-// asset owner's own named, T-R7.7), how many live questions use it, and a
+// asset owner's own named, T-R7.7), the words and lessons that use it, under
+// the same rule, how many live questions use it, and a
 // signed URL, since the bucket is private (§11.2).
 func (s *Service) Describe(ctx context.Context, assets []domain.Asset) error {
 	ids := make([]string, len(assets))
@@ -144,6 +147,10 @@ func (s *Service) Describe(ctx context.Context, assets []domain.Asset) error {
 	if err != nil {
 		return err
 	}
+	courses, err := s.Repo.CourseUses(ctx, ids)
+	if err != nil {
+		return err
+	}
 	for i := range assets {
 		url, err := s.Object.SignedURL(ctx, assets[i].StorageKey, s.TTL)
 		if err != nil {
@@ -153,6 +160,7 @@ func (s *Service) Describe(ctx context.Context, assets []domain.Asset) error {
 		assets[i].UsedIn = uses[assets[i].ID].Tests
 		assets[i].UsageCount = uses[assets[i].ID].Count
 		assets[i].QuestionCount = questions[assets[i].ID]
+		assets[i].CourseUses = courses[assets[i].ID]
 	}
 	return nil
 }

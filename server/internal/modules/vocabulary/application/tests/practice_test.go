@@ -194,6 +194,36 @@ func TestWhoIsRemindedToPractise(t *testing.T) {
 	}
 }
 
+func TestAStudentReachesTheRecordingsOfTheListsTheyPractise(t *testing.T) {
+	w := newWorld(t)
+	student, other := w.user("student", "Lan"), w.user("student", "Minh")
+	list := w.list(w.a, "Animals", "ant")
+	class := w.class(w.a, "Lớp 1", student)
+	w.class(w.a, "Lớp 2", other)
+	sound := w.id(`INSERT INTO app.media_assets (kind, storage_key, mime_type, bytes, duration_ms, original_filename, checksum_sha256, uploaded_by, owner_id)
+		 VALUES ('audio', $1, 'audio/mpeg', 10, 1000, 'a.mp3', sha256('a'), $2, $2) RETURNING id::text`, uuid.NewString(), w.a)
+	w.exec(`UPDATE app.words SET audio_asset_id = $2, audio_asset_kind = 'audio' WHERE list_id = $1`, list.ID, sound)
+	reaches := func(who string) bool {
+		t.Helper()
+		ok, err := w.app.Queries.AssetReach.Handle(context.Background(), query.AssetReach{StudentID: who, AssetID: sound})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if reaches(student) {
+		t.Error("a student reaches the recording of a list no class of theirs practises")
+	}
+	w.give(list.ID, class)
+	if !reaches(student) || reaches(other) {
+		t.Errorf("the class's student reaches it: %v, a student of another class: %v", reaches(student), reaches(other))
+	}
+	w.exec(`UPDATE app.classes SET archived_at = now() WHERE id = $1`, class)
+	if reaches(student) {
+		t.Error("a student of an archived class still reaches the recording")
+	}
+}
+
 func TestAGradeSentAgainChangesNothing(t *testing.T) {
 	w := newWorld(t)
 	lan := w.user("student", "Lan")

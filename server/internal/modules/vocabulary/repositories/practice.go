@@ -69,6 +69,17 @@ func (p *Postgres) Home(ctx context.Context, studentID string, now time.Time) (d
 	return domain.HomeOf(day, lists, practised, later), nil
 }
 
+// Practises is whether the asset is the recording of a word in a list the
+// student practises.
+func (p *Postgres) Practises(ctx context.Context, studentID, assetID string) (practised bool, err error) {
+	if err := p.QueryRow(ctx, `WITH mine AS (`+ofStudent+`)
+		SELECT EXISTS (SELECT 1 FROM app.words w WHERE w.audio_asset_id = $2::uuid AND w.list_id IN (SELECT list_id FROM mine))`,
+		studentID, assetID).Scan(&practised); err != nil {
+		return false, fmt.Errorf("vocabulary: practised recording: %w", err)
+	}
+	return practised, nil
+}
+
 func (p *Postgres) laterDue(ctx context.Context, studentID string, day domain.Day) (*domain.DueOn, error) {
 	var due domain.DueOn
 	err := p.QueryRow(ctx, `WITH mine AS (`+ofStudent+`)

@@ -36,3 +36,9 @@ const VideoHeaderBytes = 12
 type ImageProbe interface {
 	Image(r io.ReaderAt, size int64) (width, height int, ok bool)
 }
+
+// StudentReach tells whether a student may play or see an asset through a kind
+// of content that another module keeps: a word of a list they practise, say.
+type StudentReach interface {
+	Reaches(ctx context.Context, studentID, assetID string) (bool, error)
+}

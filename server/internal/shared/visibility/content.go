@@ -26,6 +26,14 @@ func WordListAccess(alias string, all, user int) string {
 	return fmt.Sprintf(`(CASE WHEN $%d::boolean OR %s.owner_id = $%d::uuid THEN 'owner' END)`, all, alias, user)
 }
 
+// CourseAccess is the one definition of what a caller may do with a course, as
+// an SQL expression over the courses row named by alias: 'owner' for its owner
+// and for scope.all, NULL for anyone else. all and user are the placeholders of
+// the caller's scope.all and user id.
+func CourseAccess(alias string, all, user int) string {
+	return WordListAccess(alias, all, user)
+}
+
 func contentAccess(alias, column string, all, user int) string {
 	return fmt.Sprintf(`(CASE WHEN $%[3]d::boolean OR %[1]s.owner_id = $%[4]d::uuid THEN 'owner'
 	  ELSE (SELECT g.access FROM app.content_shares g WHERE g.%[2]s = %[1]s.id AND g.grantee_id = $%[4]d::uuid) END)`,

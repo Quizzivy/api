@@ -80,10 +80,12 @@ type ReplacementTarget struct {
 	OwnerID string
 }
 
-// ReplacementCounts names distinct question rows and groups affected by replacement.
+// ReplacementCounts names distinct question rows, groups, words and lessons affected by replacement.
 type ReplacementCounts struct {
 	Questions int
 	Groups    int
+	Words     int
+	Lessons   int
 }
 
 // ReplaceResult is a committed replacement and its actual reference counts.

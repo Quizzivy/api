@@ -72,17 +72,24 @@ func (p *Postgres) Words(ctx context.Context, scope access.Scope, filter domain.
 	return rows, page, nil
 }
 
+func roomForOne(ctx context.Context, tx pgx.Tx, listID string) error {
+	held, err := db.Count(ctx, tx, `SELECT count(*) FROM app.words WHERE list_id = $1::uuid`, listID)
+	if err != nil {
+		return fmt.Errorf("vocabulary: count words: %w", err)
+	}
+	return domain.Capacity(held, 1)
+}
+
 // AddWord puts a word at the end of the list, for its owner or an edit grantee.
 func (p *Postgres) AddWord(ctx context.Context, w domain.Write, listID string, fields domain.WordFields) (word domain.Word, err error) {
 	err = p.InTx(ctx, "vocabulary: add word", func(tx pgx.Tx) error {
 		if err := lockForEdit(ctx, tx, w.Scope, listID); err != nil {
 			return err
 		}
-		held, err := db.Count(ctx, tx, `SELECT count(*) FROM app.words WHERE list_id = $1::uuid`, listID)
-		if err != nil {
-			return fmt.Errorf("vocabulary: count words: %w", err)
+		if err := roomForOne(ctx, tx, listID); err != nil {
+			return err
 		}
-		if err := domain.Capacity(held, 1); err != nil {
+		if err := p.lockRecording(ctx, tx, fields); err != nil {
 			return err
 		}
 		word = domain.Word{WordText: domain.WordText{Term: *fields.Term}}
@@ -132,6 +139,9 @@ func (p *Postgres) UpdateWord(ctx context.Context, w domain.Write, id string, fi
 	err = p.InTx(ctx, "vocabulary: update word", func(tx pgx.Tx) error {
 		listID, err := lockWord(ctx, tx, w, id)
 		if err != nil {
+			return err
+		}
+		if err := p.lockRecording(ctx, tx, fields); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, `WITH wanted AS (

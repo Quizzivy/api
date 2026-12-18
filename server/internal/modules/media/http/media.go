@@ -290,6 +290,10 @@ func ToAPILibraryAsset(a domain.Asset) openapi.LibraryAsset {
 		Url:              a.URL,
 		UsageCount:       &usage,
 		UsedIn:           &usedIn,
+		WordCount:        a.CourseUses.WordCount,
+		LessonCount:      a.CourseUses.LessonCount,
+		UsedInWords:      wordReferences(a.CourseUses.Words),
+		UsedInLessons:    lessonReferences(a.CourseUses.Lessons),
 		Width:            a.Width,
 	}
 }
@@ -382,21 +386,7 @@ func (h Media) DeleteMedia(ctx context.Context, request openapi.DeleteMediaReque
 		return openapi.DeleteMedia200JSONResponse(apiMediaRetirement(retired)), nil
 
 	case errors.Is(err, domain.ErrReferenced):
-		resp := httpapi.Error(ctx, openapi.MEDIAREFERENCED,
-			httpx.Text(ctx, "Tệp đang được dùng trong một đề đã xuất bản nên không thể xoá.",
-				"The file is used in a published test, so it cannot be deleted."))
-		var blocked *domain.ReferencedError
-		if errors.As(err, &blocked) {
-			refs := ToAPIReferencingTests(blocked.Tests)
-			details := map[string]interface{}{"tests": refs}
-			if len(blocked.Groups) > 0 {
-				resp.Error.Message = httpx.Text(ctx, "Tệp đang được dùng trong nhóm câu hỏi hoặc đề đã xuất bản nên không thể xoá.",
-					"The file is used in a question group or a published test, so it cannot be deleted.")
-				details["groups"] = groupReferences(blocked.Groups)
-			}
-			resp.Error.Details = &details
-		}
-		return openapi.DeleteMedia409JSONResponse(resp), nil
+		return openapi.DeleteMedia409JSONResponse(referenced(ctx, err)), nil
 
 	case errors.Is(err, domain.ErrInUseElsewhere):
 		resp := httpapi.Error(ctx, openapi.MEDIAINUSEELSEWHERE,
@@ -416,6 +406,54 @@ func (h Media) DeleteMedia(ctx context.Context, request openapi.DeleteMediaReque
 	default:
 		return nil, err
 	}
+}
+
+func referenced(ctx context.Context, err error) openapi.ErrorResponse {
+	resp := httpapi.Error(ctx, openapi.MEDIAREFERENCED,
+		httpx.Text(ctx, "Tệp đang được dùng trong một đề đã xuất bản nên không thể xoá.",
+			"The file is used in a published test, so it cannot be deleted."))
+	var blocked *domain.ReferencedError
+	if !errors.As(err, &blocked) {
+		return resp
+	}
+	details := map[string]interface{}{"tests": ToAPIReferencingTests(blocked.Tests)}
+	if len(blocked.Groups) > 0 {
+		resp.Error.Message = httpx.Text(ctx, "Tệp đang được dùng trong nhóm câu hỏi hoặc đề đã xuất bản nên không thể xoá.",
+			"The file is used in a question group or a published test, so it cannot be deleted.")
+		details["groups"] = groupReferences(blocked.Groups)
+	}
+	if len(blocked.Words) > 0 || len(blocked.Lessons) > 0 {
+		resp.Error.Message = httpx.Text(ctx, "Tệp đang được dùng trong đề, nhóm câu hỏi, từ vựng hoặc bài học nên không thể xoá.",
+			"The file is used in a test, a question group, a word or a lesson, so it cannot be deleted.")
+	}
+	if len(blocked.Words) > 0 {
+		details["words"] = wordReferences(blocked.Words)
+	}
+	if len(blocked.Lessons) > 0 {
+		details["lessons"] = lessonReferences(blocked.Lessons)
+	}
+	resp.Error.Details = &details
+	return resp
+}
+
+func wordReferences(refs []domain.WordRef) []openapi.ReferencingWord {
+	out := make([]openapi.ReferencingWord, len(refs))
+	for i, ref := range refs {
+		out[i] = openapi.ReferencingWord{Id: httpapi.ParseUUID(ref.ID), Term: ref.Term, ListId: httpapi.ParseUUID(ref.ListID), ListName: ref.ListName}
+	}
+	return out
+}
+
+func lessonReferences(refs []domain.LessonRef) []openapi.ReferencingLesson {
+	out := make([]openapi.ReferencingLesson, len(refs))
+	for i, ref := range refs {
+		out[i] = openapi.ReferencingLesson{Id: httpapi.ParseUUID(ref.ID), Title: ref.Title, CourseId: httpapi.ParseUUID(ref.CourseID), CourseTitle: ref.CourseTitle}
+	}
+	return out
+}
+
+func replacementCounts(c domain.ReplacementCounts) openapi.MediaReplacementCounts {
+	return openapi.MediaReplacementCounts{Questions: c.Questions, Groups: c.Groups, Words: c.Words, Lessons: c.Lessons}
 }
 
 func groupReferences(refs []domain.GroupRef) []openapi.ReferencingGroup {
@@ -497,7 +535,7 @@ func (h Media) ReplaceMedia(ctx context.Context, request openapi.ReplaceMediaReq
 		return replacementRefused(ctx, err)
 	}
 	previous := apiMediaRetirement(result.Previous)
-	return openapi.ReplaceMedia201JSONResponse{Asset: ToAPILibraryAsset(result.Asset), Previous: &previous, Repointed: openapi.MediaReplacementCounts{Questions: result.Repointed.Questions, Groups: result.Repointed.Groups}, Left: openapi.MediaReplacementCounts{Questions: result.Left.Questions, Groups: result.Left.Groups}}, nil
+	return openapi.ReplaceMedia201JSONResponse{Asset: ToAPILibraryAsset(result.Asset), Previous: &previous, Repointed: replacementCounts(result.Repointed), Left: replacementCounts(result.Left)}, nil
 }
 func replacementRefused(ctx context.Context, err error) (openapi.ReplaceMediaResponseObject, error) {
 	var cleanup *domain.ReplacementCleanupError

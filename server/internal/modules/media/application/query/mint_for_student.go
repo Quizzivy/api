@@ -9,7 +9,8 @@ import (
 )
 
 // MintForStudent issues a signed URL only for an asset the student can reach
-// through an attempt of their own (§11.2).
+// through an attempt of their own (§11.2) or through content that another
+// module keeps (ports.StudentReach).
 type MintForStudent struct {
 	StudentID string
 	AssetID   string
@@ -20,7 +21,7 @@ type MintForStudentHandler struct {
 }
 
 func (s MintForStudentHandler) Handle(ctx context.Context, q MintForStudent) (model.SignedURLResult, error) {
-	ok, err := s.Repo.ReachableByStudent(ctx, q.StudentID, q.AssetID)
+	ok, err := s.reachable(ctx, q)
 	if err != nil {
 		return model.SignedURLResult{}, err
 	}
@@ -36,4 +37,15 @@ func (s MintForStudentHandler) Handle(ctx context.Context, q MintForStudent) (mo
 		return model.SignedURLResult{}, err
 	}
 	return s.Mint(ctx, asset)
+}
+
+func (s MintForStudentHandler) reachable(ctx context.Context, q MintForStudent) (bool, error) {
+	ok, err := s.Repo.ReachableByStudent(ctx, q.StudentID, q.AssetID)
+	for _, reach := range s.Reach {
+		if ok || err != nil {
+			break
+		}
+		ok, err = reach.Reaches(ctx, q.StudentID, q.AssetID)
+	}
+	return ok, err
 }
