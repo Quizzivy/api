@@ -7,7 +7,7 @@
       "name": "Thuong",
       "url": "https://github.com/SekiroKenjii/Quizzivy"
     },
-    "description": "The contract both the React SPA and the Go backend implement.\n\n**This file supersedes spec §15**, which documented an assumed surface.\nWhere they differ, this file wins and the spec gets corrected (§18).\n\nEverything else is generated from here: `oapi-codegen` produces the Go\nserver interfaces, `openapi-typescript` produces the TS types, and MSW\nfixtures are validated against these schemas. CI regenerates and fails on\ndrift. Change the contract here first, then `make gen`.\n\n`info.version` is the app release this contract ships in. It is set only in\nthe release PR, and it is the version of the `@quizzivy/sdk` package\npublished from it (`sdk/README.md`). Releases only add to the contract, so\nSDK X works with any server at X or later.\n\nNon-upload request bodies are capped at 1 MiB before schema validation;\noversized bodies receive HTTP 413 with the standard validation-error envelope.\nA body the server could not finish reading receives HTTP 408 with\n`REQUEST_INCOMPLETE`.\nMultipart media uploads retain their separate upload limits.\n\n## Reading this file\n\n- Operations with `security: []` are **public**. Spec §6.5 requires every\n  one of them to be rate-limited; the server asserts this at startup by\n  cross-referencing this file, so adding a public operation without a\n  limiter fails the process rather than shipping.\n- Paths are split by audience: `/teacher/*` is the teaching workspace,\n  `/admin/*` the Admin console, `/app/*` the student app, and `/auth/*`\n  the caller's own session. `/public/*` and `/join/*` hold open operations\n  only, and `/me/*` holds the caller's own notifications and settings,\n  whatever their role. Each\n  tree accepts only the permissions that belong to it, and the server\n  refuses to start when an operation's `x-permission` does not fit its\n  tree.\n- Every operation that requires a bearer token declares the permission it\n  needs in `x-permission`, in one of three forms:\n  - a `PermissionKey`;\n  - a pseudo-key: `self` (any signed-in user), `workspace.teacher` (any\n    `content.*`, `teaching.*` or `people.students.*` key) or\n    `workspace.admin` (`people.users.manage`, `people.roles.manage`,\n    `system.audit.read`, `system.settings.write`, `ai.credits.manage` or\n    `scope.all`);\n  - a list, met by any one of its keys. A list is used only where one\n    operation serves two matrix rows, and the server narrows the check\n    when the body decides which row applies.\n\n  An operation that does not require the bearer token (the open\n  operations, `security: []`) declares none. The server refuses to start when an\n  operation breaks this, and a hidden key (`scope.all`,\n  `system.api_reference`, `system.data_export`, `system.leads`) may appear\n  only under `/admin/`.\n- Every uuid-typed path, query or body field under `/teacher/*`, `/app/*`\n  and `/me/*`, and every key of a body map whose `propertyNames` is\n  `Uuid`, is named in its operation's `x-resource` list as\n  `{in, name, kind}`. For a body field `name` is a JSON pointer, where `-`\n  stands for every item of an array, `*` for every value of a map and `+`\n  for every key of a map.\n  `kind` is the owned resource the id names: `test`, `test-version`,\n  `section`, `question`, `version-question`, `version-recording`,\n  `question-group`, `media`, `import`, `import-source`, `class`,\n  `assignment`, `attempt`, `student`, `notification`, `override`,\n  `question-set`, `word-list`, `word`, `share`, `messaging-peer`,\n  `messaging-colleague`, `attachment`, `session` or `session-series`. A `share` is\n  a grant (`ShareGrant.id`), which its content's owner and its recipient\n  can name. A `messaging-peer` is a student a staff member may read a\n  direct thread with: one they have a thread with, or any account that\n  passes the student predicate. A disabled account is one only through a\n  thread that exists. It outlives the class, where `student` does not, and\n  it opens only the caller's own thread with the student, never another\n  staff member's. A `messaging-colleague` is a staff member another may\n  read a colleague thread with: one they have a thread with, or any\n  enabled account that opens the teacher workspace and is not a student,\n  never the caller. It too opens only the caller's own thread.\n  An `attachment` is a message's file, named by its uploader and the\n  participants of the thread that holds it. The two `version-` kinds are a\n  question and a group recording of a published version, as grading and\n  the student's autosave, events and plays name them. A section unit's\n  `id` names a question or a group, as its `kind` says, and is declared\n  as a question; the suite checks the group branch separately.\n  A `session` is a class session (`SessionId`): a one-off's uuid, or a\n  weekly occurrence `{seriesId}.{yyyymmdd}`, which may have no row yet. It\n  is opaque text, never a uuid, so the uuid rule above does not find it,\n  and every operation that takes one declares it. A `session-series` is\n  the weekly series such occurrences come from (`SessionSeries.id`).\n  `kind` is `none` for an id that names no owned resource: an option, a\n  gap, an attempt's tab session (the `sessionId` a tab holds for an\n  attempt), an idempotency key, a fresh identity the caller\n  supplies, a cursor that only marks a position in the caller's own list\n  (`before` on `listNotifications`), or an id the operation resolves only\n  inside the resource its path names, such as a group's own members on\n  `updateQuestionGroup`.\n  An `override` is named by the id of the student it is on, beside the\n  assignment in the same path: `DELETE /teacher/assignments/{id}/student-overrides/{studentId}`.\n  Every `/teacher/*` list names the kind it lists in `x-resource-list`.\n  The two-teacher isolation suite reads both: another owner's id answers\n  exactly as a missing id does.\n- Student-facing schemas are deliberately separate components from teacher\n  ones. See `StudentQuestion` for why.\n- All timestamps are RFC 3339 UTC. Rendering in `Asia/Ho_Chi_Minh` is the\n  client's job (§13.2).\n- During a maintenance window every operation except `GET /livez`,\n  `GET /healthz` and `GET /public/status` answers `503 MAINTENANCE`\n  (`components/responses/Maintenance`). The operations the client branches\n  on declare it; every other one may answer it all the same.\n"
+    "description": "The contract both the React SPA and the Go backend implement.\n\n**This file supersedes spec §15**, which documented an assumed surface.\nWhere they differ, this file wins and the spec gets corrected (§18).\n\nEverything else is generated from here: `oapi-codegen` produces the Go\nserver interfaces, `openapi-typescript` produces the TS types, and MSW\nfixtures are validated against these schemas. CI regenerates and fails on\ndrift. Change the contract here first, then `make gen`.\n\n`info.version` is the app release this contract ships in. It is set only in\nthe release PR, and it is the version of the `@quizzivy/sdk` package\npublished from it (`sdk/README.md`). Releases only add to the contract, so\nSDK X works with any server at X or later.\n\nNon-upload request bodies are capped at 1 MiB before schema validation;\noversized bodies receive HTTP 413 with the standard validation-error envelope.\nA body the server could not finish reading receives HTTP 408 with\n`REQUEST_INCOMPLETE`.\nMultipart media uploads retain their separate upload limits.\n\n## Reading this file\n\n- Operations with `security: []` are **public**. Spec §6.5 requires every\n  one of them to be rate-limited; the server asserts this at startup by\n  cross-referencing this file, so adding a public operation without a\n  limiter fails the process rather than shipping.\n- Paths are split by audience: `/teacher/*` is the teaching workspace,\n  `/admin/*` the Admin console, `/app/*` the student app, and `/auth/*`\n  the caller's own session. `/public/*` and `/join/*` hold open operations\n  only, and `/me/*` holds the caller's own notifications and settings,\n  whatever their role. Each\n  tree accepts only the permissions that belong to it, and the server\n  refuses to start when an operation's `x-permission` does not fit its\n  tree.\n- Every operation that requires a bearer token declares the permission it\n  needs in `x-permission`, in one of three forms:\n  - a `PermissionKey`;\n  - a pseudo-key: `self` (any signed-in user), `workspace.teacher` (any\n    `content.*`, `teaching.*` or `people.students.*` key) or\n    `workspace.admin` (`people.users.manage`, `people.roles.manage`,\n    `system.audit.read`, `system.settings.write`, `ai.credits.manage` or\n    `scope.all`);\n  - a list, met by any one of its keys. A list is used only where one\n    operation serves two matrix rows, and the server narrows the check\n    when the body decides which row applies.\n\n  An operation that does not require the bearer token (the open\n  operations, `security: []`) declares none. The server refuses to start when an\n  operation breaks this, and a hidden key (`scope.all`,\n  `system.api_reference`, `system.data_export`, `system.leads`) may appear\n  only under `/admin/`.\n- Every uuid-typed path, query or body field under `/teacher/*`, `/app/*`\n  and `/me/*`, and every key of a body map whose `propertyNames` is\n  `Uuid`, is named in its operation's `x-resource` list as\n  `{in, name, kind}`. For a body field `name` is a JSON pointer, where `-`\n  stands for every item of an array, `*` for every value of a map and `+`\n  for every key of a map.\n  `kind` is the owned resource the id names: `test`, `test-version`,\n  `section`, `question`, `version-question`, `version-recording`,\n  `question-group`, `media`, `import`, `import-source`, `class`,\n  `assignment`, `attempt`, `student`, `notification`, `override`,\n  `question-set`, `word-list`, `word`, `lesson`, `share`, `messaging-peer`,\n  `messaging-colleague`, `attachment`, `session` or `session-series`. A `share` is\n  a grant (`ShareGrant.id`), which its content's owner and its recipient\n  can name. A `messaging-peer` is a student a staff member may read a\n  direct thread with: one they have a thread with, or any account that\n  passes the student predicate. A disabled account is one only through a\n  thread that exists. It outlives the class, where `student` does not, and\n  it opens only the caller's own thread with the student, never another\n  staff member's. A `messaging-colleague` is a staff member another may\n  read a colleague thread with: one they have a thread with, or any\n  enabled account that opens the teacher workspace and is not a student,\n  never the caller. It too opens only the caller's own thread.\n  An `attachment` is a message's file, named by its uploader and the\n  participants of the thread that holds it. The two `version-` kinds are a\n  question and a group recording of a published version, as grading and\n  the student's autosave, events and plays name them. A section unit's\n  `id` names a question or a group, as its `kind` says, and is declared\n  as a question; the suite checks the group branch separately.\n  A `session` is a class session (`SessionId`): a one-off's uuid, or a\n  weekly occurrence `{seriesId}.{yyyymmdd}`, which may have no row yet. It\n  is opaque text, never a uuid, so the uuid rule above does not find it,\n  and every operation that takes one declares it. A `session-series` is\n  the weekly series such occurrences come from (`SessionSeries.id`).\n  `kind` is `none` for an id that names no owned resource: an option, a\n  gap, an attempt's tab session (the `sessionId` a tab holds for an\n  attempt), an idempotency key, a fresh identity the caller\n  supplies, a cursor that only marks a position in the caller's own list\n  (`before` on `listNotifications`), or an id the operation resolves only\n  inside the resource its path names, such as a group's own members on\n  `updateQuestionGroup`.\n  An `override` is named by the id of the student it is on, beside the\n  assignment in the same path: `DELETE /teacher/assignments/{id}/student-overrides/{studentId}`.\n  Every `/teacher/*` list names the kind it lists in `x-resource-list`.\n  The two-teacher isolation suite reads both: another owner's id answers\n  exactly as a missing id does.\n- Student-facing schemas are deliberately separate components from teacher\n  ones. See `StudentQuestion` for why.\n- All timestamps are RFC 3339 UTC. Rendering in `Asia/Ho_Chi_Minh` is the\n  client's job (§13.2).\n- During a maintenance window every operation except `GET /livez`,\n  `GET /healthz` and `GET /public/status` answers `503 MAINTENANCE`\n  (`components/responses/Maintenance`). The operations the client branches\n  on declare it; every other one may answer it all the same.\n"
   },
   "servers": [
     {
@@ -136,6 +136,10 @@
     {
       "name": "student",
       "description": "The student console, with its classes, assigned tests, results and settings."
+    },
+    {
+      "name": "student-flashcards",
+      "description": "Flashcards (R10): what a student has to practise today, the cards of a\nsession, and each grade they give.\n"
     },
     {
       "name": "take-test",
@@ -18255,6 +18259,306 @@
           }
         }
       },
+      "Flashcard": {
+        "type": "object",
+        "description": "A word as a student practises it. Nothing here tells what other students\nknow, whose list it is or who else has it.\n",
+        "required": [
+          "wordId",
+          "term",
+          "partOfSpeech",
+          "meaning",
+          "example",
+          "audioAssetId",
+          "isNew",
+          "intervals"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "wordId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "term": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "partOfSpeech": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PartOfSpeech"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meaning": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 300
+          },
+          "example": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "audioAssetId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The word's recording, for `getMediaUrl`. A client reads the word with the\nbrowser's own voice when there is none.\n"
+          },
+          "isNew": {
+            "type": "boolean",
+            "description": "The student has never graded it."
+          },
+          "intervals": {
+            "$ref": "#/components/schemas/FlashcardIntervals"
+          }
+        }
+      },
+      "FlashcardIntervals": {
+        "type": "object",
+        "description": "In how many days the card comes back after each grade. After `again` it\ncomes back within the session, a minute later.\n",
+        "required": [
+          "hard",
+          "good",
+          "easy"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "hard": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "good": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "easy": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          }
+        }
+      },
+      "FlashcardGrade": {
+        "type": "string",
+        "enum": [
+          "again",
+          "hard",
+          "good",
+          "easy"
+        ],
+        "description": "How well the student remembered the word."
+      },
+      "FlashcardsHome": {
+        "type": "object",
+        "description": "What the student has to practise, over the lists their active classes\nhave. A day is the student's own, in their time zone.\n",
+        "required": [
+          "dueToday",
+          "minutes",
+          "nextDue",
+          "lists",
+          "streak"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "dueToday": {
+            "type": "object",
+            "required": [
+              "total",
+              "review",
+              "new"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "review": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Words met before that are due before the day ends."
+              },
+              "new": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "What is left of today's new words."
+              }
+            }
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "About how long today's words take, at 20 seconds each."
+          },
+          "nextDue": {
+            "description": "The next day with words due. Set only when nothing is due today and some word will be.",
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "on",
+                  "count"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "on": {
+                    "$ref": "#/components/schemas/LocalDate"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lists": {
+            "type": "array",
+            "description": "One entry for each list of each class, by class and then by list.",
+            "items": {
+              "$ref": "#/components/schemas/FlashcardList"
+            }
+          },
+          "streak": {
+            "type": "object",
+            "required": [
+              "current",
+              "week"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "current": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Days practised in a row, ending today or yesterday."
+              },
+              "week": {
+                "type": "array",
+                "minItems": 7,
+                "maxItems": 7,
+                "description": "This week, Monday to Sunday.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "date",
+                    "practised"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "date": {
+                      "$ref": "#/components/schemas/LocalDate"
+                    },
+                    "practised": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "FlashcardList": {
+        "type": "object",
+        "description": "A list one of the student's classes has. A list two classes have is there twice with the same figures.",
+        "required": [
+          "id",
+          "name",
+          "class",
+          "words",
+          "known",
+          "due"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "class": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "words": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000
+          },
+          "known": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The words whose interval is at least seven days and whose last grade was not `again`."
+          },
+          "due": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Today's words of this list, met and new together."
+          }
+        }
+      },
+      "FlashcardSession": {
+        "type": "object",
+        "required": [
+          "cards",
+          "remaining"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "cards": {
+            "type": "array",
+            "maxItems": 50,
+            "description": "The words met before first, the longest due first; then the new ones in their list's order.",
+            "items": {
+              "$ref": "#/components/schemas/Flashcard"
+            }
+          },
+          "remaining": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Words to practise now that did not fit in `cards`."
+          }
+        }
+      },
+      "FlashcardReviewed": {
+        "type": "object",
+        "description": "When a graded word comes back.",
+        "required": [
+          "dueAt",
+          "intervalDays",
+          "known"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "dueAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "intervalDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 365,
+            "description": "0 after `again`."
+          },
+          "known": {
+            "type": "boolean"
+          }
+        }
+      },
       "QuestionSetSummary": {
         "type": "object",
         "required": [
@@ -24868,6 +25172,229 @@
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addWordListClasses",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "word-list"
+          },
+          {
+            "in": "body",
+            "name": "/classIds/-",
+            "kind": "class"
+          }
+        ],
+        "x-permission": "teaching.assignments.write",
+        "tags": [
+          "teacher-vocabulary"
+        ],
+        "summary": "Give a list to classes",
+        "description": "For anyone who can read the list, and for their own classes. Every class\nnamed starts with the same settings. One that has the list already keeps its\nown, and no other class changes. Either every class gets the list or none\ndoes. Audited as `word_list.class_added`, once for each class that got it.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "classIds",
+                  "newWordsPerDay",
+                  "dailyReminder"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "classIds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "uniqueItems": true,
+                    "items": {
+                      "$ref": "#/components/schemas/Uuid"
+                    }
+                  },
+                  "newWordsPerDay": {
+                    "type": "integer",
+                    "enum": [
+                      5,
+                      10,
+                      15,
+                      20
+                    ]
+                  },
+                  "dailyReminder": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The named classes as they now are with the list, by name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 50,
+                      "items": {
+                        "$ref": "#/components/schemas/WordListClass"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "`CLASS_ARCHIVED` — one of the classes is archived; restore it first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teacher/word-lists/{id}/classes/{classId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdPath"
+        },
+        {
+          "name": "classId",
+          "in": "path",
+          "required": true,
+          "description": "One of the caller's classes that have the list. Any other answers 404.",
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "updateWordListClass",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "word-list"
+          },
+          {
+            "in": "path",
+            "name": "classId",
+            "kind": "class"
+          }
+        ],
+        "x-permission": "teaching.assignments.write",
+        "tags": [
+          "teacher-vocabulary"
+        ],
+        "summary": "Change how one class practises a list",
+        "description": "For that class alone. Audited as `word_list.class_updated`.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "newWordsPerDay": {
+                    "type": "integer",
+                    "enum": [
+                      5,
+                      10,
+                      15,
+                      20
+                    ]
+                  },
+                  "dailyReminder": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WordListClass"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeWordListClass",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "word-list"
+          },
+          {
+            "in": "path",
+            "name": "classId",
+            "kind": "class"
+          }
+        ],
+        "x-permission": "teaching.assignments.write",
+        "tags": [
+          "teacher-vocabulary"
+        ],
+        "summary": "Take a list away from one class",
+        "description": "Its students keep what they know of the words, and find it again if a class\nof theirs gets the list later. Audited as `word_list.class_removed`.\n",
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -36969,6 +37496,166 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/app/flashcards": {
+      "get": {
+        "operationId": "getFlashcards",
+        "x-permission": "learning.take_tests",
+        "tags": [
+          "student-flashcards"
+        ],
+        "summary": "What the student has to practise",
+        "description": "Over the lists of the active classes the student is in. New words arrive at\nthe class's daily number, in the list's order. With one list in two classes\nthe larger number counts, not the sum. Words met before are never capped.\n",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlashcardsHome"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/flashcards/session": {
+      "get": {
+        "operationId": "getFlashcardSession",
+        "x-resource": [
+          {
+            "in": "query",
+            "name": "listId",
+            "kind": "word-list"
+          },
+          {
+            "in": "query",
+            "name": "lessonId",
+            "kind": "lesson"
+          }
+        ],
+        "x-permission": "learning.take_tests",
+        "tags": [
+          "student-flashcards"
+        ],
+        "summary": "The cards to practise now",
+        "description": "At most 50, over every list of the student's unless one is named. Reading\nwrites nothing, so a card comes back until it is graded.\n",
+        "parameters": [
+          {
+            "name": "listId",
+            "in": "query",
+            "required": false,
+            "description": "This list alone. 404 unless a class of the student's has it.",
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "lessonId",
+            "in": "query",
+            "required": false,
+            "description": "The list of a flashcards lesson that is open to the student. The daily\nnumber of new words does not hold there. Not together with `listId`.\n",
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlashcardSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/app/flashcards/reviews": {
+      "post": {
+        "operationId": "reviewFlashcard",
+        "x-resource": [
+          {
+            "in": "body",
+            "name": "/wordId",
+            "kind": "word"
+          },
+          {
+            "in": "body",
+            "name": "/lessonId",
+            "kind": "lesson"
+          },
+          {
+            "in": "body",
+            "name": "/reviewId",
+            "kind": "none"
+          }
+        ],
+        "x-permission": "learning.take_tests",
+        "tags": [
+          "student-flashcards"
+        ],
+        "summary": "Grade a word",
+        "description": "The server works out when the word comes back; the client sends the grade\nalone. The day counts as practised in the student's time zone.\n\n`reviewId` is made by the client, one for each grade. Sending the same one\nagain answers as the first time and changes nothing, so a grade that may not\nhave arrived can be sent again.\n\nWith `lessonId`, the grade that leaves no word of the lesson's list ungraded\nalso completes the lesson.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reviewId",
+                  "wordId",
+                  "grade"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "reviewId": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "wordId": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "grade": {
+                    "$ref": "#/components/schemas/FlashcardGrade"
+                  },
+                  "lessonId": {
+                    "$ref": "#/components/schemas/Uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Graded, now or the first time this `reviewId` came.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlashcardReviewed"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           }
         }
       }

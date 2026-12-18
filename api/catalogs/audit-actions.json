@@ -661,6 +661,21 @@
       "en": "Updated a word"
     },
     {
+      "key": "word_list.class_added",
+      "vi": "Đã giao danh sách từ cho lớp",
+      "en": "Gave a word list to a class"
+    },
+    {
+      "key": "word_list.class_removed",
+      "vi": "Đã gỡ danh sách từ khỏi lớp",
+      "en": "Took a word list away from a class"
+    },
+    {
+      "key": "word_list.class_updated",
+      "vi": "Đã đổi cách lớp luyện danh sách từ",
+      "en": "Changed how a class practises a word list"
+    },
+    {
       "key": "word_list.created",
       "vi": "Đã tạo danh sách từ",
       "en": "Created a word list"
