@@ -40,6 +40,16 @@ const (
 	AttemptsFile       = "attempts.csv"
 	LeadsFile          = "leads.csv"
 	MessagesFile       = "messages_summary.csv"
+	WordListsFile      = "word_lists.csv"
+	WordsFile          = "words.csv"
+	FlashcardsFile     = "flashcard_assignments.csv"
+	WordReviewsFile    = "word_reviews.csv"
+	PracticeDaysFile   = "practice_days.csv"
+	CoursesFile        = "courses.csv"
+	CourseUnitsFile    = "course_units.csv"
+	CourseLessonsFile  = "course_lessons.csv"
+	CourseClassesFile  = "course_classes.csv"
+	LessonProgressFile = "lesson_progress.csv"
 	AnswersFile        = "answers.csv"
 	ReadmeFile         = "README.txt"
 	ArchiveContentType = "application/zip"
@@ -201,6 +211,105 @@ var catalogue = []File{
 			col("colleague_a_id", "Mã tài khoản của một trong hai nhân viên nhắn tin với nhau, trống với các loại khác (users.csv)", "Account ID of one of the two staff members writing to each other, empty for the other kinds (users.csv)"),
 			col("colleague_b_id", "Mã tài khoản của nhân viên còn lại; thứ tự của hai cột không cho biết ai nhắn trước (users.csv)", "Account ID of the other staff member; the order of the two columns does not say who wrote first (users.csv)"),
 		}},
+	{WordListsFile, "Các danh sách từ của giáo viên.", "The teachers' word lists.", []Column{
+		col("id", "Mã danh sách từ", "Word list ID"),
+		col("name", "Tên danh sách", "List name"),
+		col("level", "Trình độ, nếu có", "Level, if any"),
+		col("description", "Mô tả, nếu có", "Description, if any"),
+		col("owner_id", "Mã tài khoản sở hữu (users.csv)", "ID of the account that owns it (users.csv)"),
+		col("created_by", "Mã tài khoản đã tạo (users.csv)", "ID of the account that created it (users.csv)"),
+		col("created_at", "Lúc tạo", "When it was created"),
+		col("updated_at", "Lần sửa gần nhất", "Latest change"),
+		col("deleted_at", "Lúc xoá; trống nếu chưa xoá", "When it was deleted; empty if it was not"),
+	}},
+	{WordsFile, "Các từ trong mỗi danh sách, theo thứ tự.", "The words of each list, in order.", []Column{
+		col("id", "Mã từ", "Word ID"),
+		col("word_list_id", "Mã danh sách từ (word_lists.csv)", "Word list ID (word_lists.csv)"),
+		col("position", "Vị trí trong danh sách, bắt đầu từ 0", "Place in the list, from 0"),
+		col("term", "Từ hoặc cụm từ", "The word or phrase"),
+		col("part_of_speech", "Từ loại, nếu có", "Part of speech, if any"),
+		col("meaning", "Nghĩa, nếu có", "Meaning, if any"),
+		col("example", "Câu ví dụ, nếu có", "Example sentence, if any"),
+		col("has_recording", "Có tệp ghi âm phát âm", "Whether it has a recording"),
+		col("created_at", "Lúc tạo", "When it was created"),
+		col("updated_at", "Lần sửa gần nhất", "Latest change"),
+	}},
+	{FlashcardsFile, "Các danh sách từ đã giao cho lớp để luyện thẻ ghi nhớ.", "The word lists given to classes for flashcard practice.", []Column{
+		col("id", "Mã lần giao", "ID of the assignment of the list"),
+		col("word_list_id", "Mã danh sách từ (word_lists.csv)", "Word list ID (word_lists.csv)"),
+		col("class_id", "Mã lớp (classes.csv)", "Class ID (classes.csv)"),
+		col("new_words_per_day", "Số từ mới mỗi ngày", "New words a day"),
+		col("daily_reminder", "Có nhắc luyện tập hằng ngày", "Whether students are reminded each day"),
+		col("assigned_by", "Mã tài khoản đã giao (users.csv)", "ID of the account that assigned it (users.csv)"),
+		col("assigned_at", "Lúc giao", "When it was assigned"),
+	}},
+	{WordReviewsFile, "Mức ghi nhớ của từng học viên với từng từ đã ôn.", "How well each student knows each word they have reviewed.", []Column{
+		col("student_id", "Mã tài khoản của học viên (users.csv)", "Account ID of the student (users.csv)"),
+		col("word_id", "Mã từ (words.csv)", "Word ID (words.csv)"),
+		col("ease", "Độ dễ, từ 1.30 đến 3.00", "Ease, from 1.30 to 3.00"),
+		col("interval_days", "Khoảng cách tới lần ôn sau, tính bằng ngày", "Days to the next review"),
+		col("repetitions", "Số lần nhớ liên tiếp", "Times remembered in a row"),
+		col("lapses", "Số lần quên", "Times forgotten"),
+		col("due_at", "Lúc cần ôn lại", "When the next review is due"),
+		col("last_grade", "Tự đánh giá gần nhất, từ 1 (chưa nhớ) đến 4 (dễ)", "Latest self-rating, from 1 (again) to 4 (easy)"),
+		col("first_reviewed_at", "Lần ôn đầu tiên", "First review"),
+		col("last_reviewed_at", "Lần ôn gần nhất", "Latest review"),
+	}},
+	{PracticeDaysFile, "Số lượt ôn từ của mỗi học viên trong mỗi ngày có luyện tập.", "How many reviews each student did on each day they practised.", []Column{
+		col("student_id", "Mã tài khoản của học viên (users.csv)", "Account ID of the student (users.csv)"),
+		col("day", "Ngày theo giờ Việt Nam, dạng YYYY-MM-DD", "Day in Vietnam time, as YYYY-MM-DD"),
+		col("reviews", "Số lượt ôn", "Number of reviews"),
+	}},
+	{CoursesFile, "Các khoá học của giáo viên.", "The teachers' courses.", []Column{
+		col("id", "Mã khoá học", "Course ID"),
+		col("title", "Tên khoá học", "Course title"),
+		col("level", "Trình độ, nếu có", "Level, if any"),
+		col("description", "Mô tả, nếu có", "Description, if any"),
+		col("status", "Trạng thái (draft hoặc published)", "Status (draft or published)"),
+		col("owner_id", "Mã tài khoản sở hữu (users.csv)", "ID of the account that owns it (users.csv)"),
+		col("created_by", "Mã tài khoản đã tạo (users.csv)", "ID of the account that created it (users.csv)"),
+		col("created_at", "Lúc tạo", "When it was created"),
+		col("updated_at", "Lần sửa gần nhất", "Latest change"),
+		col("deleted_at", "Lúc xoá; trống nếu chưa xoá", "When it was deleted; empty if it was not"),
+	}},
+	{CourseUnitsFile, "Các chương của mỗi khoá học, theo thứ tự.", "The units of each course, in order.", []Column{
+		col("id", "Mã chương", "Unit ID"),
+		col("course_id", "Mã khoá học (courses.csv)", "Course ID (courses.csv)"),
+		col("position", "Vị trí trong khoá học, bắt đầu từ 0", "Place in the course, from 0"),
+		col("title", "Tên chương", "Unit title"),
+		col("release_rule", "Khi nào chương mở (open, after_previous hoặc on_date)", "When the unit opens (open, after_previous or on_date)"),
+		col("release_on", "Ngày mở, dạng YYYY-MM-DD, nếu mở theo ngày", "Day it opens, as YYYY-MM-DD, if it opens on a date"),
+		col("created_at", "Lúc tạo", "When it was created"),
+		col("updated_at", "Lần sửa gần nhất", "Latest change"),
+	}},
+	{CourseLessonsFile, "Các bài học của mỗi chương, theo thứ tự.", "The lessons of each unit, in order.", []Column{
+		col("id", "Mã bài học", "Lesson ID"),
+		col("course_unit_id", "Mã chương (course_units.csv)", "Unit ID (course_units.csv)"),
+		col("position", "Vị trí trong chương, bắt đầu từ 0", "Place in the unit, from 0"),
+		col("kind", "Loại (reading, video, listening, flashcards hoặc test)", "Kind (reading, video, listening, flashcards or test)"),
+		col("title", "Tên bài học", "Lesson title"),
+		col("status", "Trạng thái (draft hoặc published)", "Status (draft or published)"),
+		col("published_at", "Lúc phát hành; trống nếu là bản nháp", "When it was published; empty for a draft"),
+		col("minutes", "Thời lượng do giáo viên đặt, tính bằng phút, nếu có", "Minutes the teacher set, if any"),
+		col("body", "Nội dung bài học, dạng JSON, nếu có", "The lesson's text, as JSON, if any"),
+		col("word_list_id", "Mã danh sách từ của bài thẻ ghi nhớ (word_lists.csv)", "ID of a flashcard lesson's word list (word_lists.csv)"),
+		col("test_id", "Mã đề của bài kiểm tra (tests.csv)", "ID of a test lesson's test (tests.csv)"),
+		col("created_at", "Lúc tạo", "When it was created"),
+		col("updated_at", "Lần sửa gần nhất", "Latest change"),
+	}},
+	{CourseClassesFile, "Các khoá học đã giao cho lớp.", "The courses given to classes.", []Column{
+		col("course_id", "Mã khoá học (courses.csv)", "Course ID (courses.csv)"),
+		col("class_id", "Mã lớp (classes.csv)", "Class ID (classes.csv)"),
+		col("starts_on", "Ngày bắt đầu, dạng YYYY-MM-DD", "Day it starts, as YYYY-MM-DD"),
+		col("pace", "Nhịp học (self_paced hoặc unit_per_week)", "Pace (self_paced or unit_per_week)"),
+		col("assigned_by", "Mã tài khoản đã giao (users.csv)", "ID of the account that assigned it (users.csv)"),
+		col("assigned_at", "Lúc giao", "When it was assigned"),
+	}},
+	{LessonProgressFile, "Các bài học mỗi học viên đã hoàn thành.", "The lessons each student has finished.", []Column{
+		col("course_lesson_id", "Mã bài học (course_lessons.csv)", "Lesson ID (course_lessons.csv)"),
+		col("student_id", "Mã tài khoản của học viên (users.csv)", "Account ID of the student (users.csv)"),
+		col("completed_at", "Lúc hoàn thành", "When it was finished"),
+	}},
 }
 
 var answersFile = File{AnswersFile, "Mọi câu trả lời của mọi lượt làm bài. Chỉ có khi bạn chọn kèm câu trả lời.",

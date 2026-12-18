@@ -55,6 +55,9 @@ var categoryOfEntity = map[string]Category{
 	"question_group": Tests,
 	"question_set":   Tests,
 	"word_list":      Tests,
+	"course":         Tests,
+	"course_unit":    Tests,
+	"course_lesson":  Tests,
 	"word":           Tests,
 
 	"media_asset": Media,

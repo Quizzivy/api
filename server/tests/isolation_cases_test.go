@@ -219,6 +219,26 @@ func freshWord(_ *iso, own *party) *party {
 	})))
 }
 
+func freshCourse(_ *iso, own *party) *party {
+	return own.with("course", id(own.c.must(http.StatusCreated, http.MethodPost, "/teacher/courses", map[string]any{"title": "Khoá dùng một lần"})))
+}
+
+func freshUnit(x *iso, own *party) *party {
+	own = freshCourse(x, own)
+	return own.with("unit", id(own.c.must(http.StatusCreated, http.MethodPost, "/teacher/courses/"+own.id("course")+"/units", map[string]any{
+		"title": "Chương dùng một lần", "releaseRule": "open",
+	})))
+}
+
+func freshLesson(kind string) func(*iso, *party) *party {
+	return func(x *iso, own *party) *party {
+		own = freshUnit(x, own)
+		return own.with("lesson", id(own.c.must(http.StatusCreated, http.MethodPost, "/teacher/units/"+own.id("unit")+"/lessons", map[string]any{
+			"kind": kind, "title": "Bài dùng một lần",
+		})))
+	}
+}
+
 func scheduleDay(days int) string {
 	zone, err := time.LoadLocation("Asia/Ho_Chi_Minh")
 	if err != nil {
@@ -531,6 +551,36 @@ func isolationCases() map[string]isoCase {
 		"addWordListClasses":   {body: fixed(map[string]any{"classIds": []any{""}, "newWordsPerDay": 10, "dailyReminder": true})},
 		"updateWordListClass":  {body: fixed(map[string]any{"dailyReminder": false})},
 		"removeWordListClass":  {fresh: freshGivenList},
+
+		"listCourses":   {},
+		"createCourse":  {body: fixed(map[string]any{"title": "Khoá mới"})},
+		"getCourse":     {},
+		"updateCourse":  {body: fixed(map[string]any{"title": "Khoá đã đổi tên"})},
+		"deleteCourse":  {fresh: freshCourse},
+		"publishCourse": {body: fixed(map[string]any{"withFinishedDrafts": false})},
+		"saveCourseOutline": {body: func(_ *iso, own *party, _ string) any {
+			return map[string]any{"units": []any{map[string]any{"id": own.id("unit"), "lessonIds": []any{own.id("lesson")}}}}
+		}},
+		"addCourseUnit":    {fresh: freshCourse, body: fixed(map[string]any{"title": "Chương mới", "releaseRule": "after_previous"})},
+		"updateCourseUnit": {body: fixed(map[string]any{"title": "Chương đã đổi tên"})},
+		"deleteCourseUnit": {fresh: freshUnit},
+		"addCourseLesson":  {fresh: freshUnit, body: fixed(map[string]any{"kind": "reading", "title": "Bài mới"})},
+		"getCourseLesson":  {},
+		"updateCourseLesson": {each: []isoCase{
+			{
+				fresh: freshLesson("reading"), only: []string{"path id", "body /body/blocks/-/assetId", "body /unitId"},
+				body: func(_ *iso, own *party, _ string) any {
+					return map[string]any{"body": imageDoc(own), "unitId": own.id("unit")}
+				},
+			},
+			{
+				fresh: freshLesson("listening"), only: []string{"body /mediaAssetId"}, as: map[string]string{"body /mediaAssetId": "audio"},
+				body: fixed(map[string]any{"mediaAssetId": ""}),
+			},
+			{fresh: freshLesson("flashcards"), only: []string{"body /wordListId"}, body: fixed(map[string]any{"wordListId": ""})},
+			{fresh: freshLesson("test"), only: []string{"body /testId"}, body: fixed(map[string]any{"testId": ""})},
+		}},
+		"deleteCourseLesson": {fresh: freshLesson("reading")},
 
 		"searchTeacherDirectory": {query: map[string]string{"q": "lan"}},
 		"listShares": {each: []isoCase{

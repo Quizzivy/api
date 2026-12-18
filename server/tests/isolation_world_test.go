@@ -341,6 +341,11 @@ func (w *world) teacherWorld(name string) *party {
 	p.ids["word"] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/word-lists/"+p.ids["word-list"]+"/words", map[string]any{"term": "cách ly", "audioAssetId": p.ids["audio"]}))
 	c.must(http.StatusOK, http.MethodPost, "/teacher/word-lists/"+p.ids["word-list"]+"/classes", map[string]any{"classIds": []string{p.ids["class"]}, "newWordsPerDay": 10, "dailyReminder": true})
 
+	p.ids["course"] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/courses", map[string]any{"title": "Khoá học " + name}))
+	p.ids["unit"] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/courses/"+p.ids["course"]+"/units", map[string]any{"title": "Chương " + name, "releaseRule": "open"}))
+	p.ids["lesson"] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/units/"+p.ids["unit"]+"/lessons", map[string]any{"kind": "reading", "title": "Bài đọc " + name}))
+	c.must(http.StatusOK, http.MethodPatch, "/teacher/lessons/"+p.ids["lesson"], map[string]any{"body": imageDoc(p), "status": "published"})
+
 	assignment := c.assign(versionID, p.ids["class"])
 	p.ids["assignment"] = id(assignment)
 	c.must(http.StatusOK, http.MethodPut, "/teacher/assignments/"+p.ids["assignment"]+"/student-overrides", map[string]any{
@@ -520,6 +525,9 @@ func (w *world) snapshotOf(p *party) string {
 		  UNION ALL SELECT row_to_json(x)::text FROM app.word_lists x WHERE x.owner_id = $1::uuid
 		  UNION ALL SELECT row_to_json(x)::text FROM app.words x JOIN app.word_lists l ON l.id = x.list_id WHERE l.owner_id = $1::uuid
 		  UNION ALL SELECT row_to_json(x)::text FROM app.flashcard_assignments x JOIN app.word_lists l ON l.id = x.word_list_id WHERE l.owner_id = $1::uuid
+		  UNION ALL SELECT row_to_json(x)::text FROM app.courses x WHERE x.owner_id = $1::uuid
+		  UNION ALL SELECT row_to_json(x)::text FROM app.course_units x JOIN app.courses k ON k.id = x.course_id WHERE k.owner_id = $1::uuid
+		  UNION ALL SELECT row_to_json(x)::text FROM app.course_lessons x JOIN app.course_units u ON u.id = x.unit_id JOIN app.courses k ON k.id = u.course_id WHERE k.owner_id = $1::uuid
 		  UNION ALL SELECT row_to_json(x)::text FROM app.media_assets x WHERE x.owner_id = $1::uuid
 		  UNION ALL SELECT row_to_json(x)::text FROM app.word_imports x WHERE x.created_by = $1::uuid
 		  UNION ALL SELECT row_to_json(x)::text FROM app.word_import_sources x JOIN app.word_imports i ON i.id = x.import_id WHERE i.created_by = $1::uuid

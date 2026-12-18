@@ -69,7 +69,7 @@ info:
       `section`, `question`, `version-question`, `version-recording`,
       `question-group`, `media`, `import`, `import-source`, `class`,
       `assignment`, `attempt`, `student`, `notification`, `override`,
-      `question-set`, `word-list`, `word`, `lesson`, `share`, `messaging-peer`,
+      `question-set`, `word-list`, `word`, `course`, `unit`, `lesson`, `share`, `messaging-peer`,
       `messaging-colleague`, `attachment`, `session` or `session-series`. A `share` is
       a grant (`ShareGrant.id`), which its content's owner and its recipient
       can name. A `messaging-peer` is a student a staff member may read a
@@ -137,6 +137,10 @@ tags:
     description: |
       Word lists (R10): a teacher's named lists of words, their import, the
       classes that practise them as flashcards, and how the words are going.
+  - name: teacher-courses
+    description: |
+      Courses (R10): a teacher's units of ordered lessons, each a reading, a
+      video, a recording, a word list or a test.
   - name: teacher-sharing
     description: |
       Sharing tests and question sets with other teachers (D4): the colleague
@@ -421,6 +425,18 @@ components:
         `XLSX_ENCRYPTED` — a workbook with a password.
         `PASSWORD_SIGN_IN_DISABLED` — `sheet` while the centre has turned
         password sign-in off.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    CourseReadOnly:
+      description: '`SHARE_READ_ONLY` — the caller holds a Can use grant on the course.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    CourseFull:
+      description: |
+        `COURSE_FULL` — a course holds at most 60 units and 500 lessons.
+        `details.limit` is `units` or `lessons`.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -1420,6 +1436,13 @@ components:
         - WORD_IMPORT_EMPTY
         - WORD_IMPORT_TOO_LARGE
         - WORD_IMPORT_TOO_MANY_ROWS
+        # courses
+        - COURSE_ASSIGNED
+        - COURSE_FULL
+        - COURSE_HAS_NO_LESSON
+        - LESSON_INCOMPLETE
+        - LESSON_REFERENCE_NOT_OWNED
+        - OUTLINE_MISMATCH
         # sharing
         - SHARE_OWNER_ONLY
         - SHARE_READ_ONLY
@@ -3497,11 +3520,13 @@ components:
           type: object
           description: |
             What changed owner, counted as `ownedContent` counts it: every
-            class, and every test, question, question group, question set and
-            media asset not deleted, and every assignment. Deleted rows move
+            class, and every test, question, question group, question set, word
+            list, course and media asset not deleted, and every assignment. A
+            word list's words and a course's units and lessons go with it,
+            uncounted. Deleted rows move
             too, uncounted. Grants to the moved tests and sets move with them;
             a grant to the recipient, who now owns the content, is deleted.
-          required: [classes, tests, questions, questionGroups, questionSets, media, assignments]
+          required: [classes, tests, questions, questionGroups, questionSets, wordLists, courses, media, assignments]
           additionalProperties: false
           properties:
             classes: { type: integer, minimum: 0 }
@@ -3509,6 +3534,8 @@ components:
             questions: { type: integer, minimum: 0 }
             questionGroups: { type: integer, minimum: 0 }
             questionSets: { type: integer, minimum: 0 }
+            wordLists: { type: integer, minimum: 0 }
+            courses: { type: integer, minimum: 0 }
             media: { type: integer, minimum: 0 }
             assignments: { type: integer, minimum: 0 }
         leftBehind:
@@ -9565,6 +9592,193 @@ components:
         test: { type: integer, minimum: 0 }
         questionSet: { type: integer, minimum: 0 }
 
+    # --------------------------------------------------------------- courses
+
+    LearnStatus:
+      type: string
+      enum: [draft, published]
+      description: Whether students may see a course or a lesson. A lesson needs both its own and its course's to be `published`.
+
+    LessonKind:
+      type: string
+      enum: [reading, video, listening, flashcards, test]
+      description: |
+        What a lesson is, fixed when it is made.
+
+        | Kind | Must hold to be published | May also hold |
+        |---|---|---|
+        | `reading` | `body` | |
+        | `video` | a video | `body` |
+        | `listening` | an audio file | `body` |
+        | `flashcards` | a word list | |
+        | `test` | a test | |
+
+    LessonMissing:
+      type: string
+      enum: [body, media, word_list, test]
+      description: What a lesson still needs before it can be published.
+
+    UnitReleaseRule:
+      type: string
+      enum: [open, after_previous, on_date]
+      description: |
+        When a unit opens for a class: with the course, when the unit before it
+        is finished, or on `releaseOn`. The lessons of an open unit open one
+        after another.
+
+    CourseSummary:
+      type: object
+      description: A card on Courses.
+      required: [id, title, level, status, unitCount, lessonCount, classes, averageCompletion, access, owner, updatedAt]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        title: { type: string }
+        level: { oneOf: [{ $ref: '#/components/schemas/QuestionLevel' }, { type: 'null' }] }
+        status: { $ref: '#/components/schemas/LearnStatus' }
+        unitCount: { type: integer, minimum: 0, maximum: 60 }
+        lessonCount: { type: integer, minimum: 0, maximum: 500, description: 'Every lesson, drafts included.' }
+        classes:
+          type: array
+          description: The caller's classes that have the course, by name. Another teacher's are not named.
+          items: { $ref: '#/components/schemas/PersonRef' }
+        averageCompletion:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 100
+          description: |
+            The average, over the active students of those classes, of the share of
+            the course's published lessons each has finished. `null` when no class
+            has the course, when those classes have no active student, when no lesson
+            is published, and for a caller without `people.students.read`.
+        access: { $ref: '#/components/schemas/ContentAccess' }
+        owner: { $ref: '#/components/schemas/PersonRef' }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+
+    CourseCounts:
+      type: object
+      description: The caller's courses by status, before `status` and with `q`.
+      required: [all, published, draft]
+      additionalProperties: false
+      properties:
+        all: { type: integer, minimum: 0 }
+        published: { type: integer, minimum: 0 }
+        draft: { type: integer, minimum: 0 }
+
+    Course:
+      type: object
+      description: A course with its units and lessons, in order.
+      required: [id, title, level, description, status, access, owner, units, createdAt, updatedAt]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        level: { oneOf: [{ $ref: '#/components/schemas/QuestionLevel' }, { type: 'null' }] }
+        description: { type: [string, 'null'], maxLength: 500 }
+        status: { $ref: '#/components/schemas/LearnStatus' }
+        access: { $ref: '#/components/schemas/ContentAccess' }
+        owner: { $ref: '#/components/schemas/PersonRef' }
+        units: { type: array, maxItems: 60, items: { $ref: '#/components/schemas/CourseUnit' } }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+
+    CourseUnit:
+      type: object
+      required: [id, title, releaseRule, releaseOn, lessons]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        releaseRule: { $ref: '#/components/schemas/UnitReleaseRule' }
+        releaseOn:
+          oneOf: [{ $ref: '#/components/schemas/LocalDate' }, { type: 'null' }]
+          description: Set exactly when `releaseRule` is `on_date`. Read in the centre's zone.
+        lessons: { type: array, items: { $ref: '#/components/schemas/CourseLessonRow' } }
+
+    CourseLessonRow:
+      type: object
+      description: A lesson's line in its course.
+      required: [id, kind, title, status, minutes, wordCount, questionCount, missing]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        kind: { $ref: '#/components/schemas/LessonKind' }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/LearnStatus' }
+        minutes:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 240
+          description: What the teacher set, or else the estimate. `null` when there is neither.
+        wordCount: { type: [integer, 'null'], minimum: 0, description: "The words in a flashcards lesson's list; `null` for any other kind and without a list." }
+        questionCount: { type: [integer, 'null'], minimum: 0, description: "The questions of a test lesson's current version; `null` for any other kind and without a test." }
+        missing:
+          oneOf: [{ $ref: '#/components/schemas/LessonMissing' }, { type: 'null' }]
+          description: What it lacks to be published, and `null` when it is finished.
+
+    CourseLesson:
+      type: object
+      description: |
+        A lesson as its teacher edits it. Of `media`, `wordList` and `test` only
+        the one its kind uses is ever set.
+      required: [id, kind, title, status, missing, minutes, estimatedMinutes, body, media, wordList, test, course, unit, access, updatedAt]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        kind: { $ref: '#/components/schemas/LessonKind' }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        status: { $ref: '#/components/schemas/LearnStatus' }
+        missing: { oneOf: [{ $ref: '#/components/schemas/LessonMissing' }, { type: 'null' }] }
+        minutes:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 240
+          description: The minutes the teacher set. `null` uses `estimatedMinutes`.
+        estimatedMinutes:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 240
+          description: |
+            A reading's words at 200 a minute, or the length of the video or the
+            recording, rounded up. `null` for flashcards and tests, and while there
+            is nothing to measure.
+        body:
+          oneOf: [{ $ref: '#/components/schemas/SemanticContent' }, { type: 'null' }]
+          x-go-type: json.RawMessage
+          x-go-type-skip-optional-pointer: true
+        contentAssets:
+          type: array
+          items: { $ref: '#/components/schemas/MediaAsset' }
+          description: |
+            The files `body` shows, signed for the editor, once each in the order
+            they appear. Absent when it shows none; a file that cannot be loaded is
+            left out.
+        media: { oneOf: [{ $ref: '#/components/schemas/MediaAsset' }, { type: 'null' }] }
+        wordList: { oneOf: [{ $ref: '#/components/schemas/LessonWordList' }, { type: 'null' }] }
+        test: { oneOf: [{ $ref: '#/components/schemas/LessonTest' }, { type: 'null' }] }
+        course: { $ref: '#/components/schemas/PersonRef' }
+        unit: { $ref: '#/components/schemas/PersonRef' }
+        access: { $ref: '#/components/schemas/ContentAccess' }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+
+    LessonWordList:
+      type: object
+      required: [id, name, wordCount]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string }
+        wordCount: { type: integer, minimum: 0, maximum: 2000 }
+
+    LessonTest:
+      type: object
+      required: [id, title, questionCount]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        title: { type: string }
+        questionCount: { type: integer, minimum: 0, description: The questions of the test's current version. }
+
     # ------------------------------------------------------------- vocabulary
 
     PartOfSpeech:
@@ -13861,6 +14075,485 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
 
   # ================================================================ teacher/sharing
+
+  # ============================================================= teacher/courses
+
+  /teacher/courses:
+    get:
+      operationId: listCourses
+      x-resource-list: course
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: The courses of the caller's own
+      description: |
+        The courses the caller owns, most recently changed first. Courses other
+        teachers shared with the caller are in `listSharedWithMe`.
+      parameters:
+        - { name: status, in: query, required: false, schema: { $ref: '#/components/schemas/LearnStatus' } }
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/Page'
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 24 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageInfo'
+                  - type: object
+                    required: [items, counts]
+                    properties:
+                      items: { type: array, items: { $ref: '#/components/schemas/CourseSummary' } }
+                      counts: { $ref: '#/components/schemas/CourseCounts' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: createCourse
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Make an empty course
+      description: |
+        Made as a draft. Audited as `course.created`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              additionalProperties: false
+              properties:
+                title: { type: string, minLength: 1, maxLength: 160, description: Trimmed; 1 to 160 characters after trimming. }
+                level: { oneOf: [{ $ref: '#/components/schemas/QuestionLevel' }, { type: 'null' }] }
+                description: { type: [string, 'null'], maxLength: 500, description: Trimmed; empty is none. }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Course' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /teacher/courses/{id}:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    get:
+      operationId: getCourse
+      x-resource:
+        - { in: path, name: id, kind: course }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: One course with its units and lessons
+      description: |
+        A course its owner, a grantee or `scope.all` can read.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Course' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateCourse
+      x-resource:
+        - { in: path, name: id, kind: course }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Change a course's title, level or description
+      description: |
+        For its owner or an edit grantee. Audited as `course.updated`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                title: { type: string, minLength: 1, maxLength: 160 }
+                level:
+                  oneOf: [{ $ref: '#/components/schemas/QuestionLevel' }, { type: 'null' }]
+                  description: '`null` removes it.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+                description:
+                  type: [string, 'null']
+                  maxLength: 500
+                  description: '`null` removes it.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Course' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/CourseReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: deleteCourse
+      x-resource:
+        - { in: path, name: id, kind: course }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Delete a course
+      description: |
+        Owner only. The course and its lessons leave every page. Refused while a
+        class has it. Audited as `course.deleted`.
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403':
+          description: '`SHARE_OWNER_ONLY` — the caller holds a grant, not the course.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            `COURSE_ASSIGNED`. `details.classes` names the classes the caller can
+            read as `PersonRef[]`, and `details.others` counts the rest.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /teacher/courses/{id}/publish:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    post:
+      operationId: publishCourse
+      x-resource:
+        - { in: path, name: id, kind: course }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Publish a course, and its finished lessons with it
+      description: |
+        For its owner or an edit grantee. With `withFinishedDrafts` every draft
+        lesson whose `missing` is `null` is published too, all or nothing; the
+        others stay drafts. A published course stays published, so the same
+        request publishes lessons finished since. Audited as `course.published`,
+        and `course_lesson.published` for each lesson.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [withFinishedDrafts]
+              additionalProperties: false
+              properties:
+                withFinishedDrafts: { type: boolean }
+      responses:
+        '200':
+          description: Published.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Course' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/CourseReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: '`COURSE_HAS_NO_LESSON` — no lesson would be published, so nothing is.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /teacher/courses/{id}/outline:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    put:
+      operationId: saveCourseOutline
+      x-resource:
+        - { in: path, name: id, kind: course }
+        - { in: body, name: /units/-/id, kind: unit }
+        - { in: body, name: /units/-/lessonIds/-, kind: lesson }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Put the units and lessons in order
+      description: |
+        For its owner or an edit grantee. Orders the units, orders the lessons in
+        each, and moves lessons between units, all in one step. Every unit and
+        every lesson of the course is named exactly once. Audited as
+        `course.reordered`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [units]
+              additionalProperties: false
+              properties:
+                units:
+                  type: array
+                  maxItems: 60
+                  items:
+                    type: object
+                    required: [id, lessonIds]
+                    additionalProperties: false
+                    properties:
+                      id: { $ref: '#/components/schemas/Uuid' }
+                      lessonIds: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/Uuid' } }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Course' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/CourseReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: '`OUTLINE_MISMATCH` — a unit or a lesson is missing, named twice, or not of this course. The client reads the course again.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /teacher/courses/{id}/units:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    post:
+      operationId: addCourseUnit
+      x-resource:
+        - { in: path, name: id, kind: course }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Add a unit at the end
+      description: |
+        For the course's owner or an edit grantee. Audited as `course_unit.created`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, releaseRule]
+              additionalProperties: false
+              properties:
+                title: { type: string, minLength: 1, maxLength: 160 }
+                releaseRule: { $ref: '#/components/schemas/UnitReleaseRule' }
+                releaseOn:
+                  oneOf: [{ $ref: '#/components/schemas/LocalDate' }, { type: 'null' }]
+                  description: Needed with `on_date` and refused without it.
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseUnit' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/CourseReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/CourseFull' }
+
+  /teacher/units/{id}:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    patch:
+      operationId: updateCourseUnit
+      x-resource:
+        - { in: path, name: id, kind: unit }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Change a unit's title or when it opens
+      description: |
+        For the course's owner or an edit grantee. `releaseRule` and `releaseOn`
+        are checked together as they will be after the change; leaving `on_date`
+        clears the date. Audited as `course_unit.updated`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                title: { type: string, minLength: 1, maxLength: 160 }
+                releaseRule: { $ref: '#/components/schemas/UnitReleaseRule' }
+                releaseOn: { $ref: '#/components/schemas/LocalDate' }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseUnit' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/CourseReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: deleteCourseUnit
+      x-resource:
+        - { in: path, name: id, kind: unit }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Delete a unit with its lessons
+      description: |
+        For the course's owner or an edit grantee. What students finished in those
+        lessons goes with them. Audited as `course_unit.deleted`.
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/CourseReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /teacher/units/{id}/lessons:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    post:
+      operationId: addCourseLesson
+      x-resource:
+        - { in: path, name: id, kind: unit }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Add a lesson at the end of a unit
+      description: |
+        Made as a draft. For the course's owner or an edit grantee. Audited as `course_lesson.created`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, title]
+              additionalProperties: false
+              properties:
+                kind: { $ref: '#/components/schemas/LessonKind' }
+                title: { type: string, minLength: 1, maxLength: 160 }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseLesson' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/CourseReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/CourseFull' }
+
+  /teacher/lessons/{id}:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    get:
+      operationId: getCourseLesson
+      x-resource:
+        - { in: path, name: id, kind: lesson }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: One lesson
+      description: |
+        A lesson of a course its owner, a grantee or `scope.all` can read.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseLesson' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateCourseLesson
+      x-resource:
+        - { in: path, name: id, kind: lesson }
+        - { in: body, name: /mediaAssetId, kind: media }
+        - { in: body, name: /body/blocks/-/assetId, kind: media }
+        - { in: body, name: /wordListId, kind: word-list }
+        - { in: body, name: /testId, kind: test }
+        - { in: body, name: /unitId, kind: unit }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Change, publish, withdraw or move a lesson
+      description: |
+        For the course's owner or an edit grantee. One request saves what it names
+        and applies `status`, all or nothing. A field the lesson's kind does not use
+        is a validation error.
+
+        - A file, in `mediaAssetId` or in `body`, must be one the caller can read and
+          of the kind's own type. One they cannot read answers as a missing one.
+        - `wordListId` and `testId` must belong to the course's owner, also when an
+          edit grantee saves.
+        - `unitId` moves the lesson to the end of another unit of the same course.
+
+        Audited as `course_lesson.updated`, and as `course_lesson.published` or
+        `course_lesson.unpublished` when `status` changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                title: { type: string, minLength: 1, maxLength: 160 }
+                status: { $ref: '#/components/schemas/LearnStatus' }
+                body:
+                  oneOf: [{ $ref: '#/components/schemas/SemanticContent' }, { type: 'null' }]
+                  description: '`null` removes it.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+                minutes:
+                  type: [integer, 'null']
+                  minimum: 1
+                  maximum: 240
+                  description: '`null` goes back to the estimate.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+                mediaAssetId:
+                  oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }]
+                  description: '`null` removes it.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+                wordListId:
+                  oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }]
+                  description: '`null` removes it.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+                testId:
+                  oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }]
+                  description: '`null` removes it.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+                unitId: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseLesson' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/CourseReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`TEST_NOT_PUBLISHED` — the test has no published version.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: |
+            `LESSON_INCOMPLETE` — it would be published without what its kind
+            needs, and `details.missing` is the `LessonMissing`.
+            `LESSON_REFERENCE_NOT_OWNED` — the word list or the test is not the
+            course owner's, or does not exist; `details.field` names the field.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    delete:
+      operationId: deleteCourseLesson
+      x-resource:
+        - { in: path, name: id, kind: lesson }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Delete a lesson
+      description: |
+        For the course's owner or an edit grantee. What students finished goes with
+        it. Audited as `course_lesson.deleted`.
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/CourseReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /teacher/directory/teachers:
     get:

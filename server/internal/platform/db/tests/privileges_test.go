@@ -273,6 +273,7 @@ var maintenanceGrants = map[string]map[string]string{
 	"classes":                      {"SELECT": "teacher_id"},
 	"conversation_reads":           {"SELECT": "conversation_id,user_id", "DELETE": "*"},
 	"conversations":                {"SELECT": "colleague_high_id,colleague_low_id,id,kind,staff_id,student_id", "DELETE": "*"},
+	"courses":                      {"SELECT": "owner_id"},
 	"email_outbox": {
 		"SELECT": "dedupe_key,id",
 		"INSERT": "dedupe_key,deliver_after,expires_at,id,locale,params,secret_ciphertext,template,to_address,to_user_id",
@@ -301,6 +302,7 @@ var maintenanceGrants = map[string]map[string]string{
 	"student_like_roles":    {"SELECT": "*"},
 	"tests":                 {"SELECT": "owner_id"},
 	"user_identities":       {"SELECT": "user_id", "DELETE": "*"},
+	"word_lists":            {"SELECT": "owner_id"},
 	"users": {
 		"SELECT": "disabled_at,display_name,email,full_name,id,locale,role_id",
 		"UPDATE": "avatar_key,disabled_at,display_name,email,full_name,must_change_password,password_hash,phone",
@@ -650,13 +652,26 @@ func TestTheVocabularyTablesHoldWhatT_R10_1Grants(t *testing.T) {
 				t.Errorf("%s %s on %s = %v, want %v", appRole, priv, table, got, want)
 			}
 		}
-		var holds bool
-		if err := conn.QueryRow(`SELECT has_any_column_privilege($1, $2, 'SELECT, INSERT, UPDATE, REFERENCES')
-			OR has_table_privilege($1, $2, 'DELETE, TRUNCATE, TRIGGER')`, maintenanceRole, table).Scan(&holds); err != nil {
-			t.Fatal(err)
-		}
-		if holds {
-			t.Errorf("%s holds a privilege on %s; no maintenance command reads or writes it", maintenanceRole, table)
+		if held := maintenanceHoldings(t, conn, table); table == "app.word_lists" && held != "owner_id:SELECT" || table != "app.word_lists" && held != "" {
+			t.Errorf("%s holds %q on %s; only the owner check reads a Learn table", maintenanceRole, held, table)
 		}
 	}
+}
+
+func maintenanceHoldings(t *testing.T, conn *sql.DB, table string) string {
+	t.Helper()
+	var held string
+	if err := conn.QueryRow(`
+		SELECT coalesce(string_agg(held, ' ' ORDER BY held), '') FROM (
+			SELECT a.attname || ':' || p.priv AS held
+			FROM pg_attribute a, unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) p(priv)
+			WHERE a.attrelid = $2::text::regclass AND a.attnum > 0 AND NOT a.attisdropped
+			  AND has_column_privilege($1, a.attrelid, a.attnum, p.priv)
+			UNION ALL
+			SELECT p.priv FROM unnest(ARRAY['DELETE', 'TRUNCATE', 'TRIGGER']) p(priv)
+			WHERE has_table_privilege($1, $2, p.priv)
+		) all_held`, maintenanceRole, table).Scan(&held); err != nil {
+		t.Fatal(err)
+	}
+	return held
 }

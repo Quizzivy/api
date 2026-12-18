@@ -1,0 +1,63 @@
+package domain
+
+import (
+	"context"
+	"time"
+
+	"quizzivy/internal/shared/access"
+	"quizzivy/internal/shared/actor"
+	"quizzivy/internal/shared/paging"
+)
+
+// Write is who changes what, and when, as the audit log records it.
+type Write struct {
+	actor.Actor
+	Now time.Time
+}
+
+// CourseFilter is a page of the caller's own courses, of one Status or, when it
+// is empty, of both. Figures adds how much of each the caller's students have
+// finished.
+type CourseFilter struct {
+	UserID  string
+	Query   string
+	Status  Status
+	Page    int
+	Limit   int
+	Figures bool
+}
+
+// Repository keeps the courses with their units and lessons. Every write locks
+// the course's row, checks what the actor may do with it and is audited in its
+// own transaction. A course the scope cannot read is ErrCourseNotFound, and its
+// units and lessons are ErrUnitNotFound and ErrLessonNotFound.
+type Repository interface {
+	// Courses also counts the caller's courses matching the query, whatever the
+	// status.
+	Courses(ctx context.Context, filter CourseFilter) ([]CourseCard, Counts, paging.Page, error)
+	Course(ctx context.Context, scope access.Scope, id string) (Course, error)
+	CreateCourse(ctx context.Context, w Write, fields CourseFields) (Course, error)
+	UpdateCourse(ctx context.Context, w Write, id string, fields CourseFields) (Course, error)
+	// DeleteCourse is an AssignedError while a class that is not archived has the
+	// course.
+	DeleteCourse(ctx context.Context, w Write, id string) error
+	// PublishCourse publishes the course and, with withDrafts, every whole draft
+	// lesson, and is ErrNoLesson when that leaves no lesson published.
+	PublishCourse(ctx context.Context, w Write, id string, withDrafts bool) (Course, error)
+	SaveOutline(ctx context.Context, w Write, id string, outline []UnitOrder) (Course, error)
+
+	// AddUnit puts the unit at the end. It is a FullError past MaxUnits.
+	AddUnit(ctx context.Context, w Write, courseID string, unit Unit) (Unit, error)
+	UpdateUnit(ctx context.Context, w Write, id string, fields UnitFields) (Unit, error)
+	DeleteUnit(ctx context.Context, w Write, id string) error
+
+	Lesson(ctx context.Context, scope access.Scope, id string) (Lesson, error)
+	// AddLesson puts the lesson at the end of the unit. It is a FullError past
+	// MaxLessons in the course.
+	AddLesson(ctx context.Context, w Write, unitID string, lesson Lesson) (Lesson, error)
+	// UpdateLesson makes the whole change or none of it. The word list and the
+	// test must be the course owner's, and every file it names is locked so that
+	// none is deleted before the lesson names it.
+	UpdateLesson(ctx context.Context, w Write, id string, change LessonChange) (Lesson, error)
+	DeleteLesson(ctx context.Context, w Write, id string) error
+}

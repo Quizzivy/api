@@ -189,6 +189,64 @@ var queries = map[string]string{
 		  LEFT JOIN app.messages m ON m.conversation_id = v.id
 		 GROUP BY v.id
 		 ORDER BY v.id`,
+	domain.WordListsFile: `
+		SELECT l.id::text AS id, l.name AS name, l.level AS level, l.description AS description,
+		       l.owner_id::text AS owner_id, l.created_by::text AS created_by,
+		       ` + at("l.created_at") + ` AS created_at, ` + at("l.updated_at") + ` AS updated_at, ` + at("l.deleted_at") + ` AS deleted_at
+		  FROM app.word_lists l
+		 ORDER BY l.id`,
+	domain.WordsFile: `
+		SELECT w.id::text AS id, w.list_id::text AS word_list_id, w.ordinal::text AS position, w.term AS term,
+		       w.part_of_speech AS part_of_speech, w.meaning AS meaning, w.example AS example,
+		       (w.audio_asset_id IS NOT NULL)::text AS has_recording,
+		       ` + at("w.created_at") + ` AS created_at, ` + at("w.updated_at") + ` AS updated_at
+		  FROM app.words w
+		 ORDER BY w.list_id, w.ordinal`,
+	domain.FlashcardsFile: `
+		SELECT f.id::text AS id, f.word_list_id::text AS word_list_id, f.class_id::text AS class_id,
+		       f.new_words_per_day::text AS new_words_per_day, f.daily_reminder::text AS daily_reminder,
+		       f.assigned_by::text AS assigned_by, ` + at("f.assigned_at") + ` AS assigned_at
+		  FROM app.flashcard_assignments f
+		 ORDER BY f.id`,
+	domain.WordReviewsFile: `
+		SELECT r.student_id::text AS student_id, r.word_id::text AS word_id, r.ease::text AS ease,
+		       r.interval_days::text AS interval_days, r.repetitions::text AS repetitions, r.lapses::text AS lapses,
+		       ` + at("r.due_at") + ` AS due_at, r.last_grade::text AS last_grade,
+		       ` + at("r.first_reviewed_at") + ` AS first_reviewed_at, ` + at("r.last_reviewed_at") + ` AS last_reviewed_at
+		  FROM app.word_reviews r
+		 ORDER BY r.student_id, r.word_id`,
+	domain.PracticeDaysFile: `
+		SELECT d.student_id::text AS student_id, to_char(d.day, 'YYYY-MM-DD') AS day, d.reviews::text AS reviews
+		  FROM app.practice_days d
+		 ORDER BY d.student_id, d.day`,
+	domain.CoursesFile: `
+		SELECT k.id::text AS id, k.title AS title, k.level AS level, k.description AS description, k.status AS status,
+		       k.owner_id::text AS owner_id, k.created_by::text AS created_by,
+		       ` + at("k.created_at") + ` AS created_at, ` + at("k.updated_at") + ` AS updated_at, ` + at("k.deleted_at") + ` AS deleted_at
+		  FROM app.courses k
+		 ORDER BY k.id`,
+	domain.CourseUnitsFile: `
+		SELECT u.id::text AS id, u.course_id::text AS course_id, u.ordinal::text AS position, u.title AS title,
+		       u.release_rule AS release_rule, to_char(u.release_on, 'YYYY-MM-DD') AS release_on,
+		       ` + at("u.created_at") + ` AS created_at, ` + at("u.updated_at") + ` AS updated_at
+		  FROM app.course_units u
+		 ORDER BY u.course_id, u.ordinal`,
+	domain.CourseLessonsFile: `
+		SELECT l.id::text AS id, l.unit_id::text AS course_unit_id, l.ordinal::text AS position, l.kind AS kind,
+		       l.title AS title, l.status AS status, ` + at("l.published_at") + ` AS published_at, l.minutes::text AS minutes,
+		       l.body::text AS body, l.word_list_id::text AS word_list_id, l.test_id::text AS test_id,
+		       ` + at("l.created_at") + ` AS created_at, ` + at("l.updated_at") + ` AS updated_at
+		  FROM app.course_lessons l
+		 ORDER BY l.unit_id, l.ordinal`,
+	domain.CourseClassesFile: `
+		SELECT c.course_id::text AS course_id, c.class_id::text AS class_id, to_char(c.starts_on, 'YYYY-MM-DD') AS starts_on,
+		       c.pace AS pace, c.assigned_by::text AS assigned_by, ` + at("c.assigned_at") + ` AS assigned_at
+		  FROM app.course_classes c
+		 ORDER BY c.course_id, c.class_id`,
+	domain.LessonProgressFile: `
+		SELECT g.lesson_id::text AS course_lesson_id, g.student_id::text AS student_id, ` + at("g.completed_at") + ` AS completed_at
+		  FROM app.lesson_progress g
+		 ORDER BY g.lesson_id, g.student_id`,
 	domain.AnswersFile: `
 		SELECT x.attempt_id::text AS attempt_id, x.question_id::text AS question_id, x.payload::text AS answer,
 		       (x.payload = '{"removed": true}'::jsonb)::text AS removed,

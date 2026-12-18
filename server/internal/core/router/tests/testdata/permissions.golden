@@ -9,6 +9,8 @@ DELETE /teacher/assignments/{id}/student-overrides/{studentId} teaching.attempts
 DELETE /teacher/classes/{id} teaching.classes.write
 DELETE /teacher/classes/{id}/join-code teaching.classes.write
 DELETE /teacher/classes/{id}/members/{userId} teaching.classes.write
+DELETE /teacher/courses/{id} content.tests.write
+DELETE /teacher/lessons/{id} content.tests.write
 DELETE /teacher/media/{id} content.media.write
 DELETE /teacher/question-groups/{id} content.questions.write | content.tests.write
 DELETE /teacher/question-sets/{id} content.questions.write
@@ -18,6 +20,7 @@ DELETE /teacher/shared-with-me/{shareId} workspace.teacher
 DELETE /teacher/shares/{shareId} content.share
 DELETE /teacher/tests/{id} content.tests.write
 DELETE /teacher/tests/{id}/versions/{version} content.tests.publish
+DELETE /teacher/units/{id} content.tests.write
 DELETE /teacher/word-lists/{id} content.questions.write
 DELETE /teacher/word-lists/{id}/classes/{classId} teaching.assignments.write
 DELETE /teacher/words/{id} content.questions.write
@@ -76,6 +79,8 @@ GET /teacher/classes workspace.teacher
 GET /teacher/classes/{id} workspace.teacher
 GET /teacher/classes/{id}/join-code teaching.classes.write
 GET /teacher/classes/{id}/members people.students.read
+GET /teacher/courses content.tests.write
+GET /teacher/courses/{id} content.tests.write
 GET /teacher/dashboard workspace.teacher
 GET /teacher/directory/teachers content.share
 GET /teacher/gradebook teaching.grading
@@ -88,6 +93,7 @@ GET /teacher/imports/{id} content.tests.write
 GET /teacher/imports/{id}/review content.tests.write
 GET /teacher/imports/{id}/source content.tests.write
 GET /teacher/imports/{id}/sources/{sourceId}/download content.tests.write
+GET /teacher/lessons/{id} content.tests.write
 GET /teacher/media workspace.teacher
 GET /teacher/messages/attachments/{id} workspace.teacher
 GET /teacher/messages/classes/{classId} workspace.teacher
@@ -130,6 +136,8 @@ PATCH /me/preferences self
 PATCH /teacher/assignments/{id} teaching.assignments.write
 PATCH /teacher/attempts/{id}/note teaching.grading
 PATCH /teacher/classes/{id} teaching.classes.write
+PATCH /teacher/courses/{id} content.tests.write
+PATCH /teacher/lessons/{id} content.tests.write
 PATCH /teacher/media/{id} content.media.write
 PATCH /teacher/question-groups/{id}/archive content.questions.write
 PATCH /teacher/question-sets/{id} content.questions.write
@@ -140,6 +148,7 @@ PATCH /teacher/shares/{shareId} content.share
 PATCH /teacher/students/{id} people.students.create
 PATCH /teacher/tests/{id} content.tests.write
 PATCH /teacher/tests/{id}/questions/{questionId} content.tests.write
+PATCH /teacher/units/{id} content.tests.write
 PATCH /teacher/word-lists/{id} content.questions.write
 PATCH /teacher/word-lists/{id}/classes/{classId} teaching.assignments.write
 PATCH /teacher/words/{id} content.questions.write
@@ -204,6 +213,9 @@ POST /teacher/classes teaching.classes.write
 POST /teacher/classes/{id}/join-code teaching.classes.write
 POST /teacher/classes/{id}/members teaching.classes.write
 POST /teacher/classes/{id}/sessions teaching.classes.write
+POST /teacher/courses content.tests.write
+POST /teacher/courses/{id}/publish content.tests.write
+POST /teacher/courses/{id}/units content.tests.write
 POST /teacher/imports content.tests.write
 POST /teacher/imports/{id}/cancel content.tests.write
 POST /teacher/imports/{id}/commit content.tests.write
@@ -242,6 +254,7 @@ POST /teacher/tests/{id}/question-copies content.tests.write
 POST /teacher/tests/{id}/questions/move content.tests.write
 POST /teacher/tests/{id}/versions/{version}/current content.tests.publish
 POST /teacher/tests/{id}/versions/{version}/draft content.tests.write
+POST /teacher/units/{id}/lessons content.tests.write
 POST /teacher/word-lists content.questions.write
 POST /teacher/word-lists/import content.questions.write
 POST /teacher/word-lists/{id}/classes teaching.assignments.write
@@ -256,6 +269,7 @@ PUT /admin/users/{id}/role people.roles.manage
 PUT /me/avatar self
 PUT /me/notification-preferences self
 PUT /teacher/assignments/{id}/student-overrides teaching.attempts.intervene
+PUT /teacher/courses/{id}/outline content.tests.write
 PUT /teacher/imports/{id}/review content.tests.write
 PUT /teacher/question-groups/{id} content.questions.write | content.tests.write
 PUT /teacher/sessions/{sessionId}/attendance teaching.attendance

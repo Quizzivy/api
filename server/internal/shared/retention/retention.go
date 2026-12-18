@@ -71,14 +71,16 @@ func NotAnonymousOf(alias string) string {
 }
 
 // OwnsContent is the boolean SQL expression over app.users u that the account
-// teaches a class or owns a test, question, group, question set, media asset
-// or assignment, which keeps it from being anonymised.
+// teaches a class or owns a test, question, group, question set, media asset,
+// word list, course or assignment, which keeps it from being anonymised.
 const OwnsContent = `(EXISTS (SELECT 1 FROM app.classes c WHERE c.teacher_id = u.id)
   OR EXISTS (SELECT 1 FROM app.tests t WHERE t.owner_id = u.id)
   OR EXISTS (SELECT 1 FROM app.questions q WHERE q.owner_id = u.id)
   OR EXISTS (SELECT 1 FROM app.question_groups g WHERE g.owner_id = u.id)
   OR EXISTS (SELECT 1 FROM app.question_sets qs WHERE qs.owner_id = u.id)
   OR EXISTS (SELECT 1 FROM app.media_assets m WHERE m.owner_id = u.id)
+  OR EXISTS (SELECT 1 FROM app.word_lists wl WHERE wl.owner_id = u.id)
+  OR EXISTS (SELECT 1 FROM app.courses k WHERE k.owner_id = u.id)
   OR EXISTS (SELECT 1 FROM app.assignments s WHERE s.created_by = u.id))`
 
 // HasAttemptInProgress is the boolean SQL expression over app.users u that
