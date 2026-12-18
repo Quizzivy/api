@@ -100,6 +100,8 @@ type Repository interface {
 // the classes they are in that are not archived.
 type Practice interface {
 	Home(ctx context.Context, studentID string, now time.Time) (PracticeHome, error)
+	// Today is the student's own day at now.
+	Today(ctx context.Context, studentID string, now time.Time) (Day, error)
 	// Session is the cards of every list of the student's, or of listID alone,
 	// which is ErrListNotFound when it is not one of them.
 	Session(ctx context.Context, studentID, listID string, now time.Time) (Session, error)

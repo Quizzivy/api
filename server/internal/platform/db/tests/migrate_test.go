@@ -600,6 +600,79 @@ func TestTheWidenedSwitchesTakeTheWeeklySummaryAndRollBack(t *testing.T) {
 	}
 }
 
+// TestTheSwitchesTakeThePracticeReminderAndRollBack runs 00198 over saved
+// switches: Up admits practice.reminder beside 00170's seven keys, and Down
+// deletes its rows alone and refuses it again.
+func TestTheSwitchesTakeThePracticeReminderAndRollBack(t *testing.T) {
+	if os.Getenv("TEST_DESTRUCTIVE") != "1" {
+		t.Skip("TEST_DESTRUCTIVE=1 required for an isolated migration database")
+	}
+	const before, widened int64 = 197, 198
+	conn, err := sql.Open("pgx", scratchDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if err := goose.SetDialect("postgres"); err != nil {
+		t.Fatal(err)
+	}
+	goose.SetLogger(goose.NopLogger())
+	dir := db.MigrationsDir(t)
+	if err := goose.UpTo(conn, dir, before); err != nil {
+		t.Fatal(err)
+	}
+	var student string
+	withTx(t, conn, func(tx *sql.Tx, f fixture) {
+		student = f.studentID
+		mustExec(t, tx, `INSERT INTO app.notification_preferences (user_id, event, in_app, email) VALUES ($1, 'summary.weekly', false, false)`, student)
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	remind := func() error {
+		_, err := conn.Exec(`INSERT INTO app.notification_preferences (user_id, event, in_app, email) VALUES ($1, 'practice.reminder', false, false)`, student)
+		return err
+	}
+	kept := func() (events string) {
+		t.Helper()
+		if err := conn.QueryRow(`SELECT string_agg(event, ' ' ORDER BY event) FROM app.notification_preferences WHERE user_id = $1`, student).Scan(&events); err != nil {
+			t.Fatal(err)
+		}
+		return events
+	}
+	definition := func() (check string) {
+		t.Helper()
+		if err := conn.QueryRow(`SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'notification_preferences_event_check'`).Scan(&check); err != nil {
+			t.Fatal(err)
+		}
+		return check
+	}
+	seven := definition()
+	if err := remind(); !db.IsCheckViolation(err, "notification_preferences_event_check") {
+		t.Fatalf("before 00198 practice.reminder is %v, want the check to refuse it", err)
+	}
+	for round := range 2 {
+		if err := goose.UpTo(conn, dir, widened); err != nil {
+			t.Fatalf("up %d: %v", round, err)
+		}
+		if check := definition(); strings.Contains(check, "NOT VALID") || !strings.Contains(check, "'summary.weekly'") {
+			t.Errorf("the widened check is %s", check)
+		}
+		if err := remind(); err != nil {
+			t.Fatalf("after 00198 practice.reminder is refused: %v", err)
+		}
+		if err := goose.DownTo(conn, dir, before); err != nil {
+			t.Fatalf("down %d: %v", round, err)
+		}
+		if got := kept(); got != "summary.weekly" {
+			t.Errorf("after the down the switches are %s, want the reminder's row alone gone", got)
+		}
+		if got := definition(); got != seven {
+			t.Errorf("after the down the check is %s, want 00170's %s", got, seven)
+		}
+	}
+}
+
 // TestThePreR7SwitchesGetTheDecksEmailAndUpRunsAgain runs 00171 over the rows
 // R4's settings page saved, each with email false. A staff member's switches
 // whose email the deck draws on are turned on, those it draws off stay off,

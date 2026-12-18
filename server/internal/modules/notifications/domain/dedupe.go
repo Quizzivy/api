@@ -215,3 +215,9 @@ func SubmittedBucketOf(at time.Time) time.Time {
 	size := int64(SubmittedBucket / time.Second)
 	return time.Unix(at.Unix()/size*size, 0).UTC()
 }
+
+// PracticeKey is the dedupe key of a student's reminder to practise on one of
+// their own days.
+func PracticeKey(studentID string, day time.Time) string {
+	return "practice:" + studentID + ":" + day.Format(time.DateOnly)
+}

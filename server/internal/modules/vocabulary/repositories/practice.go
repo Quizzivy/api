@@ -14,7 +14,7 @@ import (
 )
 
 const ofStudent = `SELECT l.id AS list_id, l.name AS list_name, c.id AS class_id, c.name AS class_name,
-	       max(f.new_words_per_day) OVER (PARTITION BY l.id)::int AS allowance
+	       max(f.new_words_per_day) OVER (PARTITION BY l.id)::int AS allowance, f.daily_reminder
 	  FROM app.class_members m
 	  JOIN app.classes c ON c.id = m.class_id AND c.archived_at IS NULL
 	  JOIN app.flashcard_assignments f ON f.class_id = c.id
@@ -29,6 +29,11 @@ func today(ctx context.Context, q db.Querier, studentID string, now time.Time) (
 	return domain.DayOf(now, zone), nil
 }
 
+// Today is the student's own day at now.
+func (p *Postgres) Today(ctx context.Context, studentID string, now time.Time) (domain.Day, error) {
+	return today(ctx, p, studentID, now)
+}
+
 // Home reads what the student has to practise today.
 func (p *Postgres) Home(ctx context.Context, studentID string, now time.Time) (domain.PracticeHome, error) {
 	day, err := today(ctx, p, studentID, now)
@@ -36,7 +41,7 @@ func (p *Postgres) Home(ctx context.Context, studentID string, now time.Time) (d
 		return domain.PracticeHome{}, err
 	}
 	lists, err := db.QueryMany(ctx, p, `WITH mine AS (`+ofStudent+`)
-		SELECT mine.list_id::text, mine.list_name, mine.class_id::text, mine.class_name, mine.allowance, t.words, t.known, t.review, t.unmet, t.met_today
+		SELECT mine.list_id::text, mine.list_name, mine.class_id::text, mine.class_name, mine.allowance, mine.daily_reminder, t.words, t.known, t.review, t.unmet, t.met_today
 		  FROM mine JOIN LATERAL (
 		    SELECT count(*) AS words, count(*) FILTER (WHERE `+known+`) AS known, count(*) FILTER (WHERE r.due_at < $3) AS review,
 		           count(*) FILTER (WHERE r.last_grade IS NULL) AS unmet, count(*) FILTER (WHERE r.first_reviewed_at >= $2) AS met_today
@@ -46,7 +51,7 @@ func (p *Postgres) Home(ctx context.Context, studentID string, now time.Time) (d
 		 ORDER BY mine.class_name, mine.class_id, mine.list_name, mine.list_id`, []any{studentID, day.Start, day.End},
 		func(rows pgx.Rows) (domain.PractisedList, error) {
 			var list domain.PractisedList
-			return list, rows.Scan(&list.ID, &list.Name, &list.Class.ID, &list.Class.Name, &list.Allowance,
+			return list, rows.Scan(&list.ID, &list.Name, &list.Class.ID, &list.Class.Name, &list.Allowance, &list.Reminder,
 				&list.Words, &list.Known, &list.Review, &list.Unmet, &list.MetToday)
 		})
 	if err != nil {

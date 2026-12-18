@@ -18,6 +18,7 @@ const (
 	RouteMessages          Route = "messages"
 	RouteStudentMessages   Route = "studentMessages"
 	RouteDashboard         Route = "dashboard"
+	RouteFlashcards        Route = "flashcards"
 )
 
 type requirement struct {
@@ -44,6 +45,7 @@ var routes = map[Route]requirement{
 	RouteMessages:          {peer: true},
 	RouteStudentMessages:   {thread: true},
 	RouteDashboard:         {},
+	RouteFlashcards:        {},
 }
 
 // Target is where a click on a notification goes, stored as the contract's

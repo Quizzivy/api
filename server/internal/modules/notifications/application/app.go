@@ -30,6 +30,13 @@ func (a *Application) WithUnreadMessages(port ports.UnreadMessages) *Application
 	return a
 }
 
+// WithPractice sets the vocabulary module's answer to whether a student should
+// be reminded to practise. Without it nobody is.
+func (a *Application) WithPractice(port ports.Practice) *Application {
+	a.service.Practice = port
+	return a
+}
+
 // WithMail sets the email channel Notify hands each notice to, after its
 // in-app write (T-R7.13). Without it Notify sends no email.
 func (a *Application) WithMail(mailer ports.Mailer) *Application {

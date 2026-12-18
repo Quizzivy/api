@@ -16,7 +16,7 @@ import (
 const eventField = "event"
 
 // GetNotificationPreferences implements GET /me/notification-preferences:
-// the caller's seven switches, a default for each one never saved, a
+// the caller's eight switches, a default for each one never saved, a
 // student's email equal to the same switch in the app.
 func (h Notifications) GetNotificationPreferences(ctx context.Context, _ openapi.GetNotificationPreferencesRequestObject) (openapi.GetNotificationPreferencesResponseObject, error) {
 	userID, ok := h.caller(ctx)
