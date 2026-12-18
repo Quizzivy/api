@@ -132,6 +132,8 @@ func PrincipalRateLimits() *ratelimit.Registry {
 	perActor("PUT /me/avatar", ratelimit.PerHour(10))
 	perActor("POST /admin/settings/logo", ratelimit.PerHour(20))
 	perActor("POST /teacher/media/{id}/replace", ratelimit.PerMinute(10), ratelimit.PerHour(60))
+	perActor("POST /teacher/word-lists/import", ratelimit.PerMinute(10))
+	perActor("POST /teacher/word-lists/{id}/import", ratelimit.PerMinute(10))
 	perActor("GET /teacher/directory/teachers", ratelimit.PerMinute(60))
 	perActor("POST /teacher/shares", ratelimit.PerHour(30))
 	reg.Share("POST /teacher/messages/classes/{classId}", reg.AddKeyed("POST /teacher/messages/students/{studentId}").

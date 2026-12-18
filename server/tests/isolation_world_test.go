@@ -105,6 +105,21 @@ func filePayload(t *testing.T, filename string, data []byte) payload {
 	return payload{contentType: w.FormDataContentType(), data: b.Bytes()}
 }
 
+func wordsPayload(t *testing.T) payload {
+	t.Helper()
+	var b bytes.Buffer
+	w := multipart.NewWriter(&b)
+	for _, field := range [][2]string{{"name", "Danh sách nhập"}, {"firstRowIsHeader", "false"}, {"preview", "false"}, {"text", "từ nhập"}} {
+		if err := w.WriteField(field[0], field[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return payload{contentType: w.FormDataContentType(), data: b.Bytes()}
+}
+
 func (c *client) send(method, path string, body *payload) sent {
 	c.w.t.Helper()
 	var reader io.Reader
@@ -321,6 +336,14 @@ func (w *world) teacherWorld(name string) *party {
 	// exempt from substitution (isolationCases, anyStudent).
 	p.ids["messaging-peer"] = p.ids["student"]
 
+	p.ids["word-list"] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/word-lists", map[string]any{"name": "Từ vựng " + name}))
+	p.ids["second-word-list"] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/word-lists", map[string]any{"name": "Từ vựng khác " + name}))
+	p.ids["word"] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/word-lists/"+p.ids["word-list"]+"/words", map[string]any{"term": "cách ly", "audioAssetId": p.ids["audio"]}))
+	if _, err := w.pool.Exec(context.Background(), `INSERT INTO app.flashcard_assignments (word_list_id, class_id, assigned_by) VALUES ($1::uuid, $2::uuid, $3::uuid)`,
+		p.ids["word-list"], p.ids["class"], p.userID); err != nil {
+		w.t.Fatalf("%s's class and word list: %v", name, err)
+	}
+
 	assignment := c.assign(versionID, p.ids["class"])
 	p.ids["assignment"] = id(assignment)
 	c.must(http.StatusOK, http.MethodPut, "/teacher/assignments/"+p.ids["assignment"]+"/student-overrides", map[string]any{
@@ -494,6 +517,9 @@ func (w *world) snapshotOf(p *party) string {
 		  UNION ALL SELECT row_to_json(x)::text FROM app.question_sets x WHERE x.owner_id = $1::uuid
 		  UNION ALL SELECT row_to_json(x)::text FROM app.question_set_items x JOIN app.question_sets s ON s.id = x.set_id WHERE s.owner_id = $1::uuid
 		  UNION ALL SELECT row_to_json(x)::text FROM app.question_groups x WHERE x.owner_id = $1::uuid
+		  UNION ALL SELECT row_to_json(x)::text FROM app.word_lists x WHERE x.owner_id = $1::uuid
+		  UNION ALL SELECT row_to_json(x)::text FROM app.words x JOIN app.word_lists l ON l.id = x.list_id WHERE l.owner_id = $1::uuid
+		  UNION ALL SELECT row_to_json(x)::text FROM app.flashcard_assignments x JOIN app.word_lists l ON l.id = x.word_list_id WHERE l.owner_id = $1::uuid
 		  UNION ALL SELECT row_to_json(x)::text FROM app.media_assets x WHERE x.owner_id = $1::uuid
 		  UNION ALL SELECT row_to_json(x)::text FROM app.word_imports x WHERE x.created_by = $1::uuid
 		  UNION ALL SELECT row_to_json(x)::text FROM app.word_import_sources x JOIN app.word_imports i ON i.id = x.import_id WHERE i.created_by = $1::uuid

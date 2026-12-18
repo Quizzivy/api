@@ -26,6 +26,7 @@ import (
 	sharinghttp "quizzivy/internal/modules/sharing/http"
 	testshttp "quizzivy/internal/modules/tests/http"
 	timetablehttp "quizzivy/internal/modules/timetable/http"
+	vocabularyhttp "quizzivy/internal/modules/vocabulary/http"
 	"quizzivy/internal/platform/email"
 	"quizzivy/internal/platform/httpx"
 )
@@ -54,6 +55,7 @@ type Server struct {
 	messaginghttp.Student
 	timetablehttp.Timetable
 	gradebookhttp.Gradebook
+	vocabularyhttp.Vocabulary
 	EmailEvents
 	Deps Deps
 	// Logger is nil in tests; read it through logOf.

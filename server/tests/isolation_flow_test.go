@@ -227,6 +227,7 @@ func TestAnotherTeachersIdsAnswerAsMissingOnes(t *testing.T) {
 		"test": "/teacher/tests/", "class": "/teacher/classes/", "assignment": "/teacher/assignments/",
 		"attempt": "/teacher/attempts/", "question": "/teacher/questions/", "question-group": "/teacher/question-groups/",
 		"import": "/teacher/imports/", "student": "/teacher/students/", "question-set": "/teacher/question-sets/",
+		"word-list": "/teacher/word-lists/",
 	} {
 		if got := x.admin.send(http.MethodGet, path+x.a.id(kind), nil); got.status != http.StatusOK {
 			t.Errorf("the Admin opening the teacher's %s: %d %s", kind, got.status, got.body)
@@ -250,6 +251,7 @@ func (x *iso) adminListsOwnRows() {
 		"/teacher/imports":                    {"total"},
 		"/teacher/assignments":                {"total", "facets.all"},
 		"/teacher/question-sets":              {},
+		"/teacher/word-lists":                 {"total"},
 	} {
 		got := x.admin.send(http.MethodGet, path, nil)
 		if got.status != http.StatusOK {

@@ -634,6 +634,51 @@
       "key": "user_import.sheet_downloaded",
       "vi": "Đã tải bảng mật khẩu tạm của lần nhập người dùng",
       "en": "Downloaded the temporary-password sheet of a user import"
+    },
+    {
+      "key": "word.created",
+      "vi": "Đã thêm từ",
+      "en": "Added a word"
+    },
+    {
+      "key": "word.deleted",
+      "vi": "Đã xoá từ",
+      "en": "Deleted a word"
+    },
+    {
+      "key": "word.moved",
+      "vi": "Đã chuyển từ sang danh sách khác",
+      "en": "Moved a word to another list"
+    },
+    {
+      "key": "word.progress_reset",
+      "vi": "Đã đặt lại tiến độ học từ",
+      "en": "Reset progress on a word"
+    },
+    {
+      "key": "word.updated",
+      "vi": "Đã cập nhật từ",
+      "en": "Updated a word"
+    },
+    {
+      "key": "word_list.created",
+      "vi": "Đã tạo danh sách từ",
+      "en": "Created a word list"
+    },
+    {
+      "key": "word_list.deleted",
+      "vi": "Đã xoá danh sách từ",
+      "en": "Deleted a word list"
+    },
+    {
+      "key": "word_list.imported",
+      "vi": "Đã nhập từ vào danh sách",
+      "en": "Imported words into a list"
+    },
+    {
+      "key": "word_list.updated",
+      "vi": "Đã cập nhật danh sách từ",
+      "en": "Updated a word list"
     }
   ]
 }

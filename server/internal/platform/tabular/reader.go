@@ -115,6 +115,9 @@ type Table struct {
 	// Header holds the first non-blank row, each cell with its surrounding
 	// space trimmed.
 	Header []string
+	// HeaderLine is the line of the file the header starts on, counted as
+	// Row.Line is.
+	HeaderLine int
 
 	src    source
 	limits Limits
@@ -219,7 +222,7 @@ func (t *Table) readHeader() error {
 	for i, cell := range cells {
 		cells[i] = strings.TrimSpace(cell)
 	}
-	t.Header = cells
+	t.Header, t.HeaderLine = cells, line
 	return nil
 }
 
