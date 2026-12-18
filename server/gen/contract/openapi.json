@@ -2167,7 +2167,9 @@
           "COURSE_ASSIGNED",
           "COURSE_FULL",
           "COURSE_HAS_NO_LESSON",
+          "COURSE_NOT_PUBLISHED",
           "LESSON_INCOMPLETE",
+          "LESSON_LOCKED",
           "LESSON_REFERENCE_NOT_OWNED",
           "OUTLINE_MISMATCH",
           "SHARE_OWNER_ONLY",
@@ -2204,6 +2206,7 @@
           "GRADE_BAND_NOT_ALLOWED",
           "VERSION_LOCKED",
           "ASSIGNMENT_LOCKED",
+          "ASSIGNMENT_MANAGED_BY_COURSE",
           "AI_OFF",
           "AI_PAUSED",
           "AI_READ_OFF",
@@ -5492,6 +5495,23 @@
               "null"
             ],
             "description": "The teacher's note for the students, plain text. Null or absent when there is none."
+          },
+          "courseLesson": {
+            "type": "object",
+            "description": "The lesson this test belongs to, which the intro leads back to. Absent outside a course.",
+            "required": [
+              "courseId",
+              "lessonId"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "courseId": {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              "lessonId": {
+                "$ref": "#/components/schemas/Uuid"
+              }
+            }
           },
           "hasAudio": {
             "type": "boolean",
@@ -13240,6 +13260,32 @@
             "type": "integer",
             "minimum": 0,
             "description": "Handed-in attempts with a manual answer still unmarked (G-09's \"Chờ chấm\")."
+          },
+          "courseLesson": {
+            "$ref": "#/components/schemas/AssignmentCourseLesson",
+            "description": "The course's test lesson this assignment delivers. Absent for any other assignment."
+          }
+        }
+      },
+      "AssignmentCourseLesson": {
+        "type": "object",
+        "required": [
+          "courseId",
+          "courseTitle",
+          "lessonNo"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "courseId": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "courseTitle": {
+            "type": "string"
+          },
+          "lessonNo": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The lesson's place in the course, counted over every unit."
           }
         }
       },
@@ -17840,6 +17886,40 @@
           "on_date"
         ],
         "description": "When a unit opens for a class: with the course, when the unit before it\nis finished, or on `releaseOn`. The lessons of an open unit open one\nafter another.\n"
+      },
+      "CoursePace": {
+        "type": "string",
+        "enum": [
+          "self_paced",
+          "unit_per_week"
+        ],
+        "description": "`self_paced` leaves the units to their release rules. `unit_per_week` also\nholds each unit back until its week, counted from the day the class starts.\n"
+      },
+      "CourseClass": {
+        "type": "object",
+        "description": "A class of the caller's that has the course, with its own start and pace.",
+        "required": [
+          "class",
+          "startsOn",
+          "pace"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "class": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "startsOn": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LocalDate"
+              }
+            ],
+            "description": "The first day the course is open to the class."
+          },
+          "pace": {
+            "$ref": "#/components/schemas/CoursePace"
+          }
+        }
       },
       "CourseSummary": {
         "type": "object",
@@ -26502,6 +26582,224 @@
         }
       }
     },
+    "/teacher/courses/{id}/classes": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdPath"
+        }
+      ],
+      "post": {
+        "operationId": "addCourseClasses",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "course"
+          },
+          {
+            "in": "body",
+            "name": "/classIds/-",
+            "kind": "class"
+          }
+        ],
+        "x-permission": "teaching.assignments.write",
+        "tags": [
+          "teacher-courses"
+        ],
+        "summary": "Give a course to classes",
+        "description": "For anyone who can read the course, and for their own classes. Every class\nnamed starts on the same day at the same pace. One that has the course\nalready keeps its own, and no other class changes. Either every class gets\nthe course or none does.\n\nEach published test lesson becomes an assignment of the caller's for their\nclasses that have the course. Audited as `course.class_added`, once for\neach class that got it.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "classIds",
+                  "startsOn",
+                  "pace"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "classIds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "uniqueItems": true,
+                    "items": {
+                      "$ref": "#/components/schemas/Uuid"
+                    }
+                  },
+                  "startsOn": {
+                    "$ref": "#/components/schemas/LocalDate"
+                  },
+                  "pace": {
+                    "$ref": "#/components/schemas/CoursePace"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The named classes as they now are with the course, by name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 50,
+                      "items": {
+                        "$ref": "#/components/schemas/CourseClass"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "`COURSE_NOT_PUBLISHED` — publish the course first; or `CLASS_ARCHIVED`\n— one of the classes is archived; restore it first.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teacher/courses/{id}/classes/{classId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdPath"
+        },
+        {
+          "name": "classId",
+          "in": "path",
+          "required": true,
+          "description": "One of the caller's classes that have the course. Any other answers 404.",
+          "schema": {
+            "$ref": "#/components/schemas/Uuid"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "updateCourseClass",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "course"
+          },
+          {
+            "in": "path",
+            "name": "classId",
+            "kind": "class"
+          }
+        ],
+        "x-permission": "teaching.assignments.write",
+        "tags": [
+          "teacher-courses"
+        ],
+        "summary": "Change when one class starts a course, or its pace",
+        "description": "For that class alone. A later start or a slower pace closes no unit that\nthe class has already been let into. Audited as `course.class_updated`.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "startsOn": {
+                    "$ref": "#/components/schemas/LocalDate"
+                  },
+                  "pace": {
+                    "$ref": "#/components/schemas/CoursePace"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseClass"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeCourseClass",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "course"
+          },
+          {
+            "in": "path",
+            "name": "classId",
+            "kind": "class"
+          }
+        ],
+        "x-permission": "teaching.assignments.write",
+        "tags": [
+          "teacher-courses"
+        ],
+        "summary": "Take a course away from one class",
+        "description": "Its students keep what they finished, and find it again if a class of theirs\ngets the course later. The class leaves the assignments of the course's test\nlessons, and one left with no class is closed. Works after a share of the\ncourse was revoked too. Audited as `course.class_removed`.\n",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/NoContent"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
     "/teacher/courses/{id}/outline": {
       "parameters": [
         {
@@ -26771,7 +27069,7 @@
           "teacher-courses"
         ],
         "summary": "Delete a unit with its lessons",
-        "description": "For the course's owner or an edit grantee. What students finished in those\nlessons goes with them. Audited as `course_unit.deleted`.\n",
+        "description": "For the course's owner or an edit grantee. What students finished in those\nlessons goes with them. The assignments of its test lessons are closed and\nstay as ordinary ones, with their papers. Audited as `course_unit.deleted`.\n",
         "responses": {
           "204": {
             "$ref": "#/components/responses/NoContent"
@@ -27084,7 +27382,7 @@
           "teacher-courses"
         ],
         "summary": "Delete a lesson",
-        "description": "For the course's owner or an edit grantee. What students finished goes with\nit. Audited as `course_lesson.deleted`.\n",
+        "description": "For the course's owner or an edit grantee. What students finished goes with\nit. The assignments of a test lesson are closed and stay as ordinary ones,\nwith their papers. Audited as `course_lesson.deleted`.\n",
         "responses": {
           "204": {
             "$ref": "#/components/responses/NoContent"
@@ -30477,7 +30775,7 @@
         "tags": [
           "teacher-assignments"
         ],
-        "description": "`testVersionId` may be changed **only while no attempt exists**.\nRe-pointing an untouched assignment at a corrected version is a\nlegitimate workflow; doing it once students have started is not.\nExisting attempts always carry their own version regardless (§7).\n\nWhile the assignment is `open`, a **change** to `testVersionId`,\n`durationMinutes` or `maxAttempts` is refused with `ASSIGNMENT_LOCKED`\n(DG-65: only \"Test \u0026 timing\" locks); sending the stored value passes,\nand every other field stays editable. Outside `open` the version check\nabove is the only one, except for `mode`: a change to it is refused\nwith `ASSIGNMENT_LOCKED` while the assignment is open **or** once any\nattempt exists, so an attempt never changes mode under a student (F1).\n\nA **closed** assignment, by its window or by an early close, at the\nmoment of the request, stays closed: a `window` that would make it\n`scheduled` or `open` again, or that opens after the early close the\nassignment keeps, is refused with `ASSIGNMENT_CLOSED`, because that is\na reopening and `reopenAssignment` does it, asking for a reason and\nwriting its own audit entry. A request that leaves it closed passes:\nthe stored window, an earlier `closesAt`, `closeNow` (while `opensAt`\nis not ahead of now) and every other field. An early close is never\nlifted here.\n\n`review.release`, `review.showClassAverage` and `studentNote` are\npartial: omitted, they keep what is stored. `studentNote: null` clears\nthe note. Every other field is replaced as before.\n\nAn attempt already in progress moves with a later close, in the same\ntransaction: its deadline becomes the earlier of its start plus the\nstudent's time limit and the student's own close (under `flexible`,\nthe student's own close), when that is later\nthan the deadline it has. A deadline never moves earlier, so a shorter\nclose, or `closeNow`, leaves every attempt in progress where it is, and\nan attempt whose deadline has already passed is over and is not\nrevived. Each attempt moved is audited as `attempt.extended`.\n",
+        "description": "`testVersionId` may be changed **only while no attempt exists**.\nRe-pointing an untouched assignment at a corrected version is a\nlegitimate workflow; doing it once students have started is not.\nExisting attempts always carry their own version regardless (§7).\n\nWhile the assignment is `open`, a **change** to `testVersionId`,\n`durationMinutes` or `maxAttempts` is refused with `ASSIGNMENT_LOCKED`\n(DG-65: only \"Test \u0026 timing\" locks); sending the stored value passes,\nand every other field stays editable. Outside `open` the version check\nabove is the only one, except for `mode`: a change to it is refused\nwith `ASSIGNMENT_LOCKED` while the assignment is open **or** once any\nattempt exists, so an attempt never changes mode under a student (F1).\n\nA **closed** assignment, by its window or by an early close, at the\nmoment of the request, stays closed: a `window` that would make it\n`scheduled` or `open` again, or that opens after the early close the\nassignment keeps, is refused with `ASSIGNMENT_CLOSED`, because that is\na reopening and `reopenAssignment` does it, asking for a reason and\nwriting its own audit entry. A request that leaves it closed passes:\nthe stored window, an earlier `closesAt`, `closeNow` (while `opensAt`\nis not ahead of now) and every other field. An early close is never\nlifted here.\n\n`review.release`, `review.showClassAverage` and `studentNote` are\npartial: omitted, they keep what is stored. `studentNote: null` clears\nthe note. Every other field is replaced as before.\n\nAn attempt already in progress moves with a later close, in the same\ntransaction: its deadline becomes the earlier of its start plus the\nstudent's time limit and the student's own close (under `flexible`,\nthe student's own close), when that is later\nthan the deadline it has. A deadline never moves earlier, so a shorter\nclose, or `closeNow`, leaves every attempt in progress where it is, and\nan attempt whose deadline has already passed is over and is not\nrevived. Each attempt moved is audited as `attempt.extended`.\n\nAn assignment with `courseLesson` follows its course: a change to the\nversion, the targets, the window, the mode, the duration, the attempts or\nthe shuffling is refused with `ASSIGNMENT_MANAGED_BY_COURSE`. Sending the\nstored values passes, and every other field stays editable.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -30506,7 +30804,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "`ASSIGNMENT_LOCKED` — the assignment is open, so the version, the\nduration, the attempts and the mode cannot be changed, or an\nattempt exists, so the mode cannot; `ASSIGNMENT_CLOSED` —\nthe assignment is closed and the window would open it again, so it\nis reopened with `reopenAssignment`; `VERSION_LOCKED` — attempts\nexist, so the version cannot be changed; or `TEST_NOT_PUBLISHED`.\n",
+            "description": "`ASSIGNMENT_LOCKED` — the assignment is open, so the version, the\nduration, the attempts and the mode cannot be changed, or an\nattempt exists, so the mode cannot; `ASSIGNMENT_CLOSED` —\nthe assignment is closed and the window would open it again, so it\nis reopened with `reopenAssignment`; `VERSION_LOCKED` — attempts\nexist, so the version cannot be changed; `TEST_NOT_PUBLISHED`; or\n`ASSIGNMENT_MANAGED_BY_COURSE` — the course decides that field.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -38445,7 +38743,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "409": {
-            "description": "`ATTEMPT_CLOSED` — `resume` named an attempt that is no longer live;\nnothing was started.\n\n`ASSIGNMENT_NOT_OPEN` or `ATTEMPT_LIMIT_REACHED`.\n\n`MAINTENANCE_SCHEDULED` — a new attempt would run into a maintenance\nwindow. `details.startsAt` and `details.endsAt` name it. Resuming an\nattempt never answers this.\n",
+            "description": "`ATTEMPT_CLOSED` — `resume` named an attempt that is no longer live;\nnothing was started.\n\n`ASSIGNMENT_NOT_OPEN` or `ATTEMPT_LIMIT_REACHED`.\n\n`MAINTENANCE_SCHEDULED` — a new attempt would run into a maintenance\nwindow. `details.startsAt` and `details.endsAt` name it. Resuming an\nattempt never answers this.\n\n`LESSON_LOCKED` — the assignment is a course's test lesson and the\nlesson is not open to the student yet. Resuming never answers this.\n",
             "content": {
               "application/json": {
                 "schema": {
