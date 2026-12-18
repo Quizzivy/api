@@ -43,7 +43,7 @@ func (p *practice) UpdateClass(_ context.Context, _ domain.Write, _, class strin
 }
 
 func servingPractice(p *practice) vocabularyhttp.Vocabulary {
-	return vocabularyhttp.NewVocabulary(application.New(p))
+	return vocabularyhttp.NewVocabulary(application.New(p), nil)
 }
 
 func containsAll(text string, parts ...string) bool {

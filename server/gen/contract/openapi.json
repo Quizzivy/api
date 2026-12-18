@@ -18067,6 +18067,7 @@
           "averageCompletion",
           "access",
           "owner",
+          "sharedWith",
           "updatedAt"
         ],
         "additionalProperties": false,
@@ -18123,6 +18124,11 @@
           "owner": {
             "$ref": "#/components/schemas/PersonRef"
           },
+          "sharedWith": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Teachers holding a grant to the course."
+          },
           "updatedAt": {
             "$ref": "#/components/schemas/Timestamp"
           }
@@ -18163,6 +18169,7 @@
           "status",
           "access",
           "owner",
+          "sharedWith",
           "units",
           "createdAt",
           "updatedAt"
@@ -18202,6 +18209,11 @@
           },
           "owner": {
             "$ref": "#/components/schemas/PersonRef"
+          },
+          "sharedWith": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Teachers holding a grant to the course; 0 for a caller who is not its owner and holds no `scope.all`."
           },
           "units": {
             "type": "array",
@@ -19378,6 +19390,7 @@
           "masteredPercent",
           "access",
           "owner",
+          "sharedWith",
           "updatedAt"
         ],
         "additionalProperties": false,
@@ -19425,6 +19438,11 @@
           "owner": {
             "$ref": "#/components/schemas/PersonRef"
           },
+          "sharedWith": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Teachers holding a grant to the list."
+          },
           "updatedAt": {
             "$ref": "#/components/schemas/Timestamp"
           }
@@ -19441,6 +19459,7 @@
           "wordCount",
           "access",
           "owner",
+          "sharedWith",
           "createdAt",
           "updatedAt"
         ],
@@ -19482,6 +19501,11 @@
           "owner": {
             "$ref": "#/components/schemas/PersonRef"
           },
+          "sharedWith": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Teachers holding a grant to the list; 0 for a caller who is not its owner and holds no `scope.all`."
+          },
           "createdAt": {
             "$ref": "#/components/schemas/Timestamp"
           },
@@ -19498,7 +19522,8 @@
           "partOfSpeech",
           "meaning",
           "example",
-          "audioAssetId"
+          "audioAssetId",
+          "audio"
         ],
         "additionalProperties": false,
         "properties": {
@@ -19541,6 +19566,17 @@
             ],
             "format": "uuid",
             "description": "The word's recording. A client reads the word with the browser's own voice when there is none."
+          },
+          "audio": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MediaAsset"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The file of `audioAssetId`, for whoever can read the list, a shared one\nincluded. `null` without a recording, and when the file can no longer be read.\n"
           }
         }
       },
@@ -19554,6 +19590,7 @@
           "meaning",
           "example",
           "audioAssetId",
+          "audio",
           "knownPercent",
           "band"
         ],
@@ -19599,6 +19636,17 @@
             "format": "uuid",
             "description": "The word's recording. A client reads the word with the browser's own voice when there is none."
           },
+          "audio": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MediaAsset"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The file of `audioAssetId`, for whoever can read the list, a shared one\nincluded. `null` without a recording, and when the file can no longer be read.\n"
+          },
           "knownPercent": {
             "type": [
               "integer",
@@ -19627,7 +19675,8 @@
           "studentsPractising",
           "masteredPercent",
           "wordCount",
-          "bands"
+          "bands",
+          "hardestWord"
         ],
         "additionalProperties": false,
         "properties": {
@@ -19681,6 +19730,35 @@
                 "minimum": 0
               }
             }
+          },
+          "hardestWord": {
+            "description": "The word most of these students last graded `again`, and how many did.\nThe first in the list's order when several tie, and `null` when there is none.\n",
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "term",
+                  "forgottenBy"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "term": {
+                    "type": "string"
+                  },
+                  "forgottenBy": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -27158,8 +27236,11 @@
           "teacher-vocabulary"
         ],
         "summary": "How a class's students stand with a list",
-        "description": "The active students of one of the caller's classes that have the list: those\nwho have not practised this week first, then the one who practised longest\nago, then by name.\n",
+        "description": "The active students of one of the caller's classes that have the list: those\nwho have not practised this week first, then the one who practised longest\nago, then by name.\n`q` matches the student's name, and `total` counts the matches.\n",
         "parameters": [
+          {
+            "$ref": "#/components/parameters/Query"
+          },
           {
             "name": "practised",
             "in": "query",
@@ -27954,8 +28035,11 @@
           "teacher-courses"
         ],
         "summary": "How a class's students stand with a course",
-        "description": "The active students of one of the caller's classes that have the course:\nthose with a reason to look first, the most days first, then by name.\n",
+        "description": "The active students of one of the caller's classes that have the course:\nthose with a reason to look first, the most days first, then by name.\n`q` matches the student's name, and `total` counts the matches.\n",
         "parameters": [
+          {
+            "$ref": "#/components/parameters/Query"
+          },
           {
             "name": "attention",
             "in": "query",

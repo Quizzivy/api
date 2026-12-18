@@ -21,14 +21,16 @@ const (
 
 func courseColumns(all, user int) string {
 	return `k.id::text, k.owner_id::text, ` + personName + `, k.title, coalesce(k.level, ''), coalesce(k.description, ''), k.status,
-	       ` + visibility.CourseAccess("k", all, user) + `, k.created_at, k.updated_at`
+	       ` + visibility.CourseAccess("k", all, user) + `,
+	       CASE WHEN ` + visibility.CourseAccess("k", all, user) + ` = 'owner' THEN (SELECT count(*) FROM app.content_shares g WHERE g.course_id = k.id) ELSE 0 END,
+	       k.created_at, k.updated_at`
 }
 
 const coursesWithOwner = ` FROM app.courses k JOIN app.users p ON p.id = k.owner_id`
 
 func courseTargets(course *domain.Course) []any {
 	return []any{&course.ID, &course.OwnerID, &course.OwnerName, &course.Title, &course.Level, &course.Description, &course.Status,
-		&course.Access, &course.CreatedAt, &course.UpdatedAt}
+		&course.Access, &course.SharedWith, &course.CreatedAt, &course.UpdatedAt}
 }
 
 func classesWith(course string, user int) string {

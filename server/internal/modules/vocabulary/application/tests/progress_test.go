@@ -66,10 +66,14 @@ func TestHowAListIsGoingWithTheCallersOwnStudents(t *testing.T) {
 
 	stats := func(who, classID string) (string, error) {
 		s, err := w.app.Queries.Stats.Handle(ctx, query.Stats{Scope: by(who).Scope, ListID: list.ID, ClassID: classID})
-		return fmt.Sprintf("%d/%d %s %d %d %d %d", s.Practising, s.Assigned, percent(s.KnownPercent),
-			s.Bands[domain.BandNotStarted], s.Bands[domain.BandLearning], s.Bands[domain.BandHard], s.Bands[domain.BandMastered]), err
+		hardest := "none"
+		if s.Hardest != nil {
+			hardest = fmt.Sprintf("%s/%d", s.Hardest.Term, s.Hardest.ForgottenBy)
+		}
+		return fmt.Sprintf("%d/%d %s %d %d %d %d %s", s.Practising, s.Assigned, percent(s.KnownPercent),
+			s.Bands[domain.BandNotStarted], s.Bands[domain.BandLearning], s.Bands[domain.BandHard], s.Bands[domain.BandMastered], hardest), err
 	}
-	for classID, want := range map[string]string{"": "3/3 33% 1 1 1 1", small: "1/1 25% 1 2 0 1"} {
+	for classID, want := range map[string]string{"": "3/3 33% 1 1 1 1 hard/2", small: "1/1 25% 1 2 0 1 hard/1"} {
 		if got, err := stats(w.a, classID); err != nil || got != want {
 			t.Errorf("the figures of %q are %s, %v, want %s", classID, got, err, want)
 		}
@@ -136,6 +140,9 @@ func TestTheClassesAndStudentsOfAListCountTheWeekInEachZone(t *testing.T) {
 	}{
 		{domain.StudentFilter{}, "5 Dũng:0/0:never Chi:0/0:12-01 Bảo:0/0:12-13 An:1/2:12-14 Em:0/0:12-16"},
 		{domain.StudentFilter{Practised: &no}, "3 Dũng:0/0:never Chi:0/0:12-01 Bảo:0/0:12-13"},
+		{domain.StudentFilter{Query: "dung"}, "1 Dũng:0/0:never"},
+		{domain.StudentFilter{Query: "a", Practised: &no, Limit: 1}, "1 Bảo:0/0:12-13"},
+		{domain.StudentFilter{Query: "%"}, "0"},
 		{domain.StudentFilter{Practised: &yes, Page: 2, Limit: 1}, "2 Em:0/0:12-16"},
 	} {
 		if got := read(c.filter); got != c.want {

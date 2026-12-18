@@ -54,7 +54,8 @@ const (
 )
 
 // Course is a course with its units, in order. Level and Description are empty
-// when it has none; Access is the reader's.
+// when it has none; Access is the reader's. SharedWith counts the grants to it,
+// and is 0 for a grantee.
 type Course struct {
 	ID          string
 	OwnerID     string
@@ -64,6 +65,7 @@ type Course struct {
 	Description string
 	Status      Status
 	Access      Access
+	SharedWith  int
 	Units       []Unit
 	CreatedAt   time.Time
 	UpdatedAt   time.Time

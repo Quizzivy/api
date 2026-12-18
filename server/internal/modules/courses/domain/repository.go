@@ -93,9 +93,9 @@ type Repository interface {
 	LessonsShowing(ctx context.Context, studentID, assetID string) ([]string, error)
 
 	// Followed is the caller's classes that have the course, by name with the
-	// archived ones last, or classID alone, which is ErrClassNotFound when it is
-	// not one of them.
-	Followed(ctx context.Context, scope access.Scope, courseID, classID string) (Followed, error)
+	// archived ones last, or follow.ClassID alone, which is ErrClassNotFound when
+	// it is not one of them.
+	Followed(ctx context.Context, scope access.Scope, follow Follow) (Followed, error)
 
 	// ExtendWindows gives AssignmentWindow more to every assignment of a test
 	// lesson that is open with less than WindowMargin left, while a class it

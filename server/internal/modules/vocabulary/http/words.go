@@ -2,11 +2,14 @@ package http
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"quizzivy/gen/openapi"
+	mediadomain "quizzivy/internal/modules/media/domain"
+	mediahttp "quizzivy/internal/modules/media/http"
 	"quizzivy/internal/modules/vocabulary/application/command"
 	"quizzivy/internal/modules/vocabulary/application/query"
 	"quizzivy/internal/modules/vocabulary/domain"
@@ -25,6 +28,26 @@ func toWord(word domain.Word) openapi.Word {
 		out.AudioAssetId = httpapi.Ptr(httpapi.RawUUID(word.AudioAssetID))
 	}
 	return out
+}
+
+func (h Vocabulary) withAudio(ctx context.Context, word domain.Word) (openapi.Word, error) {
+	out := toWord(word)
+	if h.media == nil || word.AudioAssetID == "" {
+		return out, nil
+	}
+	asset, err := h.media.Get(ctx, word.AudioAssetID)
+	if errors.Is(err, mediadomain.ErrNotFound) {
+		return out, nil
+	}
+	if err != nil {
+		return out, err
+	}
+	url, err := h.media.SignedURL(ctx, asset)
+	if err != nil {
+		return out, err
+	}
+	out.Audio = httpapi.Ptr(mediahttp.ToAPIMediaAsset(asset, url))
+	return out, nil
 }
 
 // ListWords implements GET /teacher/word-lists/{id}/words.
@@ -52,9 +75,12 @@ func (h Vocabulary) ListWords(ctx context.Context, request openapi.ListWordsRequ
 		Items: make([]openapi.WordRow, len(listed.Items)), Page: listed.Page.Number, PageSize: listed.Page.Size, Total: listed.Page.Total,
 	}
 	for i, row := range listed.Items {
-		word := toWord(row.Word)
+		word, err := h.withAudio(ctx, row.Word)
+		if err != nil {
+			return nil, err
+		}
 		out.Items[i] = openapi.WordRow{
-			Id: word.Id, Term: word.Term, PartOfSpeech: word.PartOfSpeech, Meaning: word.Meaning, Example: word.Example, AudioAssetId: word.AudioAssetId,
+			Id: word.Id, Term: word.Term, PartOfSpeech: word.PartOfSpeech, Meaning: word.Meaning, Example: word.Example, AudioAssetId: word.AudioAssetId, Audio: word.Audio,
 		}
 		if row.Tally != nil {
 			out.Items[i].KnownPercent = httpapi.Ptr(row.Tally.KnownPercent())
@@ -77,7 +103,8 @@ func (h Vocabulary) AddWord(ctx context.Context, request openapi.AddWordRequestO
 	if err != nil {
 		return refuse(ctx, err)
 	}
-	return openapi.AddWord201JSONResponse(toWord(word)), nil
+	added, err := h.withAudio(ctx, word)
+	return openapi.AddWord201JSONResponse(added), err
 }
 
 func idText(id *openapi_types.UUID) *string {
@@ -123,7 +150,8 @@ func (h Vocabulary) UpdateWord(ctx context.Context, request openapi.UpdateWordRe
 	if err != nil {
 		return refuse(ctx, err)
 	}
-	return openapi.UpdateWord200JSONResponse(toWord(word)), nil
+	updated, err := h.withAudio(ctx, word)
+	return openapi.UpdateWord200JSONResponse(updated), err
 }
 
 // DeleteWord implements DELETE /teacher/words/{id}.

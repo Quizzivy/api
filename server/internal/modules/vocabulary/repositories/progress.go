@@ -28,6 +28,7 @@ type practice struct {
 
 type tallied struct {
 	id    string
+	term  string
 	tally *domain.WordTally
 }
 
@@ -41,20 +42,21 @@ func (p practice) args(rest ...any) []any {
 
 func (p *Postgres) tallies(ctx context.Context, of practice) ([]tallied, error) {
 	words, err := db.QueryMany(ctx, p, `WITH s AS MATERIALIZED `+of.students()+`, t AS (
-		  SELECT r.word_id, count(*) AS graded, count(*) FILTER (WHERE `+known+`) AS known, count(*) FILTER (WHERE r.last_grade <= 2) AS struggling
+		  SELECT r.word_id, count(*) AS graded, count(*) FILTER (WHERE `+known+`) AS known, count(*) FILTER (WHERE r.last_grade <= 2) AS struggling,
+		         count(*) FILTER (WHERE r.last_grade = 1) AS forgotten
 		    FROM app.words w JOIN app.word_reviews r ON r.word_id = w.id AND r.last_grade IS NOT NULL
 		   WHERE w.list_id = $1::uuid AND r.student_id IN (SELECT id FROM s)
 		   GROUP BY r.word_id
 		)
-		SELECT w.id::text, EXISTS (SELECT 1 FROM `+practisingClasses("$1::uuid", 2)+`), (SELECT count(*) FROM s),
-		       coalesce(t.graded, 0), coalesce(t.known, 0), coalesce(t.struggling, 0)
+		SELECT w.id::text, w.term, EXISTS (SELECT 1 FROM `+practisingClasses("$1::uuid", 2)+`), (SELECT count(*) FROM s),
+		       coalesce(t.graded, 0), coalesce(t.known, 0), coalesce(t.struggling, 0), coalesce(t.forgotten, 0)
 		  FROM app.words w LEFT JOIN t ON t.word_id = w.id
 		 WHERE w.list_id = $1::uuid AND ($4 = '' OR `+matches("w.term", 4)+` OR `+matches("w.meaning", 4)+`)
 		 ORDER BY w.ordinal`, of.args(db.EscapeLike(of.query)), func(rows pgx.Rows) (tallied, error) {
 		var word tallied
 		var practised bool
 		var tally domain.WordTally
-		err := rows.Scan(&word.id, &practised, &tally.Students, &tally.Graded, &tally.Known, &tally.Struggling)
+		err := rows.Scan(&word.id, &word.term, &practised, &tally.Students, &tally.Graded, &tally.Known, &tally.Struggling, &tally.Forgotten)
 		if practised {
 			word.tally = &tally
 		}
@@ -82,10 +84,11 @@ func (p *Postgres) Stats(ctx context.Context, scope access.Scope, listID, classI
 	if err != nil {
 		return domain.ListStats{}, err
 	}
-	tallies := make([]domain.WordTally, len(words))
+	tallied := make([]domain.TalliedWord, len(words))
 	for i, word := range words {
+		tallied[i] = domain.TalliedWord{ID: word.id, Term: word.term}
 		if word.tally != nil {
-			tallies[i] = *word.tally
+			tallied[i].WordTally = *word.tally
 		}
 	}
 	var assigned, practising int
@@ -94,7 +97,7 @@ func (p *Postgres) Stats(ctx context.Context, scope access.Scope, listID, classI
 		  FROM `+of.students()+` s`, of.args()...).Scan(&assigned, &practising); err != nil {
 		return domain.ListStats{}, fmt.Errorf("vocabulary: students practising: %w", err)
 	}
-	return domain.StatsOf(tallies, assigned, practising), nil
+	return domain.StatsOf(tallied, assigned, practising), nil
 }
 
 func (p *Postgres) givenClass(ctx context.Context, scope access.Scope, listID, classID string) error {
@@ -156,8 +159,9 @@ func (p *Postgres) Students(ctx context.Context, scope access.Scope, filter doma
 	}
 	students := `(SELECT u.id, ` + personName + ` AS name, ` + fmt.Sprintf(practisedThisWeek, "$2") + ` AS practised,
 		       (SELECT max(d.day) FROM app.practice_days d WHERE d.student_id = u.id) AS last_day
-		  FROM (VALUES ($1::uuid)) k(id) JOIN ` + joinedMembers("k.id") + `) s WHERE ($3::boolean IS NULL OR s.practised = $3::boolean)`
-	args := []any{filter.ClassID, now, filter.Practised}
+		  FROM (VALUES ($1::uuid)) k(id) JOIN ` + joinedMembers("k.id") + `) s WHERE ($3::boolean IS NULL OR s.practised = $3::boolean)
+		   AND ($4 = '' OR ` + matches("s.name", 4) + `)`
+	args := []any{filter.ClassID, now, filter.Practised, db.EscapeLike(filter.Query)}
 	var err error
 	if page.Total, err = db.Count(ctx, p, `SELECT count(*) FROM `+students, args...); err != nil {
 		return nil, page, fmt.Errorf("vocabulary: count students: %w", err)
@@ -165,8 +169,8 @@ func (p *Postgres) Students(ctx context.Context, scope access.Scope, filter doma
 	rows, err := db.QueryMany(ctx, p, `SELECT s.id::text, s.name, s.practised, s.last_day, r.met, r.known FROM (SELECT * FROM `+students+`) s
 		 CROSS JOIN LATERAL (SELECT count(*) AS met, count(*) FILTER (WHERE `+known+`) AS known
 		   FROM app.words w JOIN app.word_reviews r ON r.word_id = w.id AND r.last_grade IS NOT NULL
-		  WHERE w.list_id = $4::uuid AND r.student_id = s.id) r
-		 ORDER BY s.practised, s.last_day NULLS FIRST, s.name, s.id LIMIT $5 OFFSET $6`,
+		  WHERE w.list_id = $5::uuid AND r.student_id = s.id) r
+		 ORDER BY s.practised, s.last_day NULLS FIRST, s.name, s.id LIMIT $6 OFFSET $7`,
 		append(args, filter.ListID, size, offset), func(rows pgx.Rows) (domain.StudentProgress, error) {
 			var student domain.StudentProgress
 			return student, rows.Scan(&student.Student.ID, &student.Student.Name, &student.PractisedThisWeek, &student.LastPractisedOn,

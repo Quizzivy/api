@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"quizzivy/gen/openapi"
+	mediadomain "quizzivy/internal/modules/media/domain"
 	"quizzivy/internal/modules/vocabulary/application"
 	"quizzivy/internal/modules/vocabulary/domain"
 	vocabularyhttp "quizzivy/internal/modules/vocabulary/http"
@@ -34,6 +35,7 @@ type store struct {
 	listed domain.ListFilter
 	shown  domain.WordFilter
 	sheet  []domain.SheetRow
+	rows   []domain.WordRow
 }
 
 func (s *store) DeleteList(context.Context, domain.Write, string) error { return s.fault }
@@ -50,7 +52,7 @@ func (s *store) Lists(_ context.Context, filter domain.ListFilter) ([]domain.Lis
 
 func (s *store) Words(_ context.Context, _ access.Scope, filter domain.WordFilter) ([]domain.WordRow, paging.Page, error) {
 	s.shown = filter
-	return nil, paging.Page{Number: 1, Size: 50}, nil
+	return s.rows, paging.Page{Number: 1, Size: 50}, nil
 }
 
 func (s *store) Classes(context.Context, access.Scope, string, time.Time) ([]domain.ClassProgress, error) {
@@ -63,8 +65,26 @@ func (s *store) ImportWords(_ context.Context, _ domain.Write, id string, sheet 
 	return domain.Imported{ListID: id}, s.fault
 }
 
+var recording, gone = uuid.New(), uuid.New()
+
+type library struct{ fault error }
+
+func (l library) Get(_ context.Context, id string) (mediadomain.Asset, error) {
+	if l.fault != nil {
+		return mediadomain.Asset{}, l.fault
+	}
+	if id != recording.String() {
+		return mediadomain.Asset{}, mediadomain.ErrNotFound
+	}
+	return mediadomain.Asset{ID: id, OriginalFilename: "customs.mp3"}, nil
+}
+
+func (library) SignedURL(_ context.Context, asset mediadomain.Asset) (string, error) {
+	return "https://files.example/" + asset.ID, nil
+}
+
 func serving(s *store) vocabularyhttp.Vocabulary {
-	return vocabularyhttp.NewVocabulary(application.New(s))
+	return vocabularyhttp.NewVocabulary(application.New(s), library{})
 }
 
 func calledWith(t *testing.T, keys ...access.Key) context.Context {
@@ -147,7 +167,7 @@ func TestEveryRefusalHasItsAnswer(t *testing.T) {
 	if response, err := serving(&store{fault: errors.New("down")}).DeleteWordList(calledWith(t), openapi.DeleteWordListRequestObject{Id: listID}); err == nil {
 		t.Errorf("an unexpected fault answers %v", response)
 	}
-	if _, err := vocabularyhttp.NewVocabulary(nil).GetWordList(calledWith(t), openapi.GetWordListRequestObject{}); !errors.Is(err, httpx.ErrNotImplemented) {
+	if _, err := vocabularyhttp.NewVocabulary(nil, nil).GetWordList(calledWith(t), openapi.GetWordListRequestObject{}); !errors.Is(err, httpx.ErrNotImplemented) {
 		t.Errorf("without the module: %v", err)
 	}
 }
@@ -169,6 +189,33 @@ func TestAPatchTellsAClearedFieldFromOneNotSent(t *testing.T) {
 	}
 	if got := patch(`{"audioAssetId": "not-an-id"}`); got.status != 400 || got.body.Error.Details["audioAssetId"] == nil {
 		t.Errorf("a malformed file id answers %s", got.raw)
+	}
+}
+
+func TestAWordsRecordingIsAFileToPlay(t *testing.T) {
+	s := &store{rows: []domain.WordRow{
+		{Word: domain.Word{ID: uuid.NewString(), AudioAssetID: recording.String()}},
+		{Word: domain.Word{ID: uuid.NewString(), AudioAssetID: gone.String()}},
+		{Word: domain.Word{ID: uuid.NewString()}},
+	}}
+	request := openapi.ListWordsRequestObject{Id: listID}
+	response, err := serving(s).ListWords(calledWith(t), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := response.(openapi.ListWords200JSONResponse).Items
+	if items[0].Audio == nil || items[0].Audio.Url != "https://files.example/"+recording.String() || items[0].Audio.OriginalFilename != "customs.mp3" {
+		t.Errorf("the recording is %+v", items[0].Audio)
+	}
+	if items[1].Audio != nil || items[1].AudioAssetId == nil {
+		t.Errorf("a file that is gone answers %+v beside %v", items[1].Audio, items[1].AudioAssetId)
+	}
+	if items[2].Audio != nil || items[2].AudioAssetId != nil {
+		t.Errorf("a word without a recording has %+v", items[2].Audio)
+	}
+	down := vocabularyhttp.NewVocabulary(application.New(s), library{fault: errors.New("down")})
+	if _, err := down.ListWords(calledWith(t), request); err == nil {
+		t.Error("a library that cannot be read answers as if there were no file")
 	}
 }
 

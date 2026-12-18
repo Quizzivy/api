@@ -37,9 +37,11 @@ type WordFilter struct {
 }
 
 // StudentFilter is a page of a class's students as they stand with a list.
+// Query is part of a student's name.
 type StudentFilter struct {
 	ListID    string
 	ClassID   string
+	Query     string
 	Practised *bool
 	Page      int
 	Limit     int

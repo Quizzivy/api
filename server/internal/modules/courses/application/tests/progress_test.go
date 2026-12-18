@@ -69,6 +69,10 @@ func TestATeacherFollowsTheirOwnClassesThroughACourse(t *testing.T) {
 		t.Errorf("the second of those who are well: %s of %d", standings(page), page.Page.Total)
 	}
 
+	if page := w.students(w.a, course, early, query.CourseStudents{Query: "LÁN"}); standings(page) != "Lan 1/2 " || page.Page.Total != 1 {
+		t.Errorf("searching a name finds %s of %d", standings(page), page.Page.Total)
+	}
+
 	for name, ask := range map[string]query.CourseStudents{
 		"another teacher's class":     {Scope: by(w.a).Scope, CourseID: course, ClassID: theirs},
 		"a class without the course":  {Scope: by(w.a).Scope, CourseID: course, ClassID: w.class(w.a, "Khác")},
