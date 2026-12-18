@@ -118,6 +118,8 @@ func (p *Postgres) LessonSession(ctx context.Context, studentID, listID string, 
 	return p.cards(ctx, studentID, `SELECT l.id, l.name, NULL::int FROM app.word_lists l WHERE l.id = $4::uuid AND l.deleted_at IS NULL`, listID, now)
 }
 
+// cards runs its statement with db.CustomPlan: the generic plan, which cannot see
+// whose reviews they are, reads every student's reviews of each word.
 func (p *Postgres) cards(ctx context.Context, studentID, lists, listID string, now time.Time) (domain.Session, error) {
 	day, err := today(ctx, p, studentID, now)
 	if err != nil {
@@ -130,12 +132,14 @@ func (p *Postgres) cards(ctx context.Context, studentID, lists, listID string, n
 		    FROM lists JOIN app.words w ON w.list_id = lists.id
 		    JOIN app.word_reviews r ON r.word_id = w.id AND r.student_id = $1::uuid AND r.last_grade IS NOT NULL
 		   WHERE r.due_at < $3
+		), today AS MATERIALIZED (
+		  SELECT lists.id, (SELECT count(*) FROM app.words o JOIN app.word_reviews r ON r.word_id = o.id AND r.student_id = $1::uuid
+		           WHERE o.list_id = lists.id AND r.last_grade IS NOT NULL AND r.first_reviewed_at >= $2) AS met_today
+		    FROM lists
 		), unmet AS (
 		  SELECT w.id, lists.allowance, lists.name, lists.id AS list_id, w.ordinal,
-		         row_number() OVER (PARTITION BY lists.id ORDER BY w.ordinal) AS nth,
-		         (SELECT count(*) FROM app.words o JOIN app.word_reviews r ON r.word_id = o.id AND r.student_id = $1::uuid
-		           WHERE o.list_id = lists.id AND r.last_grade IS NOT NULL AND r.first_reviewed_at >= $2) AS met_today
-		    FROM lists JOIN app.words w ON w.list_id = lists.id
+		         row_number() OVER (PARTITION BY lists.id ORDER BY w.ordinal) AS nth, today.met_today
+		    FROM lists JOIN today ON today.id = lists.id JOIN app.words w ON w.list_id = lists.id
 		   WHERE NOT EXISTS (SELECT 1 FROM app.word_reviews r WHERE r.word_id = w.id AND r.student_id = $1::uuid AND r.last_grade IS NOT NULL)
 		), due AS (
 		  SELECT id, false AS is_new, due_at, '' AS name, NULL::uuid AS list_id, 0 AS ordinal,
@@ -146,7 +150,7 @@ func (p *Postgres) cards(ctx context.Context, studentID, lists, listID string, n
 		SELECT `+wordColumns+`, due.is_new, due.ease, due.interval_days, due.repetitions, due.lapses, count(*) OVER ()
 		  FROM due JOIN app.words w ON w.id = due.id
 		 ORDER BY due.is_new, due.due_at, due.name, due.list_id, due.ordinal, due.id LIMIT $5`,
-		studentID, day.Start, day.End, opt.String(listID), domain.MaxSessionCards)
+		db.CustomPlan, studentID, day.Start, day.End, opt.String(listID), domain.MaxSessionCards)
 	if err != nil {
 		return session, fmt.Errorf("vocabulary: cards: %w", err)
 	}
