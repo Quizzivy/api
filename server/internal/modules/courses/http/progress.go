@@ -50,6 +50,10 @@ func (h Courses) GetCourseProgress(ctx context.Context, request openapi.GetCours
 		return refuse(ctx, err)
 	}
 	out := openapi.GetCourseProgress200JSONResponse{Students: progress.Students, AverageCompletion: progress.Completion, NeedAttention: progress.NeedAttention}
+	out.Lessons = make([]openapi.CourseLessonProgress, len(progress.Lessons))
+	for i, lesson := range progress.Lessons {
+		out.Lessons[i] = openapi.CourseLessonProgress{Id: httpapi.ParseUUID(lesson.LessonID), Done: lesson.Students}
+	}
 	if progress.MostAt != nil {
 		out.CurrentUnitForMost = &struct {
 			No    int    `json:"no"`

@@ -92,6 +92,9 @@ func TestAStudentLearnsACourseAndTheTeacherFollows(t *testing.T) {
 	if progress["students"] != 1.0 || progress["averageCompletion"] != 33.0 || at(progress, "currentUnitForMost", "no") != 1.0 || progress["lastActivityAt"] == nil {
 		t.Errorf("the progress is %v", progress)
 	}
+	if finished := progress["lessons"].([]any); len(finished) != 3 || at(finished[0], "id") != reading || at(finished[0], "done") != 1.0 || at(finished[1], "done") != 0.0 {
+		t.Errorf("the lessons finished are %v", finished)
+	}
 	row := teacher.must(http.StatusOK, http.MethodGet, "/teacher/courses/"+course+"/classes", nil)["items"].([]any)[0]
 	if at(row, "class", "id") != class || at(row, "archived") != false || at(row, "students") != 1.0 {
 		t.Errorf("the class is %v", row)

@@ -19035,7 +19035,8 @@
           "averageCompletion",
           "currentUnitForMost",
           "lastActivityAt",
-          "needAttention"
+          "needAttention",
+          "lessons"
         ],
         "additionalProperties": false,
         "properties": {
@@ -19089,6 +19090,31 @@
             "type": "integer",
             "minimum": 0,
             "description": "Students with a `CourseAttention` reason."
+          },
+          "lessons": {
+            "type": "array",
+            "description": "Each published lesson of the course, in the course's order, with how\nmany of `students` have finished it. A draft is not here.\n",
+            "items": {
+              "$ref": "#/components/schemas/CourseLessonProgress"
+            }
+          }
+        }
+      },
+      "CourseLessonProgress": {
+        "type": "object",
+        "description": "A published lesson of a course, and how many of the students counted in `CourseProgress` have finished it.",
+        "required": [
+          "id",
+          "done"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "done": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },

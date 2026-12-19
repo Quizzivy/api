@@ -196,13 +196,21 @@ type ClassProgress struct {
 }
 
 // CourseProgress is ClassProgress over several classes. MostAt is the unit most
-// students are in, and nil when none has a current lesson.
+// students are in, and nil when none has a current lesson. Lessons is every
+// lesson of the outline, in its order.
 type CourseProgress struct {
 	Students      int
 	Completion    *int
 	MostAt        *UnitAt
 	LastDoneAt    time.Time
 	NeedAttention int
+	Lessons       []FinishedLesson
+}
+
+// FinishedLesson is a lesson and how many students have finished it.
+type FinishedLesson struct {
+	LessonID string
+	Students int
 }
 
 // UnitAt names a unit as a student sees it.
@@ -246,7 +254,25 @@ func (f Followed) Course(now time.Time) CourseProgress {
 		}
 	}
 	together := FollowedClass{Students: slices.Collect(maps.Values(first))}
-	return summarise(f.Units, f.Standings(together, now))
+	out := summarise(f.Units, f.Standings(together, now))
+	out.Lessons = finishedLessons(f.Units, together.Students)
+	return out
+}
+
+func finishedLessons(units []UnitOutline, students []Follower) []FinishedLesson {
+	out := []FinishedLesson{}
+	for _, unit := range units {
+		for _, lesson := range unit.Lessons {
+			done := FinishedLesson{LessonID: lesson.ID}
+			for _, student := range students {
+				if !student.Taking.Finished[lesson.ID].IsZero() {
+					done.Students++
+				}
+			}
+			out = append(out, done)
+		}
+	}
+	return out
 }
 
 func (t Taking) before(other Taking) bool {
