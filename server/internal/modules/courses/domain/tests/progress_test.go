@@ -151,3 +151,28 @@ func TestAStudentOfTwoClassesCountsOnceWithTheOneThatStartsFirst(t *testing.T) {
 		}
 	}
 }
+
+func TestEachLessonCountsTheStudentsWhoFinishedIt(t *testing.T) {
+	type finished = map[string]time.Time
+	units := []domain.UnitOutline{unit(domain.ReleaseOpen, "a", "b"), unit(domain.ReleaseOpen), unit(domain.ReleaseOpen, "c")}
+	student := func(id string, done finished) domain.Follower {
+		return domain.Follower{Student: domain.Ref{ID: id}, JoinedAt: at(1, 9), Taking: taking(false, done)}
+	}
+	lan, minh := student("lan", finished{"a": at(5, 9), "b": at(6, 9)}), student("minh", finished{"a": at(5, 9), "gone": at(6, 9)})
+	for name, c := range map[string]struct {
+		classes []domain.FollowedClass
+		want    string
+	}{
+		"a student of two classes counts once": {classes: []domain.FollowedClass{{Students: []domain.Follower{lan, minh}}, {Students: []domain.Follower{lan}}}, want: "[{a 2} {b 1} {c 0}]"},
+		"an archived class does not count":     {classes: []domain.FollowedClass{{Students: []domain.Follower{minh}}, {Archived: true, Students: []domain.Follower{lan}}}, want: "[{a 1} {b 0} {c 0}]"},
+		"no class has the course":              {want: "[{a 0} {b 0} {c 0}]"},
+	} {
+		got := fmt.Sprint(domain.Followed{Units: units, Classes: c.classes}.Course(at(10, 9)).Lessons)
+		if got != c.want {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
+	}
+	if got := (domain.Followed{}).Course(at(10, 9)).Lessons; got == nil || len(got) != 0 {
+		t.Errorf("a course with no published lesson has %v, want an empty list", got)
+	}
+}

@@ -10096,7 +10096,7 @@ components:
       description: |
         How a course is going with the active students of the caller's classes that
         have it, or of one of them. A student in two of the classes counts once.
-      required: [students, averageCompletion, currentUnitForMost, lastActivityAt, needAttention]
+      required: [students, averageCompletion, currentUnitForMost, lastActivityAt, needAttention, lessons]
       additionalProperties: false
       properties:
         students: { type: integer, minimum: 0 }
@@ -10113,6 +10113,21 @@ components:
             - type: 'null'
         lastActivityAt: { type: [string, 'null'], format: date-time, description: When a student last finished one of its lessons. }
         needAttention: { type: integer, minimum: 0, description: Students with a `CourseAttention` reason. }
+        lessons:
+          type: array
+          description: |
+            Each published lesson of the course, in the course's order, with how
+            many of `students` have finished it. A draft is not here.
+          items: { $ref: '#/components/schemas/CourseLessonProgress' }
+
+    CourseLessonProgress:
+      type: object
+      description: A published lesson of a course, and how many of the students counted in `CourseProgress` have finished it.
+      required: [id, done]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        done: { type: integer, minimum: 0 }
 
     CourseAttention:
       type: string
