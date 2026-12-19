@@ -88,6 +88,24 @@ What is here:
   across his two classes, one being graded, one withheld and four skills. Dates are relative to
   the day it runs; ids start `01935000-0000-7000-8000-00000150`. It relies on 06, 08 and 13, and
   adds no account, class or member.
+- `16-dev-learn.sql` — Learn (R10, T-R10.21), shaped like the Teacher deck's `COURSES`, `UNITS`,
+  `VOCAB` and `WORDS` and the Student deck's `COURSES`, `DECKS` and `CARDS`. Lan's word lists are
+  the deck's five, *Travel & transport* 32 words, *Academic Word List · Sublist 1* 60,
+  *Environment* 28, *Phrasal verbs with get* 20 (no class) and *Kids · Animals* 24, and *Unit 1
+  word list* 18, which a flashcards lesson uses. Her courses are the deck's four: *IELTS Reading
+  Foundations* with its four units, a lesson of every kind and the draft *Practice set B*, taken
+  by IELTS 6.5 Evening at its own pace for four weeks and by IELTS Foundation A a unit a week for
+  ten days; *IELTS Listening Essentials*, *TOEIC Grammar Sprint*, and *Kids Starters: Everyday
+  English*, a draft. Four new tests are the first course's. Nguyễn Gia Bảo has twelve words due
+  (Environment 8, the Academic list 4), one unit done, one open, one after Unit 2 and one on a
+  date, and is in Unit 4 of the listening course. Who needs a look in the first course, on the
+  day of the seed: Hoàng Đức Minh and `hocvien.foundation.17` have not started, Ngô Thanh Tùng
+  and `.25` have stopped, `.24` is one unit behind. From the next day more students read as
+  stopped, since three days without a lesson is enough. Minh shares *Phrasal verbs with take*
+  (Can edit) and *Pronunciation Basics* (Can use) with Lan; she shares the Academic list with him
+  and Ngô Thu Trang (Can use) and the first course with him (Can edit). The videos and the
+  recordings are rows without an object, as 08's. It relies on 06, 08, 09 and 15, and adds no
+  account, class or member.
 - `99-assert.sql` — runs last and refuses the seed if the rows above break a
   rule `publish` would have enforced, or if a user, class or owned row lacks
   the column R2's access model reads. The seed writes frozen version rows
@@ -116,6 +134,9 @@ What is here:
   the seed, so it holds until the term ends and then fails the same way. Reports itself moves a
   week every Monday: from the first after the seed Lê Hoàng Nam's average has dropped as well
   and more students missed two assignments; a fresh seed puts the deck's list back.
+  Since R10 it checks that 16's lists and courses are the decks', that every lesson was done in
+  its order by a student of a class that has the course, that each test lesson is given to both
+  classes, that word reviews fall on days of practice, and the words Gia Bảo knows.
 
 ## Logins
 
