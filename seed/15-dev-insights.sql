@@ -563,16 +563,16 @@ ON CONFLICT DO NOTHING;
 -- gives everyone who has signed in activity by a hash of the day, and runs again before this
 -- file on every seed, so the days are set here each time: nine days ago, nothing since.
 INSERT INTO app.user_activity_days (user_id, day)
-SELECT x.id, current_date - 9
+SELECT x.id, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 9
   FROM unnest(ARRAY[pg_temp.stu(16 + 51), pg_temp.stu(16 + 25), pg_temp.stu(16 + 41)]) AS x(id)
 ON CONFLICT DO NOTHING;
 
 DELETE FROM app.user_activity_days d
  WHERE d.user_id IN (pg_temp.stu(16 + 51), pg_temp.stu(16 + 25), pg_temp.stu(16 + 41))
-   AND d.day > current_date - 9;
+   AND d.day > (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 9;
 
 UPDATE app.users u
-   SET last_active_at = least(u.last_active_at, (current_date - 9 + time '19:30') AT TIME ZONE 'Asia/Ho_Chi_Minh')
+   SET last_active_at = least(u.last_active_at, ((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 9 + time '19:30') AT TIME ZONE 'Asia/Ho_Chi_Minh')
  WHERE u.id IN (pg_temp.stu(16 + 51), pg_temp.stu(16 + 25), pg_temp.stu(16 + 41));
 
 -- ---------------------------------------------------------------- attendance
