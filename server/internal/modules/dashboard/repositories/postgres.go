@@ -78,7 +78,7 @@ func (p *Postgres) Summary(ctx context.Context, q domain.SummaryQuery) (domain.S
 		    WHERE `+answered.AwaitsGrade("ans")+`
 		      AND at.status IN ('submitted', 'timed_out')`+r.papers+`),
 		  (SELECT count(*) FROM app.attempts at WHERE at.flagged`+r.papers+`),
-          (SELECT count(*) FROM app.assignments a WHERE a.published_at IS NOT NULL
+          (SELECT count(*) FROM app.assignments a WHERE a.published_at IS NOT NULL AND a.course_lesson_id IS NULL
              AND a.closed_at IS NULL AND a.opens_at <= now() AND a.closes_at > now()
              AND a.closes_at <= now() + interval '24 hours'`+r.assignments+`),
           (SELECT count(DISTINCT at.student_id) FROM app.attempts at
@@ -196,7 +196,7 @@ func (p *Postgres) nextClosing(ctx context.Context, scope access.Scope) (*domain
              UNION SELECT ast.user_id FROM app.assignment_students ast WHERE ast.assignment_id = a.id`+students+`
            ) roster JOIN app.users u ON u.id = roster.user_id AND u.disabled_at IS NULL)
      FROM app.assignments a JOIN app.tests t ON t.id = a.test_id
-    WHERE a.published_at IS NOT NULL AND a.closed_at IS NULL
+    WHERE a.published_at IS NOT NULL AND a.course_lesson_id IS NULL AND a.closed_at IS NULL
       AND a.opens_at <= now() AND a.closes_at > now() AND a.closes_at <= now() + interval '24 hours'`+reached+`
     ORDER BY a.closes_at, a.id LIMIT 1
  `, args...).Scan(&out.ID, &out.Title, &out.ClosesAt, &out.SubmittedCount, &out.TargetCount)

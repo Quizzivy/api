@@ -40,6 +40,7 @@ var rulesQuery = `
 	       a.integrity_require_fullscreen, a.integrity_block_copy_paste,
 	       a.integrity_max_focus_loss, a.integrity_on_limit_exceeded,
 	       a.integrity_min_away_ms, t.title, ` + schedule.OverrideSelect + `, a.mode::text,
+	       coalesce(a.course_lesson_id::text, ''),
 	       -- Targeted by class or by name is one answer, not two: EXISTS over
 	       -- the union rather than two counts, for the same reason the roster
 	       -- count is a union (a student reached both ways is one person).
@@ -79,7 +80,7 @@ func readRules(ctx context.Context, q db.Querier, assignmentID, studentID, lock 
 		&r.DurationMinutes, &r.MaxAttempts, &r.ShuffleQuestions, &r.ShuffleOptions,
 		&r.Integrity.RequireFullscreen, &r.Integrity.BlockCopyPaste,
 		&r.Integrity.MaxFocusLoss, &r.Integrity.OnLimitExceeded, &r.Integrity.MinAwayMs,
-		&r.TestTitle, &oc.ClosesAt, &oc.DurationMin, &oc.ExtraAttempts, &r.Mode, &r.Targeted,
+		&r.TestTitle, &oc.ClosesAt, &oc.DurationMin, &oc.ExtraAttempts, &r.Mode, &r.CourseLessonID, &r.Targeted,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Rules{}, domain.ErrNotFound

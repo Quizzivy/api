@@ -17,10 +17,16 @@ type Service struct {
 	Object ports.ObjectStore
 	Probe  ports.AudioProbe
 	Images ports.ImageProbe
+	Videos ports.VideoProbe
 	Now    func() time.Time
 	TTL    time.Duration
 	Quota  int64
 	Limits *limits.Reader
+	// Reach is what lets a student reach an asset beside their own attempts.
+	Reach []ports.StudentReach
+	// large holds the one upload this process takes that is larger than audio
+	// may be, so that a few at once cannot fill the disk they wait on.
+	large chan struct{}
 }
 
 // Bounds returns what one owner's library may hold and what every stored file
@@ -52,13 +58,20 @@ func (s *Service) WithLimits(reader limits.Reader) *Service {
 }
 
 func NewService(repo domain.Repository, object ports.ObjectStore, probe ports.AudioProbe) *Service {
-	return &Service{Repo: repo, Object: object, Probe: probe, Now: time.Now, TTL: DefaultSignedURLTTL, Quota: domain.DefaultOwnerQuotaBytes}
+	return &Service{Repo: repo, Object: object, Probe: probe, Now: time.Now, TTL: DefaultSignedURLTTL, Quota: domain.DefaultOwnerQuotaBytes, large: make(chan struct{}, 1)}
 }
 
 // WithImageProbe sets what reads an image's pixel size at upload. Without
 // one, images are stored with no size.
 func (s *Service) WithImageProbe(images ports.ImageProbe) *Service {
 	s.Images = images
+	return s
+}
+
+// WithVideoProbe sets what tells a video from audio in the same container.
+// Without one no file is a video, and an MP4 is audio as before.
+func (s *Service) WithVideoProbe(videos ports.VideoProbe) *Service {
+	s.Videos = videos
 	return s
 }
 
@@ -99,6 +112,16 @@ func (s *Service) Identify(r io.ReaderAt, size int64) (domain.Kind, string, *int
 		return domain.KindImage, mime, nil, nil
 	}
 
+	if s.Videos != nil {
+		mime, durationMs, ok, err := s.Videos.Video(r, size)
+		if err != nil {
+			return "", "", nil, err
+		}
+		if ok {
+			return domain.KindVideo, mime, &durationMs, nil
+		}
+	}
+
 	mime, durationMs, err := s.Probe.Audio(r, size)
 	if err != nil {
 		return "", "", nil, err
@@ -108,7 +131,8 @@ func (s *Service) Identify(r io.ReaderAt, size int64) (domain.Kind, string, *int
 
 // Describe fills what a library row shows beyond its own columns: the
 // published versions that reference it (every owner's counted, only the
-// asset owner's own named, T-R7.7), how many live questions use it, and a
+// asset owner's own named, T-R7.7), the words and lessons that use it, under
+// the same rule, how many live questions use it, and a
 // signed URL, since the bucket is private (§11.2).
 func (s *Service) Describe(ctx context.Context, assets []domain.Asset) error {
 	ids := make([]string, len(assets))
@@ -123,6 +147,10 @@ func (s *Service) Describe(ctx context.Context, assets []domain.Asset) error {
 	if err != nil {
 		return err
 	}
+	courses, err := s.Repo.CourseUses(ctx, ids)
+	if err != nil {
+		return err
+	}
 	for i := range assets {
 		url, err := s.Object.SignedURL(ctx, assets[i].StorageKey, s.TTL)
 		if err != nil {
@@ -132,6 +160,7 @@ func (s *Service) Describe(ctx context.Context, assets []domain.Asset) error {
 		assets[i].UsedIn = uses[assets[i].ID].Tests
 		assets[i].UsageCount = uses[assets[i].ID].Count
 		assets[i].QuestionCount = questions[assets[i].ID]
+		assets[i].CourseUses = courses[assets[i].ID]
 	}
 	return nil
 }

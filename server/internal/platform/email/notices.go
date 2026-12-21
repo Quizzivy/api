@@ -34,6 +34,8 @@ const (
 const (
 	SharedTest        = "test"
 	SharedQuestionSet = "question_set"
+	SharedWordList    = "word_list"
+	SharedCourse      = "course"
 	SharedUse         = "use"
 	SharedEdit        = "edit"
 )

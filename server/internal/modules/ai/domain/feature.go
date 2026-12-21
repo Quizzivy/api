@@ -20,6 +20,7 @@ const (
 	FeatureInsights    Feature = "insights"
 	FeatureCleanup     Feature = "cleanup"
 	FeatureImport      Feature = "import"
+	FeatureWords       Feature = "words"
 )
 
 // Category is a group of features the Settings card sums together.
@@ -49,6 +50,7 @@ var features = map[Feature]featureInfo{
 	FeatureCheck:       {CategoryChecks, 300},
 	FeatureInsights:    {CategoryChecks, 60},
 	FeatureCleanup:     {CategoryChecks, 200},
+	FeatureWords:       {CategoryChecks, 20},
 }
 
 var categories = []Category{CategoryGeneration, CategoryGrading, CategoryExplanations, CategoryImports, CategoryChecks}

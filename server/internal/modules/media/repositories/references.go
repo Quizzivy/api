@@ -174,7 +174,8 @@ func LockForVersionUse(ctx context.Context, q db.Querier, assetID string) error 
 
 // ReachableByStudent reports whether a student may mint a signed URL for an
 // asset, true only when it is bound to a question or group in a version they have an
-// attempt on, or shown in the prompt of a question there. An explanation's media
+// attempt on, or shown in the prompt of a question there. What a student
+// reaches through a word list or a course is ports.StudentReach's. An explanation's media
 // is never reachable here: the result projection signs it, behind the gate that
 // shows explanations (D-064 ruling 6), because it can show a worked answer.
 func ReachableByStudent(ctx context.Context, q db.Querier, studentID, assetID string) (bool, error) {
@@ -254,14 +255,20 @@ var readableAssets = `
 	                                SELECT vq.test_version_section_id FROM app.test_version_question_media_references vm
 	                                  JOIN app.test_version_questions vq ON vq.id = vm.test_version_question_id
 	                                 WHERE vm.media_asset_id = a.id)
-	                  AND t.deleted_at IS NULL AND ` + visibility.TestAccess("t", 2, 3) + ` IS NOT NULL))`
+	                  AND t.deleted_at IS NULL AND ` + visibility.TestVersionsAccess("t", 2, 3) + ` IS NOT NULL)
+	    OR EXISTS (SELECT 1 FROM ` + liveWords + `
+	                WHERE w.audio_asset_id = a.id AND ` + visibility.WordListAccess("l", 2, 3) + ` IS NOT NULL)
+	    OR EXISTS (SELECT 1 FROM ` + liveLessons + `
+	                WHERE ` + lessonUses("a.id") + ` AND ` + visibility.CourseAccess("k", 2, 3) + ` IS NOT NULL))`
 
 // Readable is the one definition of which assets a staff scope may read, and
 // so bind or sign (T-R2.12b, T-R7.7): its own, every asset under scope.all,
 // and any asset already used by content the scope can read, under the rules
 // shared/visibility holds, a share included: a live bank question it can read
 // (QuestionAccess), a bank group it owns, a section group of a live test it
-// can read (TestAccess), or a published version of one. A question uses an
+// can read (TestAccess), a published version it can read (TestVersionsAccess), a
+// word of a live list it can read (WordListAccess), or a lesson of a live course it can read
+// (CourseAccess). A question uses an
 // asset it attaches or shows in its prose (DG-109). So a co-editor binds the
 // owner's audio in the shared test, and a copier's later edit of a copy keeps
 // the media the copy names, which are then its own question's.

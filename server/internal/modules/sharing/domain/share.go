@@ -1,6 +1,6 @@
-// Package domain is the sharing context (D4): a grant of one teacher's test or
-// question set to a colleague as Can use or Can edit, the directory a sharer
-// picks colleagues from, and Shared with me, what others gave the reader. A
+// Package domain is the sharing context (D4): a grant of one teacher's test,
+// question set, word list or course to a colleague as Can use or Can edit, the
+// directory a sharer picks colleagues from, and Shared with me, what others gave the reader. A
 // grant stores no owner: the owner is always the resource's current owner.
 package domain
 
@@ -20,10 +20,14 @@ type Kind string
 const (
 	KindTest        Kind = "test"
 	KindQuestionSet Kind = "question_set"
+	KindWordList    Kind = "word_list"
+	KindCourse      Kind = "course"
 )
 
 // Valid reports whether k is a kind a grant can give.
-func (k Kind) Valid() bool { return k == KindTest || k == KindQuestionSet }
+func (k Kind) Valid() bool {
+	return k == KindTest || k == KindQuestionSet || k == KindWordList || k == KindCourse
+}
 
 // Access is a grant's level, as the contract's ShareAccess.
 type Access string
@@ -57,7 +61,7 @@ var (
 	ErrInvalid = errors.New("sharing: unknown kind or access")
 )
 
-// Resource is the test or question set a grant names, as the caller's scope
+// Resource is what a grant names, as the caller's scope
 // reads it: its title or name and its current owner.
 type Resource struct {
 	Kind    Kind
@@ -252,7 +256,7 @@ type SharedOwner struct {
 }
 
 // SharedItem is one row of Shared with me. QuestionCount is a set's live
-// questions, nil for a test.
+// questions, nil for any other kind.
 type SharedItem struct {
 	ShareID       string
 	Kind          Kind
@@ -269,6 +273,23 @@ type Counts struct {
 	All         int
 	Test        int
 	QuestionSet int
+	WordList    int
+	Course      int
+}
+
+// Of is the count of kind, or of every kind when it is empty.
+func (c Counts) Of(kind Kind) int {
+	switch kind {
+	case KindTest:
+		return c.Test
+	case KindQuestionSet:
+		return c.QuestionSet
+	case KindWordList:
+		return c.WordList
+	case KindCourse:
+		return c.Course
+	}
+	return c.All
 }
 
 // SharedFilter is one page of Shared with me for UserID: of Kind (every kind

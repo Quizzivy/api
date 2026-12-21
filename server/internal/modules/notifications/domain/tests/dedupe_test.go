@@ -47,6 +47,7 @@ func TestEveryKeyHasTheShapeItsProducerDocuments(t *testing.T) {
 		domain.ClosingKey(someAssignment, closes):                  "closing:" + someAssignment + ":1791793800",
 		domain.DueSoonKey(someAssignment, closes, domain.LeadDay):  "due_soon:" + someAssignment + ":1791793800:24h",
 		domain.DueSoonKey(someAssignment, closes, domain.LeadHour): "due_soon:" + someAssignment + ":1791793800:1h",
+		domain.PracticeKey(someStudent, closes):                    "practice:" + someStudent + ":2026-10-12",
 	}
 	for got, want := range cases {
 		if got != want {

@@ -21,6 +21,7 @@ type Replace struct {
 	UploaderID string
 	IP         string
 	UserAgent  string
+	Arrival    Arrival
 }
 type ReplaceHandler struct{ *support.Service }
 
@@ -32,7 +33,7 @@ func (s ReplaceHandler) Handle(ctx context.Context, cmd Replace) (domain.Replace
 	if err != nil {
 		return domain.ReplaceResult{}, err
 	}
-	intake, err := s.Receive(cmd.Body)
+	intake, err := s.Receive(cmd.Body, cmd.Arrival)
 	if err != nil {
 		return domain.ReplaceResult{}, err
 	}

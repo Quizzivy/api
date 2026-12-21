@@ -201,6 +201,59 @@ func freshSet(_ *iso, own *party) *party {
 	})))
 }
 
+func freshWordList(_ *iso, own *party) *party {
+	return own.with("word-list", id(own.c.must(http.StatusCreated, http.MethodPost, "/teacher/word-lists", map[string]any{"name": "Danh sách dùng một lần"})))
+}
+
+func freshGivenList(x *iso, own *party) *party {
+	own = freshWordList(x, own)
+	own.c.must(http.StatusOK, http.MethodPost, "/teacher/word-lists/"+own.id("word-list")+"/classes", map[string]any{
+		"classIds": []any{own.id("class")}, "newWordsPerDay": 5, "dailyReminder": false,
+	})
+	return own
+}
+
+func freshWord(_ *iso, own *party) *party {
+	return own.with("word", id(own.c.must(http.StatusCreated, http.MethodPost, "/teacher/word-lists/"+own.id("word-list")+"/words", map[string]any{
+		"term": "dùng một lần " + uuid.NewString(),
+	})))
+}
+
+func freshCourse(_ *iso, own *party) *party {
+	return own.with("course", id(own.c.must(http.StatusCreated, http.MethodPost, "/teacher/courses", map[string]any{"title": "Khoá dùng một lần"})))
+}
+
+func freshPublishedCourse(x *iso, own *party) *party {
+	own = freshLesson("reading")(x, own)
+	own.c.must(http.StatusOK, http.MethodPatch, "/teacher/lessons/"+own.id("lesson"), map[string]any{"body": imageDoc(own)})
+	own.c.must(http.StatusOK, http.MethodPost, "/teacher/courses/"+own.id("course")+"/publish", map[string]any{"withFinishedDrafts": true})
+	return own
+}
+
+func freshGivenCourse(x *iso, own *party) *party {
+	own = freshPublishedCourse(x, own)
+	own.c.must(http.StatusOK, http.MethodPost, "/teacher/courses/"+own.id("course")+"/classes", map[string]any{
+		"classIds": []any{own.id("class")}, "startsOn": "2026-12-01", "pace": "self_paced",
+	})
+	return own
+}
+
+func freshUnit(x *iso, own *party) *party {
+	own = freshCourse(x, own)
+	return own.with("unit", id(own.c.must(http.StatusCreated, http.MethodPost, "/teacher/courses/"+own.id("course")+"/units", map[string]any{
+		"title": "Chương dùng một lần", "releaseRule": "open",
+	})))
+}
+
+func freshLesson(kind string) func(*iso, *party) *party {
+	return func(x *iso, own *party) *party {
+		own = freshUnit(x, own)
+		return own.with("lesson", id(own.c.must(http.StatusCreated, http.MethodPost, "/teacher/units/"+own.id("unit")+"/lessons", map[string]any{
+			"kind": kind, "title": "Bài dùng một lần",
+		})))
+	}
+}
+
 func scheduleDay(days int) string {
 	zone, err := time.LoadLocation("Asia/Ho_Chi_Minh")
 	if err != nil {
@@ -338,8 +391,11 @@ const (
 
 	notInSet = "removing a question the set does not hold answers as removing one it holds does; the snapshot proves the other teacher's question is untouched"
 
+	reportedPerWord = "answers 200 and reports each word the list does not hold as not_in_list, another teacher's as a missing one's; the snapshot proves the other teacher's word is untouched"
+
 	anyTeacher = "names no owned resource: any teacher the directory returns is a valid recipient, and a recipient who is not answers 201 with a skip code (NOT_A_TEACHER for a missing account), so the slot is kind none and never substituted"
 
+	notBesideAList     = "a session names a list or a lesson, never both, so the other variant tries this one"
 	reportedPerStudent = "answers 200 and reports each student it cannot reset as NOT_FOUND, another teacher's as a missing one's; the bulk reset flow test proves the rows stay untouched"
 	budgetSpent        = "the third call in a minute is refused 429 (two a minute per user), so the caller's own id cannot be tried here; the bulk reset flow test resets the caller's own students beside another teacher's in one batch"
 )
@@ -481,6 +537,74 @@ func isolationCases() map[string]isoCase {
 		},
 		"copyQuestionSet": {body: fixed(map[string]any{"questionIds": []any{""}})},
 
+		"listWordLists":     {},
+		"createWordList":    {body: fixed(map[string]any{"name": "Danh sách mới"})},
+		"importNewWordList": {format: "words"},
+		"getWordList":       {},
+		"updateWordList":    {body: fixed(map[string]any{"name": "Danh sách đã đổi tên"})},
+		"deleteWordList":    {fresh: freshWordList},
+		"copyWordList":      {},
+		"importWords":       {format: "words"},
+		"listWords":         {query: map[string]string{"limit": "100"}},
+		"addWord": {as: map[string]string{"body /audioAssetId": "audio"}, body: func(_ *iso, own *party, _ string) any {
+			return map[string]any{"term": "từ " + uuid.NewString(), "audioAssetId": own.id("audio")}
+		}},
+		"updateWord": {as: map[string]string{"body /audioAssetId": "audio"}, body: func(_ *iso, own *party, _ string) any {
+			return map[string]any{"meaning": "nghĩa mới", "audioAssetId": own.id("audio")}
+		}},
+		"deleteWord": {fresh: freshWord},
+		"bulkWords": {
+			fresh: freshWord, as: map[string]string{"body /targetListId": "second-word-list"},
+			excuse: map[string]string{"body /wordIds/-": reportedPerWord},
+			body: func(_ *iso, own *party, _ string) any {
+				return map[string]any{"action": "move", "wordIds": []any{own.id("word")}, "targetListId": own.id("second-word-list")}
+			},
+		},
+		"getWordListStats":     {},
+		"listWordListClasses":  {},
+		"listWordListStudents": {},
+		"addWordListClasses":   {body: fixed(map[string]any{"classIds": []any{""}, "newWordsPerDay": 10, "dailyReminder": true})},
+		"updateWordListClass":  {body: fixed(map[string]any{"dailyReminder": false})},
+		"removeWordListClass":  {fresh: freshGivenList},
+
+		"listCourses":   {},
+		"createCourse":  {body: fixed(map[string]any{"title": "Khoá mới"})},
+		"getCourse":     {},
+		"updateCourse":  {body: fixed(map[string]any{"title": "Khoá đã đổi tên"})},
+		"deleteCourse":  {fresh: freshCourse},
+		"copyCourse":    {},
+		"publishCourse": {body: fixed(map[string]any{"withFinishedDrafts": false})},
+		"saveCourseOutline": {body: func(_ *iso, own *party, _ string) any {
+			return map[string]any{"units": []any{map[string]any{"id": own.id("unit"), "lessonIds": []any{own.id("lesson")}}}}
+		}},
+		"addCourseClasses":   {fresh: freshPublishedCourse, body: fixed(map[string]any{"classIds": []any{""}, "startsOn": "2026-12-01", "pace": "unit_per_week"})},
+		"updateCourseClass":  {fresh: freshGivenCourse, body: fixed(map[string]any{"pace": "unit_per_week"})},
+		"removeCourseClass":  {fresh: freshGivenCourse},
+		"listCourseClasses":  {as: map[string]string{"path id": "given-course"}},
+		"listCourseStudents": {as: map[string]string{"path id": "given-course"}},
+		"getCourseProgress":  {as: map[string]string{"path id": "given-course"}},
+		"previewCourse":      {},
+		"addCourseUnit":      {fresh: freshCourse, body: fixed(map[string]any{"title": "Chương mới", "releaseRule": "after_previous"})},
+		"updateCourseUnit":   {body: fixed(map[string]any{"title": "Chương đã đổi tên"})},
+		"deleteCourseUnit":   {fresh: freshUnit},
+		"addCourseLesson":    {fresh: freshUnit, body: fixed(map[string]any{"kind": "reading", "title": "Bài mới"})},
+		"getCourseLesson":    {},
+		"updateCourseLesson": {each: []isoCase{
+			{
+				fresh: freshLesson("reading"), only: []string{"path id", "body /body/blocks/-/assetId", "body /unitId"},
+				body: func(_ *iso, own *party, _ string) any {
+					return map[string]any{"body": imageDoc(own), "unitId": own.id("unit")}
+				},
+			},
+			{
+				fresh: freshLesson("listening"), only: []string{"body /mediaAssetId"}, as: map[string]string{"body /mediaAssetId": "audio"},
+				body: fixed(map[string]any{"mediaAssetId": ""}),
+			},
+			{fresh: freshLesson("flashcards"), only: []string{"body /wordListId"}, body: fixed(map[string]any{"wordListId": ""})},
+			{fresh: freshLesson("test"), only: []string{"body /testId"}, body: fixed(map[string]any{"testId": ""})},
+		}},
+		"deleteCourseLesson": {fresh: freshLesson("reading")},
+
 		"searchTeacherDirectory": {query: map[string]string{"q": "lan"}},
 		"listShares": {each: []isoCase{
 			{query: map[string]string{"kind": "test"}},
@@ -621,6 +745,32 @@ func isolationCases() map[string]isoCase {
 		"recordGroupAudioPlay": {student: true, body: func(_ *iso, own *party, _ string) any {
 			return map[string]any{"recordingId": "", "playId": uuid.NewString(), "sessionId": own.session}
 		}},
+		"getFlashcards": {student: true},
+		"getFlashcardSession": {each: []isoCase{
+			{
+				student: true, omit: []string{"lessonId"},
+				excuse: map[string]string{"query lessonId": notBesideAList}, blind: map[string]string{"query lessonId": notBesideAList},
+			},
+			{
+				student: true, omit: []string{"listId"},
+				excuse: map[string]string{"query listId": notBesideAList}, blind: map[string]string{"query listId": notBesideAList},
+			},
+		}},
+		"reviewFlashcard": {
+			student: true,
+			body: func(_ *iso, _ *party, slot string) any {
+				body := map[string]any{"reviewId": uuid.NewString(), "wordId": "", "grade": "good"}
+				if slot == "/lessonId" {
+					body["lessonId"] = ""
+				}
+				return body
+			},
+		},
+		"listStudentCourses": {student: true},
+		"getStudentCourse":   {student: true, as: map[string]string{"path id": "given-course"}},
+		"getStudentLesson":   {student: true, as: map[string]string{"path id": "open-lesson"}},
+		"completeLesson":     {student: true, as: map[string]string{"path id": "open-lesson"}},
+
 		"submitAttempt":    {student: true, body: session(map[string]any{"reason": "manual"})},
 		"getAttemptResult": {student: true},
 		"getMediaUrl":      {student: true},
@@ -641,6 +791,7 @@ func isolationCases() map[string]isoCase {
 		"writeAiExplanation":       {body: fixed(map[string]any{"language": "en"})},
 		"suggestAiDistractors":     {},
 		"suggestAiGapDistractors":  {},
+		"generateWords":            {},
 		"suggestAiScore":           {as: map[string]string{"path attemptId": "ai-attempt", "path questionId": "ai-question"}},
 		"explainAssignmentResults": {},
 		"cleanUpQuestionBank":      {},

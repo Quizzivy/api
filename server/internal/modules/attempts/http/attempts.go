@@ -55,6 +55,10 @@ func (h Attempts) StartOrResumeAttempt(ctx context.Context, request openapi.Star
 		return openapi.StartOrResumeAttempt409JSONResponse(httpapi.Error(ctx,
 			openapi.ATTEMPTLIMITREACHED, httpx.Text(ctx,
 				"Bạn đã dùng hết số lượt làm bài.", "You have used all your attempts."))), nil
+	case errors.Is(err, domain.ErrLessonLocked):
+		return openapi.StartOrResumeAttempt409JSONResponse(httpapi.Error(ctx,
+			openapi.LESSONLOCKED, httpx.Text(ctx,
+				"Bài học này chưa mở cho bạn.", "This lesson is not open to you yet."))), nil
 	case errors.Is(err, domain.ErrAttemptClosed):
 		return openapi.StartOrResumeAttempt409JSONResponse(httpapi.Error(ctx,
 			openapi.ATTEMPTCLOSED, httpx.Text(ctx,

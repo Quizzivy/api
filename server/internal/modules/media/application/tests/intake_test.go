@@ -186,6 +186,10 @@ func (r *scriptedRepo) SoftDelete(context.Context, domain.DeleteInput) (domain.R
 	return domain.Retired{}, nil
 }
 
+func (r *scriptedRepo) CourseUses(context.Context, []string) (map[string]domain.CourseUses, error) {
+	return nil, nil
+}
+
 func (r *scriptedRepo) VersionUses(context.Context, []string) (map[string]domain.VersionUses, error) {
 	return r.versions, nil
 }

@@ -161,6 +161,7 @@ func allPrompts() map[string]prompts.Prompt {
 		"insights":    insights,
 		"tagging":     tagging,
 		"duplicates":  duplicates,
+		"words":       prompts.Words(prompts.WordsInput{Text: sourceText, Count: 8, Level: "b1", MeaningLanguage: domain.Vietnamese}),
 	}
 }
 

@@ -280,6 +280,33 @@ func (h AI) SuggestAiGapDistractors(ctx context.Context, request openapi.Suggest
 	return out, nil
 }
 
+// GenerateWords implements POST /teacher/ai/words/generate.
+func (h AI) GenerateWords(ctx context.Context, request openapi.GenerateWordsRequestObject) (openapi.GenerateWordsResponseObject, error) {
+	who, _, ok := h.caller(ctx)
+	if !h.enabled {
+		return h.off(ctx), nil
+	}
+	if !ok || request.Body == nil {
+		return nil, httpx.ErrNotImplemented
+	}
+	body := request.Body
+	got, err := h.app.Queries.Words.Handle(ctx, query.Words{
+		Actor: who, Text: body.Text, Count: int(body.Count), Level: string(body.Level), MeaningLanguage: domain.Language(body.MeaningLanguage),
+	})
+	if err != nil {
+		return failed[openapi.GenerateWordsResponseObject](ctx, err)
+	}
+	out := openapi.GenerateWords200JSONResponse{Items: make([]openapi.AiWord, len(got.Items)), Usage: usageOf(got.Usage)}
+	for i, word := range got.Items {
+		out.Items[i] = openapi.AiWord{Term: word.Term, Level: openapi.QuestionLevel(word.Level), Meaning: word.Meaning, Example: word.Example}
+		if word.PartOfSpeech != "" {
+			part := openapi.PartOfSpeech(word.PartOfSpeech)
+			out.Items[i].PartOfSpeech = &part
+		}
+	}
+	return out, nil
+}
+
 // SuggestAiScore implements POST /teacher/ai/attempts/{attemptId}/answers/{questionId}/score-suggestion.
 func (h AI) SuggestAiScore(ctx context.Context, request openapi.SuggestAiScoreRequestObject) (openapi.SuggestAiScoreResponseObject, error) {
 	who, grants, ok := h.caller(ctx)

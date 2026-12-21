@@ -90,6 +90,9 @@ func (w *replacementWorld) cleanup(t *testing.T) {
 		`DELETE FROM app.group_recordings WHERE group_id IN(SELECT id FROM app.question_groups WHERE owner_id=ANY($1::uuid[]))`,
 		`DELETE FROM app.question_groups WHERE owner_id=ANY($1::uuid[])`,
 		`DELETE FROM app.tests WHERE owner_id=ANY($1::uuid[])`,
+		`DELETE FROM app.courses WHERE owner_id=ANY($1::uuid[])`,
+		`DELETE FROM app.flashcard_assignments WHERE assigned_by=ANY($1::uuid[])`,
+		`DELETE FROM app.word_lists WHERE owner_id=ANY($1::uuid[])`,
 		`DELETE FROM app.media_assets WHERE owner_id=ANY($1::uuid[]) OR uploaded_by=ANY($1::uuid[])`,
 		`DELETE FROM app.users WHERE id=ANY($1::uuid[])`,
 	} {

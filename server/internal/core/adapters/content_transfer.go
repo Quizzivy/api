@@ -4,6 +4,7 @@ import (
 	"context"
 	assignmentscmd "quizzivy/internal/modules/assignments/application/command"
 	classescmd "quizzivy/internal/modules/classes/application/command"
+	coursescmd "quizzivy/internal/modules/courses/application/command"
 	identitydomain "quizzivy/internal/modules/identity/domain"
 	identityrepo "quizzivy/internal/modules/identity/repositories"
 	mediacmd "quizzivy/internal/modules/media/application/command"
@@ -13,6 +14,7 @@ import (
 	sharingdomain "quizzivy/internal/modules/sharing/domain"
 	testscmd "quizzivy/internal/modules/tests/application/command"
 	testsdomain "quizzivy/internal/modules/tests/domain"
+	vocabularycmd "quizzivy/internal/modules/vocabulary/application/command"
 	"quizzivy/internal/platform/db"
 	"quizzivy/internal/shared/cqrs"
 
@@ -24,6 +26,8 @@ import (
 type ContentMovers struct {
 	Ledger      identitydomain.TransferLedger
 	Classes     cqrs.CommandHandler[classescmd.TransferOwnership, int]
+	Courses     cqrs.CommandHandler[coursescmd.TransferOwnership, int]
+	WordLists   cqrs.CommandHandler[vocabularycmd.TransferOwnership, int]
 	Tests       cqrs.CommandHandler[testscmd.TransferOwnership, testsdomain.Transferred]
 	Questions   cqrs.CommandHandler[questionscmd.TransferOwnership, questionsdomain.Transferred]
 	Media       cqrs.CommandHandler[mediacmd.TransferOwnership, int]
@@ -32,12 +36,13 @@ type ContentMovers struct {
 }
 
 // ContentTransfer implements the identity module's ContentMover: it locks both
-// accounts through the ledger, moves classes, tests and question groups,
-// question sets and questions, media and assignments in that order, deletes
-// the grants whose grantee now owns what they name, and records the audit row,
-// all in one transaction, so a failure at any step moves nothing. The other
-// grants to the moved tests and sets follow them unwritten: a grant stores no
-// owner.
+// accounts through the ledger, moves classes, courses, word lists, tests and
+// question groups, question sets and questions, media and assignments in that
+// order, deletes the grants whose grantee now owns what they name, and records
+// the audit row, all in one transaction, so a failure at any step moves nothing.
+// A lesson being saved locks its course, its list or test and its files in the
+// same order. The other grants to the moved tests and sets follow them
+// unwritten: a grant stores no owner.
 type ContentTransfer struct {
 	DB     db.Context
 	Movers func(db.Context) ContentMovers
@@ -73,6 +78,12 @@ func (m ContentMovers) move(ctx context.Context, req identitydomain.WriteRequest
 	var moved identitydomain.MovedContent
 	var err error
 	if moved.Classes, err = m.Classes.Handle(ctx, classescmd.TransferOwnership{From: from, To: to}); err != nil {
+		return moved, err
+	}
+	if moved.Courses, err = m.Courses.Handle(ctx, coursescmd.TransferOwnership{From: from, To: to}); err != nil {
+		return moved, err
+	}
+	if moved.WordLists, err = m.WordLists.Handle(ctx, vocabularycmd.TransferOwnership{From: from, To: to}); err != nil {
 		return moved, err
 	}
 	tests, err := m.Tests.Handle(ctx, testscmd.TransferOwnership{From: from, To: to})

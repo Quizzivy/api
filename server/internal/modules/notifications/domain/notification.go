@@ -40,6 +40,8 @@ const (
 	MessageFromTeacher Kind = "message.from_teacher"
 
 	SummaryWeekly Kind = "summary.weekly"
+
+	PracticeReminder Kind = "practice.reminder"
 )
 
 var governing = map[Kind]Event{
@@ -53,6 +55,7 @@ var governing = map[Kind]Event{
 	MessageReceived:    EventMessageReceived,
 	MessageFromTeacher: EventMessageReceived,
 	SummaryWeekly:      EventSummaryWeekly,
+	PracticeReminder:   EventPracticeReminder,
 }
 
 var switchless = map[Kind]bool{

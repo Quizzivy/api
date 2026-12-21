@@ -14,11 +14,12 @@ const (
 	EventResultReady       Event = "result.ready"
 	EventMessageReceived   Event = "message.received"
 	EventSummaryWeekly     Event = "summary.weekly"
+	EventPracticeReminder  Event = "practice.reminder"
 )
 
 var events = []Event{
 	EventAttemptSubmitted, EventAttemptFlagged, EventAssignmentClosing, EventAssignmentDueSoon, EventResultReady,
-	EventMessageReceived, EventSummaryWeekly,
+	EventMessageReceived, EventSummaryWeekly, EventPracticeReminder,
 }
 
 // Events returns every switch, in the order a set of preferences is answered.
@@ -65,8 +66,9 @@ var staffEmail = map[Event]bool{
 // DefaultPreference is the switch of a user who never saved it, as the deck
 // draws it (NotificationEvent): in the app unless DefaultInApp says not, and
 // by email for a student exactly when in the app, for a staff member for a
-// flag, a message, the weekly summary and the two student switches, and not
-// for a submission or a closing assignment.
+// flag, a message, the weekly summary and the two student switches that have
+// one, and not for a submission, a closing assignment or the practice reminder,
+// which no email goes with.
 func DefaultPreference(event Event, r Recipient) Preference {
 	p := Preference{Event: event, InApp: DefaultInApp(event)}
 	if r == Student {

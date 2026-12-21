@@ -334,6 +334,9 @@ func validateBlankOrdinalsMatchPrompt(in Input, seen map[int]bool, errs *Validat
 func validateMedia(in Input, assetKind *string, errs *ValidationError) {
 	hasAudio := assetKind != nil && *assetKind == "audio"
 
+	if assetKind != nil && *assetKind == "video" {
+		errs.AddIn("mediaAssetId", "Câu hỏi chỉ dùng được tệp âm thanh hoặc hình ảnh. Video chỉ dùng trong bài học.", "A question takes an audio file or an image. A video belongs in a lesson.")
+	}
 	switch {
 	case hasAudio && in.Audio == nil:
 		errs.AddIn("audio", "Câu hỏi có tệp âm thanh cần thiết lập nghe.", "A question with audio needs its listening settings.")

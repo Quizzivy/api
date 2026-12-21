@@ -114,7 +114,7 @@ func TestASignedInUserReadsMarksAndSwitchesOnlyTheirOwnNotifications(t *testing.
 	}
 	teacher.must(http.StatusBadRequest, http.MethodGet, "/me/notifications?limit=51", nil)
 
-	events := []string{"attempt.submitted", "attempt.flagged", "assignment.closing", "assignment.due_soon", "result.ready", "message.received", "summary.weekly"}
+	events := []string{"attempt.submitted", "attempt.flagged", "assignment.closing", "assignment.due_soon", "result.ready", "message.received", "summary.weekly", "practice.reminder"}
 	switches := func(c *client) []any {
 		t.Helper()
 		return c.must(http.StatusOK, http.MethodGet, "/me/notification-preferences", nil)["items"].([]any)
@@ -143,6 +143,7 @@ func TestASignedInUserReadsMarksAndSwitchesOnlyTheirOwnNotifications(t *testing.
 	teacherDefaults := map[string][2]bool{
 		"attempt.submitted": {true, false}, "attempt.flagged": {true, true}, "assignment.closing": {true, false},
 		"assignment.due_soon": {true, true}, "result.ready": {true, true}, "message.received": {true, true}, "summary.weekly": {false, true},
+		"practice.reminder": {true, false},
 	}
 	for i, item := range switches(teacher) {
 		want := teacherDefaults[events[i]]

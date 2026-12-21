@@ -44,12 +44,12 @@ var upcomingQuery = `
 WITH closes AS (
   SELECT ` + schedule.CloseOf("") + ` AS closes, a.review_release = 'after_close' AND a.review_show_score AS releases, true AS own
     FROM app.assignments a
-   WHERE a.published_at IS NOT NULL AND ` + schedule.CloseOf("") + ` > $1::timestamptz
+   WHERE a.published_at IS NOT NULL AND a.course_lesson_id IS NULL AND ` + schedule.CloseOf("") + ` > $1::timestamptz
   UNION ALL
   SELECT o.closes_at, a.review_release = 'after_close' AND a.review_show_score, false
     FROM app.assignment_student_overrides o
     JOIN app.assignments a ON a.id = o.assignment_id
-   WHERE a.published_at IS NOT NULL AND o.closes_at > ` + schedule.CloseOf("") + ` AND o.closes_at > $1::timestamptz
+   WHERE a.published_at IS NOT NULL AND a.course_lesson_id IS NULL AND o.closes_at > ` + schedule.CloseOf("") + ` AND o.closes_at > $1::timestamptz
 )
 SELECT min(m.at) FILTER (WHERE m.what = 'due'),
        min(m.at) FILTER (WHERE m.what = 'closing'),

@@ -84,6 +84,8 @@ type Rules struct {
 	TestTitle        string
 	Targeted         bool
 	Mode             schedule.Mode
+	// CourseLessonID is the course lesson the assignment delivers, if it does.
+	CourseLessonID string
 }
 
 // Tally answers the two questions the create path asks, which look like one

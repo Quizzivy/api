@@ -61,7 +61,7 @@ func TestASwitchDefaultsUntilItIsStoredAndTheStoredOneWins(t *testing.T) {
 	defaults := domain.WithDefaults(nil, domain.Staff)
 
 	if got := preferences(t, app, userID); !slices.Equal(got, defaults) {
-		t.Errorf("with no row the switches are %+v, want the seven defaults", got)
+		t.Errorf("with no row the switches are %+v, want the eight defaults", got)
 	}
 	if n := savedRows(t, pool, userID); n != 0 {
 		t.Errorf("reading the switches stored %d rows, want none", n)
@@ -79,6 +79,7 @@ func TestASwitchDefaultsUntilItIsStoredAndTheStoredOneWins(t *testing.T) {
 	}
 
 	given := []domain.Preference{
+		{Event: domain.EventPracticeReminder, InApp: false, Email: true},
 		{Event: domain.EventSummaryWeekly, InApp: true, Email: false},
 		{Event: domain.EventMessageReceived, InApp: false, Email: true},
 		{Event: domain.EventResultReady, InApp: false, Email: false},
@@ -95,8 +96,8 @@ func TestASwitchDefaultsUntilItIsStoredAndTheStoredOneWins(t *testing.T) {
 	if got := preferences(t, app, userID); !slices.Equal(got, stored) {
 		t.Errorf("after saving the switches are %+v, want %+v", got, stored)
 	}
-	if n := savedRows(t, pool, userID); n != 7 {
-		t.Errorf("%d rows after saving, want seven", n)
+	if n := savedRows(t, pool, userID); n != 8 {
+		t.Errorf("%d rows after saving, want eight", n)
 	}
 
 	firstSaved := savedAt(t, pool, userID)
@@ -108,8 +109,8 @@ func TestASwitchDefaultsUntilItIsStoredAndTheStoredOneWins(t *testing.T) {
 	if got := preferences(t, app, userID); !slices.Equal(got, stored) {
 		t.Errorf("after saving again the switches are %+v, want %+v", got, stored)
 	}
-	if n := savedRows(t, pool, userID); n != 7 {
-		t.Errorf("%d rows after saving twice, want seven", n)
+	if n := savedRows(t, pool, userID); n != 8 {
+		t.Errorf("%d rows after saving twice, want eight", n)
 	}
 	if again := savedAt(t, pool, userID); !again.After(firstSaved) {
 		t.Errorf("saving again left updated_at at %v, was %v", again, firstSaved)

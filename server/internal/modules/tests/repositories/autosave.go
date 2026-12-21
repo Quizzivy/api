@@ -74,7 +74,7 @@ func (s *Postgres) Update(ctx context.Context, in domain.UpdateRequest) (domain.
 // it, is the owner's (D4). Access is decided before the revision, so a reader
 // who may not make the change is refused whatever revision it read.
 func lockForAutosave(ctx context.Context, tx pgx.Tx, in domain.UpdateRequest) (reachedTest, error) {
-	reached, err := reachTest(ctx, tx, in.Scope, in.ID, domain.ActionRead, testExclusive)
+	reached, err := findTest(ctx, tx, in.Scope, in.ID, testExclusive)
 	if err != nil {
 		return reachedTest{}, err
 	}

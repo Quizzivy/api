@@ -105,6 +105,21 @@ func filePayload(t *testing.T, filename string, data []byte) payload {
 	return payload{contentType: w.FormDataContentType(), data: b.Bytes()}
 }
 
+func wordsPayload(t *testing.T) payload {
+	t.Helper()
+	var b bytes.Buffer
+	w := multipart.NewWriter(&b)
+	for _, field := range [][2]string{{"name", "Danh sách nhập"}, {"firstRowIsHeader", "false"}, {"preview", "false"}, {"text", "từ nhập"}} {
+		if err := w.WriteField(field[0], field[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return payload{contentType: w.FormDataContentType(), data: b.Bytes()}
+}
+
 func (c *client) send(method, path string, body *payload) sent {
 	c.w.t.Helper()
 	var reader io.Reader
@@ -321,6 +336,17 @@ func (w *world) teacherWorld(name string) *party {
 	// exempt from substitution (isolationCases, anyStudent).
 	p.ids["messaging-peer"] = p.ids["student"]
 
+	p.ids["word-list"] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/word-lists", map[string]any{"name": "Từ vựng " + name}))
+	p.ids["second-word-list"] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/word-lists", map[string]any{"name": "Từ vựng khác " + name}))
+	p.ids["word"] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/word-lists/"+p.ids["word-list"]+"/words", map[string]any{"term": "cách ly", "audioAssetId": p.ids["audio"]}))
+	c.must(http.StatusOK, http.MethodPost, "/teacher/word-lists/"+p.ids["word-list"]+"/classes", map[string]any{"classIds": []string{p.ids["class"]}, "newWordsPerDay": 10, "dailyReminder": true})
+
+	p.ids["course"] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/courses", map[string]any{"title": "Khoá học " + name}))
+	p.ids["unit"] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/courses/"+p.ids["course"]+"/units", map[string]any{"title": "Chương " + name, "releaseRule": "open"}))
+	p.ids["lesson"] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/units/"+p.ids["unit"]+"/lessons", map[string]any{"kind": "reading", "title": "Bài đọc " + name}))
+	c.must(http.StatusOK, http.MethodPatch, "/teacher/lessons/"+p.ids["lesson"], map[string]any{"body": imageDoc(p), "status": "published"})
+	p.learns(c, name)
+
 	assignment := c.assign(versionID, p.ids["class"])
 	p.ids["assignment"] = id(assignment)
 	c.must(http.StatusOK, http.MethodPut, "/teacher/assignments/"+p.ids["assignment"]+"/student-overrides", map[string]any{
@@ -353,6 +379,11 @@ func (w *world) teacherWorld(name string) *party {
 		"version-recording": stimulus["recordings"].([]any)[0].(map[string]any)["id"].(string),
 		"media":             p.ids["media"],
 		"class":             p.ids["class"],
+		"word-list":         p.ids["word-list"],
+		"word":              p.ids["word"],
+		"given-course":      p.ids["given-course"],
+		"open-lesson":       p.ids["open-lesson"],
+		"lesson":            p.ids["cards-lesson"],
 	}}
 	// The student's Messages hold their teacher's thread and their class's
 	// announcement, so the walk compares a list that is not empty.
@@ -494,6 +525,12 @@ func (w *world) snapshotOf(p *party) string {
 		  UNION ALL SELECT row_to_json(x)::text FROM app.question_sets x WHERE x.owner_id = $1::uuid
 		  UNION ALL SELECT row_to_json(x)::text FROM app.question_set_items x JOIN app.question_sets s ON s.id = x.set_id WHERE s.owner_id = $1::uuid
 		  UNION ALL SELECT row_to_json(x)::text FROM app.question_groups x WHERE x.owner_id = $1::uuid
+		  UNION ALL SELECT row_to_json(x)::text FROM app.word_lists x WHERE x.owner_id = $1::uuid
+		  UNION ALL SELECT row_to_json(x)::text FROM app.words x JOIN app.word_lists l ON l.id = x.list_id WHERE l.owner_id = $1::uuid
+		  UNION ALL SELECT row_to_json(x)::text FROM app.flashcard_assignments x JOIN app.word_lists l ON l.id = x.word_list_id WHERE l.owner_id = $1::uuid
+		  UNION ALL SELECT row_to_json(x)::text FROM app.courses x WHERE x.owner_id = $1::uuid
+		  UNION ALL SELECT row_to_json(x)::text FROM app.course_units x JOIN app.courses k ON k.id = x.course_id WHERE k.owner_id = $1::uuid
+		  UNION ALL SELECT row_to_json(x)::text FROM app.course_lessons x JOIN app.course_units u ON u.id = x.unit_id JOIN app.courses k ON k.id = u.course_id WHERE k.owner_id = $1::uuid
 		  UNION ALL SELECT row_to_json(x)::text FROM app.media_assets x WHERE x.owner_id = $1::uuid
 		  UNION ALL SELECT row_to_json(x)::text FROM app.word_imports x WHERE x.created_by = $1::uuid
 		  UNION ALL SELECT row_to_json(x)::text FROM app.word_import_sources x JOIN app.word_imports i ON i.id = x.import_id WHERE i.created_by = $1::uuid
@@ -581,4 +618,24 @@ func mentions(body []byte, p *party) []string {
 		}
 	}
 	return out
+}
+
+// learns gives the party's class a course whose two lessons are open to its
+// student, one to read and one that practises the party's own list.
+func (p *party) learns(c *client, name string) {
+	course := id(c.must(http.StatusCreated, http.MethodPost, "/teacher/courses", map[string]any{"title": "Khoá đang học " + name}))
+	p.ids["given-course"] = course
+	for kind, lesson := range map[string]map[string]any{
+		"open-lesson":  {"kind": "reading", "title": "Bài đang học " + name},
+		"cards-lesson": {"kind": "flashcards", "title": "Thẻ đang học " + name},
+	} {
+		unit := id(c.must(http.StatusCreated, http.MethodPost, "/teacher/courses/"+course+"/units", map[string]any{"title": "Chương đang học " + name, "releaseRule": "open"}))
+		p.ids[kind] = id(c.must(http.StatusCreated, http.MethodPost, "/teacher/units/"+unit+"/lessons", lesson))
+	}
+	c.must(http.StatusOK, http.MethodPatch, "/teacher/lessons/"+p.ids["open-lesson"], map[string]any{"body": imageDoc(p)})
+	c.must(http.StatusOK, http.MethodPatch, "/teacher/lessons/"+p.ids["cards-lesson"], map[string]any{"wordListId": p.ids["word-list"]})
+	c.must(http.StatusOK, http.MethodPost, "/teacher/courses/"+course+"/publish", map[string]any{"withFinishedDrafts": true})
+	c.must(http.StatusOK, http.MethodPost, "/teacher/courses/"+course+"/classes", map[string]any{
+		"classIds": []any{p.ids["class"]}, "startsOn": "2026-12-01", "pace": "self_paced",
+	})
 }

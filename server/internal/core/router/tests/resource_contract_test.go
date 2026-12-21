@@ -13,7 +13,7 @@ import (
 var resourceKinds = []string{
 	"test", "test-version", "section", "question", "version-question", "version-recording", "question-group", "media",
 	"import", "import-source", "class", "assignment", "attempt", "student", "notification", "override", "question-set",
-	"share", "messaging-peer", "messaging-colleague", "attachment", "session", "session-series", "none",
+	"share", "messaging-peer", "messaging-colleague", "attachment", "session", "session-series", "word-list", "word", "course", "unit", "lesson", "none",
 }
 
 // sessionIDSchema is R8's opaque class session id: a one-off's uuid or a
@@ -176,7 +176,7 @@ func TestEveryTeacherListNamesTheKindItLists(t *testing.T) {
 			t.Errorf("GET %s lists unknown kind %q", path, kind)
 		}
 	}
-	if lists != 20 {
-		t.Errorf("%d teacher lists, want 20", lists)
+	if lists != 27 {
+		t.Errorf("%d teacher lists, want 27", lists)
 	}
 }

@@ -84,7 +84,11 @@ type isoCase struct {
 	// otherwise, and an explicit case proves what the slot opens.
 	exempt  map[string]string
 	pending string
-	each    []isoCase
+	// only names the slots a variant of each is for, when the resource in the
+	// path has to be of a kind that uses them. The variants together still
+	// cover every slot.
+	only []string
+	each []isoCase
 }
 
 type iso struct {
@@ -237,6 +241,9 @@ func (x *iso) build(op scopedOp, c isoCase, own *party, slot string, value strin
 	if c.format == "avatar" {
 		return op.method, path, new(filePayload(x.t, "chan-dung.png", avatarPNG(x.t)))
 	}
+	if c.format == "words" {
+		return op.method, path, new(wordsPayload(x.t))
+	}
 	if c.format == "docx" {
 		return op.method, path, new(filePayload(x.t, "de.docx", tinyDocx(x.t)))
 	}
@@ -315,6 +322,7 @@ func (x *iso) substitute(op scopedOp, c isoCase) {
 		x.substitute(op, variant)
 	}
 	if c.each != nil {
+		x.coversEverySlot(op, c.each)
 		return
 	}
 	caller := func(p *party) *party {
@@ -328,6 +336,9 @@ func (x *iso) substitute(op scopedOp, c isoCase) {
 			continue
 		}
 		slot := s.In + " " + s.Name
+		if c.only != nil && !slices.Contains(c.only, slot) {
+			continue
+		}
 		where := op.id + " " + slot
 		key := c.key(slot, s.Kind)
 		own := caller(x.b)
@@ -381,6 +392,16 @@ func (x *iso) substitute(op scopedOp, c isoCase) {
 			x.t.Errorf("%s: the caller's own %s answers as a missing one does (%s): the case proves nothing", where, s.Kind, answer(mine))
 		case blind != "" && answer(mine) != answer(missing):
 			x.t.Errorf("%s: blind (%s), yet the caller's own %s now answers %s where a missing one answers %s: remove the blind entry", where, blind, s.Kind, answer(mine), answer(missing))
+		}
+	}
+}
+
+func (x *iso) coversEverySlot(op scopedOp, variants []isoCase) {
+	x.t.Helper()
+	for _, s := range op.slots {
+		slot := s.In + " " + s.Name
+		if !slices.ContainsFunc(variants, func(v isoCase) bool { return v.only == nil || slices.Contains(v.only, slot) }) {
+			x.t.Errorf("%s %s: no variant of its case is for this slot", op.id, slot)
 		}
 	}
 }

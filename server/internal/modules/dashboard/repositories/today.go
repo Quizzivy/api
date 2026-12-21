@@ -24,11 +24,11 @@ func todaySQL() string {
 	return `WITH bounds AS (SELECT ($3::timestamptz AT TIME ZONE $4)::date AS today),
  events AS (
  SELECT a.id,a.test_id,'opens' AS kind,a.opens_at AS at
- FROM app.assignments a CROSS JOIN bounds b WHERE a.published_at IS NOT NULL AND ` + ownAssignments() + `
+ FROM app.assignments a CROSS JOIN bounds b WHERE a.published_at IS NOT NULL AND a.course_lesson_id IS NULL AND ` + ownAssignments() + `
  AND a.opens_at >= (b.today::timestamp AT TIME ZONE $4) AND a.opens_at < ((b.today+1)::timestamp AT TIME ZONE $4)
  UNION ALL
  SELECT a.id,a.test_id,'closes' AS kind,least(a.closes_at,coalesce(a.closed_at,a.closes_at)) AS at
- FROM app.assignments a CROSS JOIN bounds b WHERE a.published_at IS NOT NULL AND ` + ownAssignments() + `
+ FROM app.assignments a CROSS JOIN bounds b WHERE a.published_at IS NOT NULL AND a.course_lesson_id IS NULL AND ` + ownAssignments() + `
  AND least(a.closes_at,coalesce(a.closed_at,a.closes_at)) >= (b.today::timestamp AT TIME ZONE $4)
  AND least(a.closes_at,coalesce(a.closed_at,a.closes_at)) < ((b.today+1)::timestamp AT TIME ZONE $4)
  )

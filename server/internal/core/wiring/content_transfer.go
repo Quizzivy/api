@@ -6,6 +6,8 @@ import (
 	assignmentsrepo "quizzivy/internal/modules/assignments/repositories"
 	classescmd "quizzivy/internal/modules/classes/application/command"
 	classesrepo "quizzivy/internal/modules/classes/repositories"
+	coursescmd "quizzivy/internal/modules/courses/application/command"
+	coursesrepo "quizzivy/internal/modules/courses/repositories"
 	identityapp "quizzivy/internal/modules/identity/application"
 	identityports "quizzivy/internal/modules/identity/application/ports"
 	identityrepo "quizzivy/internal/modules/identity/repositories"
@@ -17,6 +19,8 @@ import (
 	sharingrepo "quizzivy/internal/modules/sharing/repositories"
 	testscmd "quizzivy/internal/modules/tests/application/command"
 	testsrepo "quizzivy/internal/modules/tests/repositories"
+	vocabularycmd "quizzivy/internal/modules/vocabulary/application/command"
+	vocabularyrepo "quizzivy/internal/modules/vocabulary/repositories"
 	"quizzivy/internal/platform/db"
 )
 
@@ -27,6 +31,8 @@ func contentTransfer(dbx db.Context, app *identityapp.Application, notifier iden
 			return adapters.ContentMovers{
 				Ledger:      identityrepo.NewTransferLedger(scoped),
 				Classes:     classescmd.TransferOwnershipHandler{Repo: classesrepo.NewPostgres(scoped)},
+				Courses:     coursescmd.TransferOwnershipHandler{Repo: coursesrepo.NewPostgres(scoped, nil, nil)},
+				WordLists:   vocabularycmd.TransferOwnershipHandler{Repo: vocabularyrepo.NewPostgres(scoped)},
 				Tests:       testscmd.TransferOwnershipHandler{Repo: testsrepo.NewPostgres(scoped, nil, nil)},
 				Questions:   questionscmd.TransferOwnershipHandler{Repo: questionsrepo.NewPostgres(scoped)},
 				Media:       mediacmd.TransferOwnershipHandler{Repo: mediarepo.NewPostgres(scoped)},

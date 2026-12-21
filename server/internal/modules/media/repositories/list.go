@@ -48,7 +48,7 @@ func library(f libraryFilter) (string, []any) {
 		where = append(where, fmt.Sprintf(nameSearch, len(args)))
 	}
 	if f.unused {
-		where = append(where, "NOT EXISTS "+questionsUsing)
+		where = append(where, "NOT EXISTS "+questionsUsing, "NOT "+usedByCourseContent)
 	}
 	return `
 		  FROM app.media_assets a
@@ -68,8 +68,8 @@ func (s *Postgres) TotalBytes(ctx context.Context, in domain.ListInput) (int64, 
 
 // Facets counts the library by tab for the input's scope and search, ignoring
 // its kind and its unused filter, so choosing a tab leaves the other counts
-// standing. Unused counts the assets no live question uses, as the unused
-// filter keeps them.
+// standing. Unused counts the assets no live question, word or lesson uses, as
+// the unused filter keeps them.
 func (s *Postgres) Facets(ctx context.Context, in domain.ListInput) (domain.Facets, error) {
 	from, args := library(libraryFilter{scope: in.Scope, query: in.Query})
 	var f domain.Facets
@@ -77,9 +77,10 @@ func (s *Postgres) Facets(ctx context.Context, in domain.ListInput) (domain.Face
 		SELECT count(*),
 		       count(*) FILTER (WHERE x.kind = 'audio'),
 		       count(*) FILTER (WHERE x.kind = 'image'),
+		       count(*) FILTER (WHERE x.kind = 'video'),
 		       count(*) FILTER (WHERE x.unused)
-		  FROM (SELECT a.kind, NOT EXISTS `+questionsUsing+` AS unused`+from+`) x`, args...).
-		Scan(&f.All, &f.Audio, &f.Image, &f.Unused)
+		  FROM (SELECT a.kind, NOT EXISTS `+questionsUsing+` AND NOT `+usedByCourseContent+` AS unused`+from+`) x`, args...).
+		Scan(&f.All, &f.Audio, &f.Image, &f.Video, &f.Unused)
 	if err != nil {
 		return domain.Facets{}, fmt.Errorf("media: facets: %w", err)
 	}
@@ -94,8 +95,9 @@ func (s *Postgres) Usage(ctx context.Context, scope access.Scope) (domain.Usage,
 	var u domain.Usage
 	err := s.QueryRow(ctx, `
 		SELECT coalesce(sum(a.bytes) FILTER (WHERE a.kind = 'audio'), 0)::bigint,
-		       coalesce(sum(a.bytes) FILTER (WHERE a.kind = 'image'), 0)::bigint`+from, args...).
-		Scan(&u.AudioBytes, &u.ImageBytes)
+		       coalesce(sum(a.bytes) FILTER (WHERE a.kind = 'image'), 0)::bigint,
+		       coalesce(sum(a.bytes) FILTER (WHERE a.kind = 'video'), 0)::bigint`+from, args...).
+		Scan(&u.AudioBytes, &u.ImageBytes, &u.VideoBytes)
 	if err != nil {
 		return domain.Usage{}, fmt.Errorf("media: usage: %w", err)
 	}

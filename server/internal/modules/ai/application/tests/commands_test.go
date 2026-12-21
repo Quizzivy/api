@@ -50,7 +50,7 @@ func TestReserveRefusesWhatNoCallCouldMeanBeforeItAsksTheStore(t *testing.T) {
 		want error
 	}{
 		"nobody":                {command.Reserve{Feature: domain.FeatureScore, Ceiling: 30}, domain.ErrNotATeacher},
-		"a feature no one has":  {command.Reserve{Actor: actor.Actor{ID: teacherID}, Feature: "words", Ceiling: 30}, domain.ErrUnknownFeature},
+		"a feature no one has":  {command.Reserve{Actor: actor.Actor{ID: teacherID}, Feature: "horoscope", Ceiling: 30}, domain.ErrUnknownFeature},
 		"no credits":            {command.Reserve{Actor: actor.Actor{ID: teacherID}, Feature: domain.FeatureScore}, domain.ErrInvalidCeiling},
 		"negative credits":      {command.Reserve{Actor: actor.Actor{ID: teacherID}, Feature: domain.FeatureScore, Ceiling: -5}, domain.ErrInvalidCeiling},
 		"more than may be held": {command.Reserve{Actor: actor.Actor{ID: teacherID}, Feature: domain.FeatureScore, Ceiling: domain.MaxCeiling + 1}, domain.ErrInvalidCeiling},

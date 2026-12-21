@@ -147,6 +147,42 @@ func TestNothingDueWritesNothing(t *testing.T) {
 	}
 }
 
+type waiting struct {
+	due int
+	err error
+}
+
+func (w *waiting) Waiting(context.Context, string, time.Time) (time.Time, int, error) {
+	return time.Date(2026, 10, 10, 0, 0, 0, 0, time.UTC), w.due, w.err
+}
+
+func TestAStudentWithFlashcardsWaitingIsRemindedOncePerDay(t *testing.T) {
+	practice := &waiting{due: 12}
+	store := only(t, "Due", "InsertAbsent")
+	app := over(store).WithPractice(practice)
+	run := func() (int, error) {
+		return app.Commands.MaterialiseDue.Handle(context.Background(), command.MaterialiseDue{UserID: reader, Now: morning})
+	}
+	practice.err = errors.New("the lists are away")
+	if _, err := run(); !errors.Is(err, practice.err) || len(store.inserted) != 0 {
+		t.Fatalf("a failed read of the flashcards answered %v", err)
+	}
+	practice.err = nil
+	if written, err := run(); err != nil || written != 1 {
+		t.Fatalf("wrote %d, %v; want the reminder, at once after a failure", written, err)
+	}
+	got := store.inserted[0]
+	if got.Kind != domain.PracticeReminder || got.Params != (domain.Practice{Count: 12}) || got.Target.Route != domain.RouteFlashcards ||
+		got.DedupeKey != "practice:"+reader+":2026-10-10" || got.UserID != reader {
+		t.Errorf("the reminder is %+v", got)
+	}
+
+	none := only(t, "Due")
+	if written, err := over(none).WithPractice(&waiting{}).Commands.MaterialiseDue.Handle(context.Background(), command.MaterialiseDue{UserID: reader, Now: morning}); err != nil || written != 0 {
+		t.Errorf("with nothing waiting it wrote %d, %v", written, err)
+	}
+}
+
 func TestMaterialisingNamesAUser(t *testing.T) {
 	store := only(t, "")
 	if _, err := materialise(t, store, "", morning); !errors.Is(err, domain.ErrNoRecipient) {

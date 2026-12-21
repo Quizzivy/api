@@ -172,7 +172,9 @@ for the media caps; time limits can still bind a large upload. Checked against
 Cloudflare's documentation on 2026-10-05:
 
 - Request body: the Free plan's default is 100 MB, above §11.1's 50 MiB audio
-  and 10 MiB image limits plus multipart overhead. A zone can lower it in
+  and 10 MiB image limits plus multipart overhead. Since R10 it is what sets the
+  video limit, 95 MiB (§11.6): a larger one would answer `413` at the edge,
+  before the API saw the file (O-R10.1). A zone can lower it in
   Network → Maximum Upload Size. See [Cloudflare's upload limits](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/4xx-client-error/error-413/).
 - Proxy Read Timeout: 125 seconds waiting for the origin's response. Proxy
   Write Timeout: 30 seconds writing the request to the origin. These are
@@ -185,6 +187,9 @@ seconds. A 50 MiB payload needs at least about 3.81 Mbit/s to arrive within
 110 seconds, before multipart overhead. An upload near that deadline leaves
 roughly ten seconds of nominal response headroom for probing, object storage,
 and the database, so it needs a faster sustained connection in practice.
+Uploading or replacing a library file has deadlines of its own since R10: 15
+minutes to read and 17 to answer, so that 95 MiB arrives at about 0.9 Mbit/s.
+Caddy needs the same on those two routes (Quizzivy/infra#38).
 The file-size cap does not guarantee success on every connection. Diagnose
 edge `524` responses separately from API read or write deadline failures.
 

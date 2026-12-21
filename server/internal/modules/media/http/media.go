@@ -44,6 +44,7 @@ func (h Media) UploadMedia(ctx context.Context, request openapi.UploadMediaReque
 		DefaultMaxPlays: request.Params.DefaultMaxPlays,
 		IP:              meta.IP,
 		UserAgent:       meta.UserAgent,
+		Arrival:         arrivalOf(ctx),
 	})
 	switch {
 	case err == nil:
@@ -53,8 +54,14 @@ func (h Media) UploadMedia(ctx context.Context, request openapi.UploadMediaReque
 			httpx.Text(ctx, "Ảnh vượt quá 10 MB. Vui lòng dùng ảnh nhỏ hơn.",
 				"The image is larger than 10 MB. Please use a smaller one."))), nil
 
+	case errors.Is(err, domain.ErrVideoTooLarge):
+		return videoTooLarge(ctx), nil
+
 	case errors.Is(err, domain.ErrTooLarge), overBodyLimit(err):
 		return fileTooLarge(ctx), nil
+
+	case errors.Is(err, domain.ErrUploadBusy):
+		return openapi.UploadMedia429JSONResponse{Body: uploadBusy(ctx), Headers: openapi.UploadMedia429ResponseHeaders{RetryAfter: uploadBusyRetrySeconds}}, nil
 
 	case errors.Is(err, domain.ErrQuotaExceeded):
 		return openapi.UploadMedia409JSONResponse(httpapi.Error(ctx, openapi.MEDIAQUOTAEXCEEDED,
@@ -69,19 +76,8 @@ func (h Media) UploadMedia(ctx context.Context, request openapi.UploadMediaReque
 	case errors.Is(err, domain.ErrInvalidFilename):
 		return openapi.UploadMedia400JSONResponse{BadRequestJSONResponse: openapi.BadRequestJSONResponse(filenameRefused(ctx))}, nil
 
-	case errors.Is(err, domain.ErrTooLong):
-		return openapi.UploadMedia415JSONResponse(httpapi.Error(ctx, openapi.MEDIATOOLONG,
-			httpx.Text(ctx, "Tệp âm thanh dài hơn 5 phút. Vui lòng cắt ngắn.",
-				"The audio file is longer than 5 minutes. Please shorten it."))), nil
-	case errors.Is(err, domain.ErrUnmeasurable):
-		return openapi.UploadMedia415JSONResponse(httpapi.Error(ctx, openapi.MEDIAUNREADABLE,
-			httpx.Text(ctx, "Không đọc được tệp âm thanh này. Tệp có thể bị lỗi hoặc chưa tải lên hết.",
-				"This audio file cannot be read. It may be damaged or not fully uploaded."))), nil
-
-	case errors.Is(err, domain.ErrUnsupportedType):
-		return openapi.UploadMedia415JSONResponse(httpapi.Error(ctx, openapi.MEDIATYPEUNSUPPORTED,
-			httpx.Text(ctx, "Chỉ hỗ trợ mp3, m4a và ảnh png/jpg/webp.",
-				"Only mp3, m4a and png, jpg or webp images are supported."))), nil
+	case errors.Is(err, domain.ErrTooLong), errors.Is(err, domain.ErrUnmeasurable), errors.Is(err, domain.ErrUnsupportedType):
+		return openapi.UploadMedia415JSONResponse(contentRefused(ctx, err)), nil
 
 	default:
 		return nil, err
@@ -103,6 +99,48 @@ func fileTooLarge(ctx context.Context) openapi.UploadMedia413JSONResponse {
 	return openapi.UploadMedia413JSONResponse(httpapi.Error(ctx, openapi.MEDIATOOLARGE,
 		httpx.Text(ctx, "Tệp vượt quá 50 MB. Vui lòng nén hoặc cắt ngắn tệp.",
 			"The file is larger than 50 MB. Please compress or shorten it.")))
+}
+
+func videoTooLarge(ctx context.Context) openapi.UploadMedia413JSONResponse {
+	return openapi.UploadMedia413JSONResponse(httpapi.Error(ctx, openapi.MEDIATOOLARGE,
+		httpx.Text(ctx, "Video vượt quá 95 MB. Vui lòng nén hoặc cắt ngắn video.",
+			"The video is larger than 95 MB. Please compress or shorten it.")))
+}
+
+// contentRefused answers a file whose content the library does not take: too
+// long for its kind, unreadable, or of no kind it accepts.
+func contentRefused(ctx context.Context, err error) openapi.ErrorResponse {
+	switch {
+	case errors.Is(err, domain.ErrVideoTooLong):
+		return httpapi.Error(ctx, openapi.MEDIATOOLONG,
+			httpx.Text(ctx, "Video dài hơn 30 phút. Vui lòng cắt ngắn.", "The video is longer than 30 minutes. Please shorten it."))
+	case errors.Is(err, domain.ErrTooLong):
+		return httpapi.Error(ctx, openapi.MEDIATOOLONG,
+			httpx.Text(ctx, "Tệp âm thanh dài hơn 5 phút. Vui lòng cắt ngắn.", "The audio file is longer than 5 minutes. Please shorten it."))
+	case errors.Is(err, domain.ErrUnmeasurable):
+		return httpapi.Error(ctx, openapi.MEDIAUNREADABLE,
+			httpx.Text(ctx, "Không đọc được tệp này. Tệp có thể bị lỗi hoặc chưa tải lên hết.",
+				"This file cannot be read. It may be damaged or not fully uploaded."))
+	default:
+		return httpapi.Error(ctx, openapi.MEDIATYPEUNSUPPORTED,
+			httpx.Text(ctx, "Chỉ hỗ trợ mp3, m4a, video mp4 và ảnh png/jpg/webp.",
+				"Only mp3, m4a, mp4 videos and png, jpg or webp images are supported."))
+	}
+}
+
+// uploadBusyRetrySeconds is when a client may send a refused large video
+// again: long enough for one under way to finish on an ordinary connection.
+const uploadBusyRetrySeconds = 30
+
+func uploadBusy(ctx context.Context) openapi.ErrorResponse {
+	return httpapi.Error(ctx, openapi.UPLOADBUSY,
+		httpx.Text(ctx, "Máy chủ đang nhận một video lớn khác. Hãy thử lại sau ít phút.",
+			"The server is receiving another large video. Try again in a few minutes."))
+}
+
+func arrivalOf(ctx context.Context) command.Arrival {
+	upload := httpx.UploadFromContext(ctx)
+	return command.Arrival{DeclaredBytes: upload.DeclaredBytes, MoreTime: upload.MoreTime}
 }
 
 const filenameField = "filename"
@@ -178,7 +216,7 @@ func (h Media) ListMedia(ctx context.Context, request openapi.ListMediaRequestOb
 	}
 	var out openapi.ListMedia200JSONResponse
 	out.Body.TotalBytes = int(totalBytes)
-	out.Body.Facets = openapi.MediaFacets{All: facets.All, Audio: facets.Audio, Image: facets.Image, Unused: facets.Unused}
+	out.Body.Facets = openapi.MediaFacets{All: facets.All, Audio: facets.Audio, Image: facets.Image, Video: facets.Video, Unused: facets.Unused}
 	out.Body.Usage = apiMediaUsage(usage)
 	out.Headers.CacheControl = cacheControlForSignedURLList
 	out.Body.Items = make([]openapi.LibraryAsset, len(assets))
@@ -193,6 +231,7 @@ func apiMediaUsage(u domain.Usage) openapi.MediaUsage {
 	return openapi.MediaUsage{
 		AudioBytes:      u.AudioBytes,
 		ImageBytes:      u.ImageBytes,
+		VideoBytes:      u.VideoBytes,
 		QuotaBytes:      u.QuotaBytes,
 		HeldBytes:       &u.HeldBytes,
 		PendingBytes:    &u.PendingBytes,
@@ -251,6 +290,10 @@ func ToAPILibraryAsset(a domain.Asset) openapi.LibraryAsset {
 		Url:              a.URL,
 		UsageCount:       &usage,
 		UsedIn:           &usedIn,
+		WordCount:        a.CourseUses.WordCount,
+		LessonCount:      a.CourseUses.LessonCount,
+		UsedInWords:      wordReferences(a.CourseUses.Words),
+		UsedInLessons:    lessonReferences(a.CourseUses.Lessons),
 		Width:            a.Width,
 	}
 }
@@ -343,21 +386,7 @@ func (h Media) DeleteMedia(ctx context.Context, request openapi.DeleteMediaReque
 		return openapi.DeleteMedia200JSONResponse(apiMediaRetirement(retired)), nil
 
 	case errors.Is(err, domain.ErrReferenced):
-		resp := httpapi.Error(ctx, openapi.MEDIAREFERENCED,
-			httpx.Text(ctx, "Tệp đang được dùng trong một đề đã xuất bản nên không thể xoá.",
-				"The file is used in a published test, so it cannot be deleted."))
-		var blocked *domain.ReferencedError
-		if errors.As(err, &blocked) {
-			refs := ToAPIReferencingTests(blocked.Tests)
-			details := map[string]interface{}{"tests": refs}
-			if len(blocked.Groups) > 0 {
-				resp.Error.Message = httpx.Text(ctx, "Tệp đang được dùng trong nhóm câu hỏi hoặc đề đã xuất bản nên không thể xoá.",
-					"The file is used in a question group or a published test, so it cannot be deleted.")
-				details["groups"] = groupReferences(blocked.Groups)
-			}
-			resp.Error.Details = &details
-		}
-		return openapi.DeleteMedia409JSONResponse(resp), nil
+		return openapi.DeleteMedia409JSONResponse(referenced(ctx, err)), nil
 
 	case errors.Is(err, domain.ErrInUseElsewhere):
 		resp := httpapi.Error(ctx, openapi.MEDIAINUSEELSEWHERE,
@@ -377,6 +406,54 @@ func (h Media) DeleteMedia(ctx context.Context, request openapi.DeleteMediaReque
 	default:
 		return nil, err
 	}
+}
+
+func referenced(ctx context.Context, err error) openapi.ErrorResponse {
+	resp := httpapi.Error(ctx, openapi.MEDIAREFERENCED,
+		httpx.Text(ctx, "Tệp đang được dùng trong một đề đã xuất bản nên không thể xoá.",
+			"The file is used in a published test, so it cannot be deleted."))
+	var blocked *domain.ReferencedError
+	if !errors.As(err, &blocked) {
+		return resp
+	}
+	details := map[string]interface{}{"tests": ToAPIReferencingTests(blocked.Tests)}
+	if len(blocked.Groups) > 0 {
+		resp.Error.Message = httpx.Text(ctx, "Tệp đang được dùng trong nhóm câu hỏi hoặc đề đã xuất bản nên không thể xoá.",
+			"The file is used in a question group or a published test, so it cannot be deleted.")
+		details["groups"] = groupReferences(blocked.Groups)
+	}
+	if len(blocked.Words) > 0 || len(blocked.Lessons) > 0 {
+		resp.Error.Message = httpx.Text(ctx, "Tệp đang được dùng trong đề, nhóm câu hỏi, từ vựng hoặc bài học nên không thể xoá.",
+			"The file is used in a test, a question group, a word or a lesson, so it cannot be deleted.")
+	}
+	if len(blocked.Words) > 0 {
+		details["words"] = wordReferences(blocked.Words)
+	}
+	if len(blocked.Lessons) > 0 {
+		details["lessons"] = lessonReferences(blocked.Lessons)
+	}
+	resp.Error.Details = &details
+	return resp
+}
+
+func wordReferences(refs []domain.WordRef) []openapi.ReferencingWord {
+	out := make([]openapi.ReferencingWord, len(refs))
+	for i, ref := range refs {
+		out[i] = openapi.ReferencingWord{Id: httpapi.ParseUUID(ref.ID), Term: ref.Term, ListId: httpapi.ParseUUID(ref.ListID), ListName: ref.ListName}
+	}
+	return out
+}
+
+func lessonReferences(refs []domain.LessonRef) []openapi.ReferencingLesson {
+	out := make([]openapi.ReferencingLesson, len(refs))
+	for i, ref := range refs {
+		out[i] = openapi.ReferencingLesson{Id: httpapi.ParseUUID(ref.ID), Title: ref.Title, CourseId: httpapi.ParseUUID(ref.CourseID), CourseTitle: ref.CourseTitle}
+	}
+	return out
+}
+
+func replacementCounts(c domain.ReplacementCounts) openapi.MediaReplacementCounts {
+	return openapi.MediaReplacementCounts{Questions: c.Questions, Groups: c.Groups, Words: c.Words, Lessons: c.Lessons}
 }
 
 func groupReferences(refs []domain.GroupRef) []openapi.ReferencingGroup {
@@ -453,12 +530,12 @@ func (h Media) ReplaceMedia(ctx context.Context, request openapi.ReplaceMediaReq
 		return openapi.ReplaceMedia415JSONResponse(httpapi.Error(ctx, openapi.VALIDATIONFAILED, httpx.Text(ctx, "Không tìm thấy tệp trong yêu cầu tải lên.", "The upload request holds no file."))), nil
 	}
 	defer func() { _ = part.Close() }()
-	result, err := h.app.Commands.Replace.Handle(ctx, command.Replace{ID: request.Id.String(), Scope: scope, Filename: part.FileName(), Body: part, UploaderID: actor.ID, IP: actor.IP, UserAgent: actor.UserAgent})
+	result, err := h.app.Commands.Replace.Handle(ctx, command.Replace{ID: request.Id.String(), Scope: scope, Filename: part.FileName(), Body: part, UploaderID: actor.ID, IP: actor.IP, UserAgent: actor.UserAgent, Arrival: arrivalOf(ctx)})
 	if err != nil {
 		return replacementRefused(ctx, err)
 	}
 	previous := apiMediaRetirement(result.Previous)
-	return openapi.ReplaceMedia201JSONResponse{Asset: ToAPILibraryAsset(result.Asset), Previous: &previous, Repointed: openapi.MediaReplacementCounts{Questions: result.Repointed.Questions, Groups: result.Repointed.Groups}, Left: openapi.MediaReplacementCounts{Questions: result.Left.Questions, Groups: result.Left.Groups}}, nil
+	return openapi.ReplaceMedia201JSONResponse{Asset: ToAPILibraryAsset(result.Asset), Previous: &previous, Repointed: replacementCounts(result.Repointed), Left: replacementCounts(result.Left)}, nil
 }
 func replacementRefused(ctx context.Context, err error) (openapi.ReplaceMediaResponseObject, error) {
 	var cleanup *domain.ReplacementCleanupError
@@ -477,16 +554,16 @@ func replacementRefused(ctx context.Context, err error) (openapi.ReplaceMediaRes
 		return openapi.ReplaceMedia409JSONResponse(httpapi.Error(ctx, openapi.MEDIAQUOTAEXCEEDED, httpx.Text(ctx, "Thư viện đã hết dung lượng. Hãy xoá bớt tệp rồi tải lại.", "Your media library is full. Delete some files, then upload again."))), nil
 	case errors.Is(err, domain.ErrImageTooLarge):
 		return openapi.ReplaceMedia413JSONResponse(httpapi.Error(ctx, openapi.MEDIATOOLARGE, httpx.Text(ctx, "Ảnh vượt quá 10 MB. Vui lòng dùng ảnh nhỏ hơn.", "The image is larger than 10 MB. Please use a smaller one."))), nil
+	case errors.Is(err, domain.ErrVideoTooLarge):
+		return openapi.ReplaceMedia413JSONResponse(videoTooLarge(ctx)), nil
 	case errors.Is(err, domain.ErrTooLarge), overBodyLimit(err):
 		return openapi.ReplaceMedia413JSONResponse(fileTooLarge(ctx)), nil
+	case errors.Is(err, domain.ErrUploadBusy):
+		return openapi.ReplaceMedia429JSONResponse{TooManyRequestsJSONResponse: openapi.TooManyRequestsJSONResponse{Body: uploadBusy(ctx), Headers: openapi.TooManyRequestsResponseHeaders{RetryAfter: uploadBusyRetrySeconds}}}, nil
 	case errors.Is(err, domain.ErrKindMismatch):
 		return openapi.ReplaceMedia415JSONResponse(httpapi.Error(ctx, openapi.MEDIAKINDMISMATCH, httpx.Text(ctx, "Tệp thay thế phải có cùng loại với tệp cũ.", "The replacement must have the same media kind as the old file."))), nil
-	case errors.Is(err, domain.ErrTooLong):
-		return openapi.ReplaceMedia415JSONResponse(httpapi.Error(ctx, openapi.MEDIATOOLONG, httpx.Text(ctx, "Tệp âm thanh dài hơn 5 phút. Vui lòng cắt ngắn.", "The audio file is longer than 5 minutes. Please shorten it."))), nil
-	case errors.Is(err, domain.ErrUnmeasurable):
-		return openapi.ReplaceMedia415JSONResponse(httpapi.Error(ctx, openapi.MEDIAUNREADABLE, httpx.Text(ctx, "Không đọc được tệp âm thanh này. Tệp có thể bị lỗi hoặc chưa tải lên hết.", "This audio file cannot be read. It may be damaged or not fully uploaded."))), nil
-	case errors.Is(err, domain.ErrUnsupportedType):
-		return openapi.ReplaceMedia415JSONResponse(httpapi.Error(ctx, openapi.MEDIATYPEUNSUPPORTED, httpx.Text(ctx, "Chỉ hỗ trợ mp3, m4a và ảnh png/jpg/webp.", "Only mp3, m4a and png, jpg or webp images are supported."))), nil
+	case errors.Is(err, domain.ErrTooLong), errors.Is(err, domain.ErrUnmeasurable), errors.Is(err, domain.ErrUnsupportedType):
+		return openapi.ReplaceMedia415JSONResponse(contentRefused(ctx, err)), nil
 	default:
 		return nil, err
 	}
