@@ -143,6 +143,8 @@ func TestAnAdminExportsTheCentresDataAndFetchesItOnce(t *testing.T) {
 	assignment := teacher.assign(versionID, classID)
 	named := w.studentNamed(teacher, classID, hostileFormula)
 	plain := w.studentNamed(teacher, classID, "Nguyễn Văn An")
+	courseID := id(teacher.must(http.StatusCreated, http.MethodPost, "/teacher/courses", map[string]any{"title": hostileFormula}))
+	listID := id(teacher.must(http.StatusCreated, http.MethodPost, "/teacher/word-lists", map[string]any{"name": hostileFormula}))
 	namedAttempt, question := named.sitAnswering(id(assignment))
 	plainAttempt, _ := plain.sitAnswering(id(assignment))
 	if _, err := w.pool.Exec(context.Background(), `UPDATE app.attempt_answers SET payload = '{"removed": true}'::jsonb WHERE attempt_id = $1::uuid`, plainAttempt); err != nil {
@@ -257,7 +259,9 @@ func TestAnAdminExportsTheCentresDataAndFetchesItOnce(t *testing.T) {
 	}
 
 	names, files := readZip(t, raw)
-	wantNames := []string{"README.txt", "users.csv", "roles.csv", "classes.csv", "class_members.csv", "tests.csv", "test_versions.csv", "assignments.csv", "attempts.csv", "leads.csv", "messages_summary.csv", "answers.csv"}
+	wantNames := []string{"README.txt", "users.csv", "roles.csv", "classes.csv", "class_members.csv", "tests.csv", "test_versions.csv", "assignments.csv", "attempts.csv", "leads.csv", "messages_summary.csv",
+		"word_lists.csv", "words.csv", "flashcard_assignments.csv", "word_reviews.csv", "practice_days.csv",
+		"courses.csv", "course_units.csv", "course_lessons.csv", "course_classes.csv", "lesson_progress.csv", "answers.csv"}
 	if strings.Join(names, ",") != strings.Join(wantNames, ",") {
 		t.Fatalf("the ZIP holds %v, want %v", names, wantNames)
 	}
@@ -287,6 +291,12 @@ func TestAnAdminExportsTheCentresDataAndFetchesItOnce(t *testing.T) {
 	mine := find(tests, "id", testID)
 	if mine == nil || cell(tests, mine, "title") != "'"+hostileFormula || cell(tests, mine, "status") != "published" {
 		t.Errorf("tests.csv row = %v", mine)
+	}
+	for _, learn := range []struct{ file, column, id string }{{"courses.csv", "title", courseID}, {"word_lists.csv", "name", listID}} {
+		table := records(t, learn.file, files[learn.file])
+		if row := find(table, "id", learn.id); row == nil || cell(table, row, learn.column) != "'"+hostileFormula {
+			t.Errorf("%s row = %v, want its %s escaped", learn.file, row, learn.column)
+		}
 	}
 	classes := records(t, "classes.csv", files["classes.csv"])
 	if row := find(classes, "id", classID); row == nil || cell(classes, row, "name") != "Lớp xuất dữ liệu "+tag {

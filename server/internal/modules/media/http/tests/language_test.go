@@ -138,6 +138,7 @@ func TestMediaRefusalsSpeakTheCallersLanguage(t *testing.T) {
 		Tests:  []domain.TestRef{{ID: testID, Title: "Published", Version: 2}},
 		Groups: []domain.GroupRef{{ID: uuid.NewString(), Title: "Shared context", TestID: &testID}},
 	}
+	inALesson := &domain.ReferencedError{Lessons: []domain.LessonRef{{ID: uuid.NewString(), Title: "Nghe", CourseID: uuid.NewString(), CourseTitle: "Starters"}}}
 	for _, c := range []struct {
 		name   string
 		serve  refusing
@@ -171,6 +172,14 @@ func TestMediaRefusalsSpeakTheCallersLanguage(t *testing.T) {
 			en:     "The file is used in a question group or a published test, so it cannot be deleted.",
 		},
 		{
+			name:   "deleting a file a lesson uses",
+			serve:  deleting(inALesson),
+			status: http.StatusConflict,
+			code:   openapi.MEDIAREFERENCED,
+			vi:     "Tệp đang được dùng trong đề, nhóm câu hỏi, từ vựng hoặc bài học nên không thể xoá.",
+			en:     "The file is used in a test, a question group, a word or a lesson, so it cannot be deleted.",
+		},
+		{
 			name:   "a student asking for a file they cannot reach",
 			serve:  minting(domain.ErrForbidden),
 			status: http.StatusForbidden,
@@ -196,7 +205,7 @@ func TestMediaRefusalsSpeakTheCallersLanguage(t *testing.T) {
 		},
 		{
 			name:   "an upload cut off by the transport's own cap",
-			serve:  uploading("bai-nghe.mp3", fmt.Errorf("media: reading upload: %w", &http.MaxBytesError{Limit: 52559872})),
+			serve:  uploading("bai-nghe.mp3", fmt.Errorf("media: reading upload: %w", &http.MaxBytesError{Limit: 99745792})),
 			status: http.StatusRequestEntityTooLarge,
 			code:   openapi.MEDIATOOLARGE,
 			vi:     "Tệp vượt quá 50 MB. Vui lòng nén hoặc cắt ngắn tệp.",
@@ -291,20 +300,44 @@ func TestMediaRefusalsSpeakTheCallersLanguage(t *testing.T) {
 			en:     "The audio file is longer than 5 minutes. Please shorten it.",
 		},
 		{
+			name:   "a video over the length limit",
+			serve:  uploading("bai-1.mp4", domain.ErrVideoTooLong),
+			status: http.StatusUnsupportedMediaType,
+			code:   openapi.MEDIATOOLONG,
+			vi:     "Video dài hơn 30 phút. Vui lòng cắt ngắn.",
+			en:     "The video is longer than 30 minutes. Please shorten it.",
+		},
+		{
+			name:   "a video over the size limit",
+			serve:  uploading("bai-1.mp4", domain.ErrVideoTooLarge),
+			status: http.StatusRequestEntityTooLarge,
+			code:   openapi.MEDIATOOLARGE,
+			vi:     "Video vượt quá 95 MB. Vui lòng nén hoặc cắt ngắn video.",
+			en:     "The video is larger than 95 MB. Please compress or shorten it.",
+		},
+		{
+			name:   "a large video while another arrives",
+			serve:  uploading("bai-1.mp4", domain.ErrUploadBusy),
+			status: http.StatusTooManyRequests,
+			code:   openapi.UPLOADBUSY,
+			vi:     "Máy chủ đang nhận một video lớn khác. Hãy thử lại sau ít phút.",
+			en:     "The server is receiving another large video. Try again in a few minutes.",
+		},
+		{
 			name:   "an upload whose length cannot be read",
 			serve:  uploading("bai-nghe.mp3", domain.ErrUnmeasurable),
 			status: http.StatusUnsupportedMediaType,
 			code:   openapi.MEDIAUNREADABLE,
-			vi:     "Không đọc được tệp âm thanh này. Tệp có thể bị lỗi hoặc chưa tải lên hết.",
-			en:     "This audio file cannot be read. It may be damaged or not fully uploaded.",
+			vi:     "Không đọc được tệp này. Tệp có thể bị lỗi hoặc chưa tải lên hết.",
+			en:     "This file cannot be read. It may be damaged or not fully uploaded.",
 		},
 		{
 			name:   "an upload of a type that is not accepted",
 			serve:  uploading("bai-nghe.wav", domain.ErrUnsupportedType),
 			status: http.StatusUnsupportedMediaType,
 			code:   openapi.MEDIATYPEUNSUPPORTED,
-			vi:     "Chỉ hỗ trợ mp3, m4a và ảnh png/jpg/webp.",
-			en:     "Only mp3, m4a and png, jpg or webp images are supported.",
+			vi:     "Chỉ hỗ trợ mp3, m4a, video mp4 và ảnh png/jpg/webp.",
+			en:     "Only mp3, m4a, mp4 videos and png, jpg or webp images are supported.",
 		},
 	} {
 		for _, language := range []struct {

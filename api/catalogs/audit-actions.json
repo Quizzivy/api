@@ -176,6 +176,86 @@
       "en": "Changed a class's teacher"
     },
     {
+      "key": "course.class_added",
+      "vi": "Đã giao khoá học cho lớp",
+      "en": "Gave a course to a class"
+    },
+    {
+      "key": "course.class_removed",
+      "vi": "Đã gỡ khoá học khỏi lớp",
+      "en": "Took a course away from a class"
+    },
+    {
+      "key": "course.class_updated",
+      "vi": "Đã đổi ngày bắt đầu hoặc nhịp học của lớp",
+      "en": "Changed when a class starts a course, or its pace"
+    },
+    {
+      "key": "course.created",
+      "vi": "Đã tạo khoá học",
+      "en": "Created a course"
+    },
+    {
+      "key": "course.deleted",
+      "vi": "Đã xoá khoá học",
+      "en": "Deleted a course"
+    },
+    {
+      "key": "course.published",
+      "vi": "Đã phát hành khoá học",
+      "en": "Published a course"
+    },
+    {
+      "key": "course.reordered",
+      "vi": "Đã sắp xếp lại khoá học",
+      "en": "Reordered a course"
+    },
+    {
+      "key": "course.updated",
+      "vi": "Đã cập nhật khoá học",
+      "en": "Updated a course"
+    },
+    {
+      "key": "course_lesson.created",
+      "vi": "Đã thêm bài học",
+      "en": "Added a lesson"
+    },
+    {
+      "key": "course_lesson.deleted",
+      "vi": "Đã xoá bài học",
+      "en": "Deleted a lesson"
+    },
+    {
+      "key": "course_lesson.published",
+      "vi": "Đã phát hành bài học",
+      "en": "Published a lesson"
+    },
+    {
+      "key": "course_lesson.unpublished",
+      "vi": "Đã đưa bài học về bản nháp",
+      "en": "Returned a lesson to draft"
+    },
+    {
+      "key": "course_lesson.updated",
+      "vi": "Đã cập nhật bài học",
+      "en": "Updated a lesson"
+    },
+    {
+      "key": "course_unit.created",
+      "vi": "Đã thêm chương",
+      "en": "Added a unit"
+    },
+    {
+      "key": "course_unit.deleted",
+      "vi": "Đã xoá chương",
+      "en": "Deleted a unit"
+    },
+    {
+      "key": "course_unit.updated",
+      "vi": "Đã cập nhật chương",
+      "en": "Updated a unit"
+    },
+    {
       "key": "data_export.downloaded",
       "vi": "Đã tải bản xuất dữ liệu",
       "en": "Downloaded a data export"
@@ -634,6 +714,66 @@
       "key": "user_import.sheet_downloaded",
       "vi": "Đã tải bảng mật khẩu tạm của lần nhập người dùng",
       "en": "Downloaded the temporary-password sheet of a user import"
+    },
+    {
+      "key": "word.created",
+      "vi": "Đã thêm từ",
+      "en": "Added a word"
+    },
+    {
+      "key": "word.deleted",
+      "vi": "Đã xoá từ",
+      "en": "Deleted a word"
+    },
+    {
+      "key": "word.moved",
+      "vi": "Đã chuyển từ sang danh sách khác",
+      "en": "Moved a word to another list"
+    },
+    {
+      "key": "word.progress_reset",
+      "vi": "Đã đặt lại tiến độ học từ",
+      "en": "Reset progress on a word"
+    },
+    {
+      "key": "word.updated",
+      "vi": "Đã cập nhật từ",
+      "en": "Updated a word"
+    },
+    {
+      "key": "word_list.class_added",
+      "vi": "Đã giao danh sách từ cho lớp",
+      "en": "Gave a word list to a class"
+    },
+    {
+      "key": "word_list.class_removed",
+      "vi": "Đã gỡ danh sách từ khỏi lớp",
+      "en": "Took a word list away from a class"
+    },
+    {
+      "key": "word_list.class_updated",
+      "vi": "Đã đổi cách lớp luyện danh sách từ",
+      "en": "Changed how a class practises a word list"
+    },
+    {
+      "key": "word_list.created",
+      "vi": "Đã tạo danh sách từ",
+      "en": "Created a word list"
+    },
+    {
+      "key": "word_list.deleted",
+      "vi": "Đã xoá danh sách từ",
+      "en": "Deleted a word list"
+    },
+    {
+      "key": "word_list.imported",
+      "vi": "Đã nhập từ vào danh sách",
+      "en": "Imported words into a list"
+    },
+    {
+      "key": "word_list.updated",
+      "vi": "Đã cập nhật danh sách từ",
+      "en": "Updated a word list"
     }
   ]
 }

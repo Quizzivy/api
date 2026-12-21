@@ -26,49 +26,52 @@ const captureDir = "../../docs/perf"
 // review does not drive. An unscanned index with no entry is written as
 // needing a verdict.
 var unusedVerdicts = map[string]string{
-	"ai_credit_requests_pending_idx":      "Keep. The Admin's pending AI credit requests, per month (R6); the seed writes none.",
-	"ai_reservations_created_idx":         "Keep. The sweep that releases stale AI reservations (jobs.ReleaseStaleAiReservations), a background job the review does not start.",
-	"ai_usage_ledger_month_idx":           "Keep. The AI console's monthly usage (R6); the seed writes no ledger.",
-	"attempt_events_retention_idx":        "Keep. The integrity-event retention sweep of `cmd/maintenance` (oldest first, in batches); the review runs no maintenance. 40 MB at a million events, the price of a sweep that does not scan the table.",
-	"audit_log_recent_idx":                "Keep. The audit log, newest first (Admin, R5); the seed writes no audit rows.",
-	"audit_log_entity_idx":                "Keep. The audit log filtered to one entity (Admin, R5); the seed writes no audit rows.",
-	"email_outbox_sent_idx":               "Keep. The outbox prune of sent mail (housekeeping), which the review does not run.",
-	"email_outbox_pending_idx":            "Keep. The mail sender's queue of due mail (`Mail.Run`), a background job the review does not start.",
-	"group_recordings_media_idx":          "Keep. Whether a media asset is still used by a bank group recording, before it is deleted or swept; no groups in the seed.",
-	"group_stimulus_assets_media_idx":     "Keep. Whether a media asset is still used by a bank group stimulus, before it is deleted or swept; no groups in the seed.",
-	"leads_phone_digits_created_at_idx":   "Keep. The landing form's cap: the requests one phone number sent in the last 24 hours; the seed writes no leads.",
-	"leads_status_created_at_idx":         "Keep. The leads list narrowed to one status, and the nav's count of new requests; the seed writes no leads.",
-	"leads_created_at_idx":                "Keep. The leads list, newest first; the seed writes no leads.",
-	"media_assets_kind_created_idx":       "Keep. The media library, newest first within a kind; the seed uploads no media.",
-	"media_assets_checksum_idx":           "Keep. The \"you already uploaded this\" warning and integrity re-verification (D-06); the seed uploads no media.",
-	"notifications_created_at_idx":        "Keep. The daily notification prune (180 days), which the review keeps off by never calling Serve; it is that prune's only index on 50,000 rows.",
-	"question_groups_bank_recent_idx":     "Keep. The bank's group list, most recent first; the seed writes no groups.",
-	"question_media_references_media_idx": "Keep. Whether a media asset is referenced from a bank question's prompt, before delete or sweep; the seed uploads no media.",
-	"questions_media_idx":                 "Keep. Which bank questions use a media asset (the delete check, 00011); the seed uploads no media.",
-	"questions_prompt_trgm_idx":           "Keep. The bank's substring search (accent- and case-blind); the review opens no bank search.",
-	"questions_prompt_fts_idx":            "Keep. The bank's word search (questions/repositories/search.go); a different operator from the trigram index beside it, so not redundant with it.",
-	"questions_tags_idx":                  "Keep. The bank's tag filter; the review opens no bank search.",
-	"refresh_tokens_family_idx":           "Keep. Revoking a refresh-token family (sign-out, reuse detection, \"sign out other sessions\"); the review never signs out.",
-	"refresh_tokens_expiry_idx":           "Keep. The daily prune of expired refresh tokens (`PruneRefreshTokens`), which the review does not run.",
-	"tvga_asset_idx":                      "Keep. Whether a published version's group asset still uses a media asset, before delete or sweep; no groups in the seed.",
-	"tvgr_asset_idx":                      "Keep. Whether a published version's group recording still uses a media asset, before delete or sweep; no groups in the seed.",
-	"tvq_media_references_media_idx":      "Keep. Whether a published version's prompt references a media asset, before delete or sweep; the seed uploads no media.",
-	"tvq_media_idx":                       "Keep. Whether a published version uses a media asset: the check that blocks its delete (00011, 00017); the seed uploads no media.",
-	"tests_status_id_idx":                 "Keep. The tests list filtered by status, newest first; the review does not open the tests list.",
-	"user_import_jobs_open_idx":           "Keep. The user-import worker's open jobs; the seed runs no import.",
-	"users_search_trgm_idx":               "Keep. The people search (name or email, accent- and case-blind, 00138); the review opens no search.",
-	"word_import_artifact_sets_pending":   "Keep. The Word import worker; the seed runs no Word import.",
-	"word_import_artifact_sets_source":    "Keep. The Word import worker, by source; the seed runs no Word import.",
-	"word_import_artifact_sets_reuse":     "Keep. The Word import worker's reuse of a ready artifact set; the seed runs no Word import.",
-	"word_import_artifacts_import":        "Keep. A Word import's artifacts; the seed runs no Word import.",
-	"word_import_runs_queue":              "Keep. The Word import worker's queue; the seed runs no Word import.",
-	"word_import_runs_expiry":             "Keep. The Word import worker's expired leases; the seed runs no Word import.",
-	"word_import_sources_filename_search": "Keep. The Word import history's search by file name; the seed runs no Word import.",
-	"word_import_sources_pending":         "Keep. The Word import worker's pending sources; the seed runs no Word import.",
-	"word_imports_status_history":         "Keep. The Word import history filtered by status; the seed runs no Word import.",
-	"word_imports_title_search":           "Keep. The Word import history's search by title; the seed runs no Word import.",
-	"word_imports_retention":              "Keep. The Word import retention sweep; the seed runs no Word import.",
-	"word_imports_history":                "Keep. The Word import history, newest first; the seed runs no Word import.",
+	"ai_credit_requests_pending_idx":           "Keep. The Admin's pending AI credit requests, per month (R6); the seed writes none.",
+	"ai_reservations_created_idx":              "Keep. The sweep that releases stale AI reservations (jobs.ReleaseStaleAiReservations), a background job the review does not start.",
+	"ai_usage_ledger_month_idx":                "Keep. The AI console's monthly usage (R6); the seed writes no ledger.",
+	"attempt_events_retention_idx":             "Keep. The integrity-event retention sweep of `cmd/maintenance` (oldest first, in batches); the review runs no maintenance. 40 MB at a million events, the price of a sweep that does not scan the table.",
+	"audit_log_recent_idx":                     "Keep. The audit log, newest first (Admin, R5); the seed writes no audit rows.",
+	"audit_log_entity_idx":                     "Keep. The audit log filtered to one entity (Admin, R5); the seed writes no audit rows.",
+	"course_lesson_media_references_media_idx": "Keep. Whether a lesson's text shows a media asset, before it is deleted or swept, and which lessons let a student open it; no lesson text in the seed shows one.",
+	"course_lessons_media_idx":                 "Keep. Whether a lesson plays a media asset, before it is deleted or swept, and which lessons let a student open it; the review opens no file.",
+	"email_outbox_sent_idx":                    "Keep. The outbox prune of sent mail (housekeeping), which the review does not run.",
+	"email_outbox_pending_idx":                 "Keep. The mail sender's queue of due mail (`Mail.Run`), a background job the review does not start.",
+	"group_recordings_media_idx":               "Keep. Whether a media asset is still used by a bank group recording, before it is deleted or swept; no groups in the seed.",
+	"group_stimulus_assets_media_idx":          "Keep. Whether a media asset is still used by a bank group stimulus, before it is deleted or swept; no groups in the seed.",
+	"leads_phone_digits_created_at_idx":        "Keep. The landing form's cap: the requests one phone number sent in the last 24 hours; the seed writes no leads.",
+	"leads_status_created_at_idx":              "Keep. The leads list narrowed to one status, and the nav's count of new requests; the seed writes no leads.",
+	"leads_created_at_idx":                     "Keep. The leads list, newest first; the seed writes no leads.",
+	"media_assets_kind_created_idx":            "Keep. The media library, newest first within a kind; the review does not open it.",
+	"media_assets_checksum_idx":                "Keep. The \"you already uploaded this\" warning and integrity re-verification (D-06); the review uploads nothing.",
+	"notifications_created_at_idx":             "Keep. The daily notification prune (180 days), which the review keeps off by never calling Serve; it is that prune's only index on 50,000 rows.",
+	"question_groups_bank_recent_idx":          "Keep. The bank's group list, most recent first; the seed writes no groups.",
+	"question_media_references_media_idx":      "Keep. Whether a media asset is referenced from a bank question's prompt, before delete or sweep; no question in the seed has media.",
+	"questions_media_idx":                      "Keep. Which bank questions use a media asset (the delete check, 00011); no question in the seed has media.",
+	"questions_prompt_trgm_idx":                "Keep. The bank's substring search (accent- and case-blind); the review opens no bank search.",
+	"questions_prompt_fts_idx":                 "Keep. The bank's word search (questions/repositories/search.go); a different operator from the trigram index beside it, so not redundant with it.",
+	"questions_tags_idx":                       "Keep. The bank's tag filter; the review opens no bank search.",
+	"refresh_tokens_family_idx":                "Keep. Revoking a refresh-token family (sign-out, reuse detection, \"sign out other sessions\"); the review never signs out.",
+	"refresh_tokens_expiry_idx":                "Keep. The daily prune of expired refresh tokens (`PruneRefreshTokens`), which the review does not run.",
+	"tvga_asset_idx":                           "Keep. Whether a published version's group asset still uses a media asset, before delete or sweep; no groups in the seed.",
+	"tvgr_asset_idx":                           "Keep. Whether a published version's group recording still uses a media asset, before delete or sweep; no groups in the seed.",
+	"tvq_media_references_media_idx":           "Keep. Whether a published version's prompt references a media asset, before delete or sweep; no question in the seed has media.",
+	"tvq_media_idx":                            "Keep. Whether a published version uses a media asset: the check that blocks its delete (00011, 00017); no question in the seed has media.",
+	"tests_status_id_idx":                      "Keep. The tests list filtered by status, newest first; the review does not open the tests list.",
+	"user_import_jobs_open_idx":                "Keep. The user-import worker's open jobs; the seed runs no import.",
+	"users_search_trgm_idx":                    "Keep. The people search (name or email, accent- and case-blind, 00138); the review opens no search.",
+	"words_audio_idx":                          "Keep. Whether a word's recording is a media asset, before it is deleted or swept, and which lists let a student hear it; the review opens no file.",
+	"word_import_artifact_sets_pending":        "Keep. The Word import worker; the seed runs no Word import.",
+	"word_import_artifact_sets_source":         "Keep. The Word import worker, by source; the seed runs no Word import.",
+	"word_import_artifact_sets_reuse":          "Keep. The Word import worker's reuse of a ready artifact set; the seed runs no Word import.",
+	"word_import_artifacts_import":             "Keep. A Word import's artifacts; the seed runs no Word import.",
+	"word_import_runs_queue":                   "Keep. The Word import worker's queue; the seed runs no Word import.",
+	"word_import_runs_expiry":                  "Keep. The Word import worker's expired leases; the seed runs no Word import.",
+	"word_import_sources_filename_search":      "Keep. The Word import history's search by file name; the seed runs no Word import.",
+	"word_import_sources_pending":              "Keep. The Word import worker's pending sources; the seed runs no Word import.",
+	"word_imports_status_history":              "Keep. The Word import history filtered by status; the seed runs no Word import.",
+	"word_imports_title_search":                "Keep. The Word import history's search by title; the seed runs no Word import.",
+	"word_imports_retention":                   "Keep. The Word import retention sweep; the seed runs no Word import.",
+	"word_imports_history":                     "Keep. The Word import history, newest first; the seed runs no Word import.",
 }
 
 // findings is what the review found and changed, written into every capture
@@ -99,6 +102,21 @@ const findings = `## Findings (T-R9.11, 2026-12-16)
   gradebook's three statements per class, never per student, under its cap of 40 classes.
 - **Indexes.** No index was added. No btree index is a leading prefix of another with the same
   predicate; every unscanned index is listed at the end with why it stays.
+
+## Findings on Learn (T-R10.19, 2026-12-18)
+
+- **Within budget.** With 120,000 word reviews, 100,000 days of practice, 12 courses and 50,000
+  finished lessons, each Learn screen's p95 is under a third of its budget. No index was added.
+- **The practice session** counted the words met today in a list once for each word of it not met
+  yet; it now counts them once for each list. Its generic plan read every student's reviews of each
+  word, so it now passes ` + "`db.CustomPlan`" + ` too. Side by side, for a student who has met few words,
+  the statement went from 71 ms to 7 ms, and from 145 ms under the generic plan; the cards are
+  the same.
+- **A word list's statistics** are the slowest of them: they read every review of its words, so
+  they grow with the classes that have the list, not with the centre.
+- **No N+1.** Each screen sends the same number of statements for the student who has met the
+  fewest words and the one who has met the most, for a teacher with few classes on a course and
+  one with many, and for the least and the most reviewed list.
 
 `
 

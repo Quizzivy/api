@@ -83,7 +83,7 @@ func (f fields) classes() *int {
 
 func (f fields) sharing() bool {
 	return within(f.SharerName, maxName) && within(f.Name, maxTitle) && within(f.Message, maxMessage) &&
-		within(f.EditorName, maxName) && oneOf(f.ContentKind, ShareTest, ShareQuestionSet) &&
+		within(f.EditorName, maxName) && oneOf(f.ContentKind, ShareTest, ShareQuestionSet, ShareWordList, ShareCourse) &&
 		oneOf(f.Access, ShareUse, ShareEdit) && (f.Version == nil || *f.Version >= 1) &&
 		within(f.SenderName, maxName) && within(f.Excerpt, maxExcerpt)
 }
@@ -327,6 +327,8 @@ func (p TeacherChanged) fields() fields {
 const (
 	ShareTest        = "test"
 	ShareQuestionSet = "question_set"
+	ShareWordList    = "word_list"
+	ShareCourse      = "course"
 	ShareUse         = "use"
 	ShareEdit        = "edit"
 )
@@ -409,3 +411,11 @@ func (Weekly) Kind() Kind { return SummaryWeekly }
 func (p Weekly) fields() fields {
 	return fields{Count: &p.Count, ToGrade: &p.ToGrade, Flagged: &p.Flagged, ClassNames: &p.ClassNames, uncounted: true}
 }
+
+// Practice is PracticeReminder's params: the flashcards due today, at least
+// one.
+type Practice struct{ Count int }
+
+func (Practice) Kind() Kind { return PracticeReminder }
+
+func (p Practice) fields() fields { return fields{Count: &p.Count} }

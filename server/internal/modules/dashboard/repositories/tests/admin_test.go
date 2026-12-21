@@ -364,7 +364,7 @@ func TestHeldCountsTheMailOfTheDayAndMonthAndWhatACapHolds(t *testing.T) {
 	tx := isolated(t, newPool(t))
 	store := repositories.NewPostgres(db.NewContext(tx))
 	ctx := context.Background()
-	if _, err := tx.Exec(ctx, `DELETE FROM app.email_outbox WHERE sent_at IS NULL AND failed_at IS NULL`); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM app.email_outbox WHERE sent_at IS NULL AND failed_at IS NULL AND held_by IS NOT NULL`); err != nil {
 		t.Fatal(err)
 	}
 	before, err := store.Held(ctx, mayTenth)

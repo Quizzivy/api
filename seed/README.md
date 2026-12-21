@@ -12,7 +12,10 @@ What is here:
 - `02-dev-assignments.sql` — one published test, one open assignment, one
   submitted-and-flagged attempt, so the dashboard has something to count.
 - `03-dev-students.sql` — a few more students, including a Google-only one.
-- `04-dev-e2e.sql` — the take-test fixtures the live E2E suite uses.
+- `04-dev-e2e.sql` — the take-test fixtures the live E2E suite uses, and for E2E 9 (R10,
+  T-R10.11) a word list and a course with a lesson of each kind, with what a student must not
+  read beside them: a draft lesson, a locked unit, a draft course, and another class's course
+  and list.
 - `05-dev-sections.sql` — a published paper with three parts.
 - `06-dev-access.sql` — two Teachers, each with a class and a draft test, and
   an Assistant (R2).
@@ -85,6 +88,24 @@ What is here:
   across his two classes, one being graded, one withheld and four skills. Dates are relative to
   the day it runs; ids start `01935000-0000-7000-8000-00000150`. It relies on 06, 08 and 13, and
   adds no account, class or member.
+- `16-dev-learn.sql` — Learn (R10, T-R10.21), shaped like the Teacher deck's `COURSES`, `UNITS`,
+  `VOCAB` and `WORDS` and the Student deck's `COURSES`, `DECKS` and `CARDS`. Lan's word lists are
+  the deck's five, *Travel & transport* 32 words, *Academic Word List · Sublist 1* 60,
+  *Environment* 28, *Phrasal verbs with get* 20 (no class) and *Kids · Animals* 24, and *Unit 1
+  word list* 18, which a flashcards lesson uses. Her courses are the deck's four: *IELTS Reading
+  Foundations* with its four units, a lesson of every kind and the draft *Practice set B*, taken
+  by IELTS 6.5 Evening at its own pace for four weeks and by IELTS Foundation A a unit a week for
+  ten days; *IELTS Listening Essentials*, *TOEIC Grammar Sprint*, and *Kids Starters: Everyday
+  English*, a draft. Four new tests are the first course's. Nguyễn Gia Bảo has twelve words due
+  (Environment 8, the Academic list 4), one unit done, one open, one after Unit 2 and one on a
+  date, and is in Unit 4 of the listening course. Who needs a look in the first course, on the
+  day of the seed: Hoàng Đức Minh and `hocvien.foundation.17` have not started, Ngô Thanh Tùng
+  and `.25` have stopped, `.24` is one unit behind. From the next day more students read as
+  stopped, since three days without a lesson is enough. Minh shares *Phrasal verbs with take*
+  (Can edit) and *Pronunciation Basics* (Can use) with Lan; she shares the Academic list with him
+  and Ngô Thu Trang (Can use) and the first course with him (Can edit). The videos and the
+  recordings are rows without an object, as 08's. It relies on 06, 08, 09 and 15, and adds no
+  account, class or member.
 - `99-assert.sql` — runs last and refuses the seed if the rows above break a
   rule `publish` would have enforced, or if a user, class or owned row lacks
   the column R2's access model reads. The seed writes frozen version rows
@@ -113,6 +134,9 @@ What is here:
   the seed, so it holds until the term ends and then fails the same way. Reports itself moves a
   week every Monday: from the first after the seed Lê Hoàng Nam's average has dropped as well
   and more students missed two assignments; a fresh seed puts the deck's list back.
+  Since R10 it checks that 16's lists and courses are the decks', that every lesson was done in
+  its order by a student of a class that has the course, that each test lesson is given to both
+  classes, that word reviews fall on days of practice, and the words Gia Bảo knows.
 
 ## Logins
 
@@ -209,7 +233,7 @@ CI's live job seeds no object either, so a live spec that downloads a file uploa
 
 `volume/volume.sql` (T-R9.10) is for the query review (T-R9.11), which measures p95 latency at
 realistic volume rather than asserting plan shapes. It is a multi-teacher centre after about
-three years, with rows in the tables R1 to R9 added:
+three years, with rows in the tables R1 to R10 added:
 
 - 1 Admin, 7 Teachers, 400 Students (`admin@volume.quizzivy.test`, `hv001.…@volume.quizzivy.test`
   …, password `quizzivy-dev`), eight of them new and never signed in, 35 disabled after their
@@ -222,7 +246,13 @@ three years, with rows in the tables R1 to R9 added:
   1 % voided, 3 % flagged, a few in progress; their answers (scores are the sum of them) and
   about 1,000,000 integrity events (the counted absences are `focus_loss_count`);
 - 3,000 class sessions with their registers, a year of activity days, 50,000 notifications and
-  20,000 messages in class, direct and colleague threads.
+  20,000 messages in class, direct and colleague threads;
+- 60 word lists of 50 words, given to their owner's classes, with 120,000 word reviews and
+  100,000 days of practice (T-R10.19);
+- 12 courses of 60 units and 300 lessons, eight of them the Admin's and shared with every
+  teacher, followed by the classes, with 50,000 finished lessons and about 5,000 papers
+  handed in for the test lessons, which are on top of the 900 assignments and 24,000
+  attempts. The lessons' videos and recordings are rows without files.
 
 Dates count from the day it runs, so every load has the same shape; ids are fixed or carry
 their row's time, and every random choice is a hash, so a load on a given day writes the same

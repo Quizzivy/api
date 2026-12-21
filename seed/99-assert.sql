@@ -1160,13 +1160,14 @@ BEGIN
     RAISE EXCEPTION 'seed: Hoàng Đức Minh has % assignment(s) without an extension to the term''s end, or activity', found;
   END IF;
 
-  -- Gia Bảo's Grades, one item per assignment he handed in, as T-R9.5 picks them: scores shown
+  -- Gia Bảo's Grades, one item per assignment he handed in, as T-R9.5 picks them, a course's
+  -- tests left out (R10): scores shown
   -- in both his classes, one being graded, one withheld, four skills over the shown ones.
   WITH handed AS (
     SELECT at.*, a.review_show_score AND (a.review_release = 'on_submit' OR now() >= least(a.closed_at, a.closes_at)) AS shows,
            (SELECT ac.class_id FROM app.assignment_classes ac JOIN app.class_members m ON m.class_id = ac.class_id AND m.user_id = bao
              WHERE ac.assignment_id = a.id LIMIT 1) AS class_id
-      FROM app.attempts at JOIN app.assignments a ON a.id = at.assignment_id
+      FROM app.attempts at JOIN app.assignments a ON a.id = at.assignment_id AND a.course_lesson_id IS NULL
      WHERE at.student_id = bao AND at.status IN ('submitted', 'timed_out', 'graded')
   ), items AS (
     SELECT h.assignment_id, h.class_id,
@@ -1207,4 +1208,89 @@ BEGIN
   END IF;
 
   RAISE NOTICE 'seed: insights hold';
+END $$;
+
+-- 16's Learn (T-R10.21): the lists and courses are the decks', and what students did is what
+-- the product lets them do. Who needs a look moves with the days, so it is not checked here.
+DO $$
+DECLARE
+  mine constant text := '01935000-0000-7000-8000-00000160%';
+  reading constant uuid := '01935000-0000-7000-8000-000001600201';
+  bao constant uuid := '01935000-0000-7000-8000-000000800104';
+  bad text;
+BEGIN
+  SELECT string_agg(l.name || ' ' || x.words, ', ' ORDER BY l.id) INTO bad
+    FROM app.word_lists l CROSS JOIN LATERAL (SELECT count(*) AS words FROM app.words w WHERE w.list_id = l.id) x
+   WHERE l.id::text LIKE mine;
+  IF bad IS DISTINCT FROM 'Travel & transport 32, Academic Word List · Sublist 1 60, Environment 28, Phrasal verbs with get 20, Kids · Animals 24, Unit 1 word list 18, Phrasal verbs with take 10' THEN
+    RAISE EXCEPTION 'seed: 16''s word lists are %, not VOCAB''s five, the course''s and Minh''s', bad;
+  END IF;
+
+  SELECT string_agg(c.title || ' ' || x.units || '/' || x.lessons, ', ' ORDER BY c.id) INTO bad
+    FROM app.courses c
+    CROSS JOIN LATERAL (SELECT count(DISTINCT u.id) AS units, count(l.id) AS lessons
+                          FROM app.course_units u LEFT JOIN app.course_lessons l ON l.unit_id = u.id WHERE u.course_id = c.id) x
+   WHERE c.id::text LIKE mine;
+  IF bad IS DISTINCT FROM 'IELTS Reading Foundations 4/13, IELTS Listening Essentials 5/18, TOEIC Grammar Sprint 4/16, Kids Starters: Everyday English 8/32, Pronunciation Basics 2/4' THEN
+    RAISE EXCEPTION 'seed: 16''s courses are %, not COURSES'' four and Minh''s', bad;
+  END IF;
+
+  IF (SELECT count(DISTINCT l.kind) FROM app.course_lessons l JOIN app.course_units u ON u.id = l.unit_id WHERE u.course_id = reading AND l.status = 'published') <> 5
+     OR (SELECT count(DISTINCT starts_on) FROM app.course_classes WHERE course_id = reading) <> 2 THEN
+    RAISE EXCEPTION 'seed: IELTS Reading Foundations has not a lesson of every kind, or not two classes with different starts';
+  END IF;
+
+  -- A lesson opens when the ones before it are done, and a student does a course of their class.
+  WITH finished AS (
+    SELECT lesson_id, student_id, completed_at FROM app.lesson_progress
+    UNION ALL
+    SELECT a.course_lesson_id, at.student_id, at.submitted_at FROM app.attempts at JOIN app.assignments a ON a.id = at.assignment_id
+     WHERE a.course_lesson_id IS NOT NULL AND at.status IN ('submitted', 'timed_out', 'graded')
+  ), outline AS (
+    SELECT l.id, u.course_id, row_number() OVER (PARTITION BY u.course_id ORDER BY u.ordinal, l.ordinal) AS pos
+      FROM app.course_lessons l JOIN app.course_units u ON u.id = l.unit_id
+     WHERE u.course_id::text LIKE mine AND l.status = 'published'
+  ), steps AS (
+    SELECT o.course_id, f.student_id, f.completed_at, o.pos,
+           row_number() OVER w AS nth, lag(f.completed_at) OVER w AS before
+      FROM finished f JOIN outline o ON o.id = f.lesson_id
+    WINDOW w AS (PARTITION BY o.course_id, f.student_id ORDER BY o.pos)
+  )
+  SELECT string_agg(s.course_id || '/' || s.student_id || ' at ' || s.pos, ', ') INTO bad FROM steps s
+   WHERE s.pos <> s.nth OR s.completed_at <= s.before
+      OR NOT EXISTS (SELECT 1 FROM app.course_classes cc JOIN app.class_members m ON m.class_id = cc.class_id
+                      WHERE cc.course_id = s.course_id AND m.user_id = s.student_id);
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'seed: lesson(s) done out of order or outside the student''s courses: %', bad;
+  END IF;
+
+  SELECT string_agg(l.id::text, ', ') INTO bad
+    FROM app.course_lessons l JOIN app.course_units u ON u.id = l.unit_id
+   WHERE u.course_id = reading AND l.kind = 'test' AND l.status = 'published'
+     AND (SELECT count(*) FROM app.assignments a JOIN app.assignment_classes ac ON ac.assignment_id = a.id
+           WHERE a.course_lesson_id = l.id AND a.published_at IS NOT NULL) <> 2;
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'seed: test lesson(s) not given to both classes: %', bad;
+  END IF;
+
+  SELECT string_agg(r.student_id::text, ', ') INTO bad
+    FROM app.word_reviews r JOIN app.words w ON w.id = r.word_id
+   WHERE w.list_id::text LIKE mine
+     AND (r.first_reviewed_at > r.last_reviewed_at OR r.last_reviewed_at > now()
+          OR NOT EXISTS (SELECT 1 FROM app.practice_days d WHERE d.student_id = r.student_id
+                          AND d.day = (r.last_reviewed_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date));
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'seed: word review(s) in the future, out of order or on no day of practice: %', bad;
+  END IF;
+
+  SELECT string_agg(l.name || ' ' || x.known, ', ' ORDER BY l.id) INTO bad
+    FROM app.word_lists l
+    CROSS JOIN LATERAL (SELECT count(*) AS known FROM app.word_reviews r JOIN app.words w ON w.id = r.word_id
+                         WHERE w.list_id = l.id AND r.student_id = bao AND r.interval_days >= 7 AND r.last_grade > 1) x
+   WHERE l.id IN ('01935000-0000-7000-8000-000001600102', '01935000-0000-7000-8000-000001600103');
+  IF bad IS DISTINCT FROM 'Academic Word List · Sublist 1 22, Environment 15' THEN
+    RAISE EXCEPTION 'seed: Gia Bảo knows %, not DECKS'' 22 and 15', bad;
+  END IF;
+
+  RAISE NOTICE 'seed: Learn holds';
 END $$;

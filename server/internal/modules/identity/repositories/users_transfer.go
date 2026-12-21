@@ -94,6 +94,8 @@ type transferDiff struct {
 	Questions      int       `json:"questions"`
 	QuestionGroups int       `json:"questionGroups"`
 	QuestionSets   int       `json:"questionSets"`
+	WordLists      int       `json:"wordLists"`
+	Courses        int       `json:"courses"`
 	Media          int       `json:"media"`
 	Assignments    int       `json:"assignments"`
 	ImportsLeft    int       `json:"importsLeft"`
@@ -121,7 +123,7 @@ func (l *TransferLedger) RecordTransfer(ctx context.Context, req domain.WriteReq
 	}
 	diff, err := json.Marshal(transferDiff{
 		Owner: ownerDiff{Old: in.FromID, New: in.ToID}, Classes: moved.Classes, Tests: moved.Tests, Questions: moved.Questions,
-		QuestionGroups: moved.QuestionGroups, QuestionSets: moved.QuestionSets, Media: moved.Media, Assignments: moved.Assignments, ImportsLeft: left.Imports,
+		QuestionGroups: moved.QuestionGroups, QuestionSets: moved.QuestionSets, WordLists: moved.WordLists, Courses: moved.Courses, Media: moved.Media, Assignments: moved.Assignments, ImportsLeft: left.Imports,
 		StudentsLeft: left.Students,
 	})
 	if err != nil {

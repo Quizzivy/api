@@ -74,6 +74,15 @@ type WriteInput struct {
 	ClassAverageSet bool
 	StudentNote     *string
 	StudentNoteSet  bool
+	// CourseLessonID is the course lesson the assignment delivers, or empty. Only
+	// the course's own sync sets it, never a request: with it a create links the
+	// lesson, and an update may change what ErrManagedByCourse refuses a teacher.
+	// The version is then the course owner's test, whoever teaches the classes.
+	CourseLessonID string
+	// TeacherID is whose assignment a create makes when that is not the actor's
+	// own: a lesson its course's owner publishes reaches every teacher who gave
+	// the course to a class. Empty for a request.
+	TeacherID string
 	// Draft withholds it from students.
 	Draft bool
 	Now   time.Time
@@ -118,7 +127,8 @@ func (in WriteInput) Validate() error {
 		fields.AddIn("studentNote", "Ghi chú cho học viên tối đa 500 ký tự.", "The note for students can have at most 500 characters.")
 	}
 
-	if !in.Draft && len(in.ClassIDs) == 0 && len(in.StudentIDs) == 0 {
+	left := in.CourseLessonID != "" && in.CloseNow
+	if !in.Draft && !left && len(in.ClassIDs) == 0 && len(in.StudentIDs) == 0 {
 		fields.AddIn("targets", "Chọn ít nhất một lớp hoặc một học viên.", "Choose at least one class or one student.")
 	}
 

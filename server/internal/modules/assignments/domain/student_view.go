@@ -41,7 +41,9 @@ type StudentCard struct {
 	LastAttemptID *string
 	// LastSubmittedAt is nil while that attempt is still live.
 	LastSubmittedAt *time.Time
-	Score           *Score
+	// Marked is whether every answer of that attempt is, once it is finished.
+	Marked bool
+	Score  *Score
 }
 
 // StudentDetail is the intro page: the card plus every policy §10.2 has to
@@ -60,6 +62,14 @@ type StudentDetail struct {
 	// ShowsTranscript is true when any question or shared recording releases one.
 	ShowsTranscript bool
 	AudioMaxPlays   *int
+	// Lesson is the course lesson the test belongs to; nil outside a course.
+	Lesson *StudentLesson
+}
+
+// StudentLesson is the lesson an assignment's page leads back to.
+type StudentLesson struct {
+	CourseID string
+	LessonID string
 }
 
 type Score struct {

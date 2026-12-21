@@ -49,7 +49,7 @@ WITH mine AS (
            AND at.submitted_at >= $2::timestamptz AND at.submitted_at < $3::timestamptz AS handed
     FROM mine k
     JOIN app.assignment_classes ac ON ac.class_id = k.id
-    JOIN app.assignments a ON a.id = ac.assignment_id AND a.published_at IS NOT NULL
+    JOIN app.assignments a ON a.id = ac.assignment_id AND a.published_at IS NOT NULL AND a.course_lesson_id IS NULL
     JOIN app.class_members m ON m.class_id = k.id
     JOIN app.attempts at ON at.assignment_id = a.id AND at.student_id = m.user_id
    WHERE at.status <> 'voided'

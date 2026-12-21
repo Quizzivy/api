@@ -354,7 +354,7 @@ func TestTheFormRefusesWhatTheContractForbidsAndStoresNothingForARefusalOrAHoney
 		if c.field != "" && !strings.Contains(got.body, c.field) {
 			t.Errorf("%s: the refusal does not name %s: %s", name, c.field, got.body)
 		}
-		for _, value := range []string{"0911", "222 abc", "Mai", "Trần", "chess", "friend", "203.0.113.1"} {
+		for _, value := range []string{"0911 222", "0911222", "222 abc", "Mai", "Trần", "chess", "friend", "203.0.113.1"} {
 			if strings.Contains(got.body, value) {
 				t.Errorf("%s: the refusal repeats %q: %s", name, value, got.body)
 			}

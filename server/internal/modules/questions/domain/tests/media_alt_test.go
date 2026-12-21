@@ -67,3 +67,9 @@ func TestAltTextHoldsOneToAThousandCharacters(t *testing.T) {
 		})
 	}
 }
+
+func TestAVideoIsRefusedOnAQuestion(t *testing.T) {
+	if err := shortAnswerWithAlt(nil).Validate(text("video")); !hasField(t, err, "mediaAssetId") {
+		t.Errorf("a question with a video: %v, want mediaAssetId refused", err)
+	}
+}

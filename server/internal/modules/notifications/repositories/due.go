@@ -50,7 +50,7 @@ WITH me AS (
           SELECT ac.assignment_id FROM app.class_members m
             JOIN app.assignment_classes ac ON ac.class_id = m.class_id
            WHERE m.user_id = $1::uuid) targeted ON true
-    JOIN app.assignments a ON a.id = targeted.assignment_id AND a.published_at IS NOT NULL
+    JOIN app.assignments a ON a.id = targeted.assignment_id AND a.published_at IS NOT NULL AND a.course_lesson_id IS NULL
     JOIN app.tests t ON t.id = a.test_id
     ` + schedule.OverrideJoin("me.id") + `
    WHERE ` + schedule.CloseOf("o") + ` > $3::timestamptz
@@ -93,7 +93,7 @@ SELECT '` + dueClosing + `', a.id::text, NULL::text, t.title, ` + schedule.Close
           AND NOT EXISTS (SELECT 1 FROM app.attempts at
                            WHERE at.assignment_id = a.id AND at.student_id = s.id
                              AND ` + handedIn + `)) waiting
- WHERE a.published_at IS NOT NULL AND a.id IN ` + visibility.AssignmentIDs(1) + `
+ WHERE a.published_at IS NOT NULL AND a.course_lesson_id IS NULL AND a.id IN ` + visibility.AssignmentIDs(1) + `
    AND ` + schedule.CloseOf("") + ` - interval '1 hour' > $3::timestamptz
    AND ` + schedule.CloseOf("") + ` - interval '1 hour' <= $2::timestamptz
    AND $2::timestamptz < ` + schedule.CloseOf("") + `
@@ -220,7 +220,7 @@ WITH due AS (
    CROSS JOIN LATERAL ` + visibility.Roster("a.id") + ` AS r
     JOIN app.users s ON s.id = r.user_id AND s.disabled_at IS NULL AND ` + visibility.StudentLike("s") + `
     ` + schedule.OverrideJoin("s.id") + `
-   WHERE a.published_at IS NOT NULL
+   WHERE a.published_at IS NOT NULL AND a.course_lesson_id IS NULL
      AND (` + schedule.CloseOf("") + ` > $1::timestamptz
           OR EXISTS (SELECT 1 FROM app.assignment_student_overrides x
                       WHERE x.assignment_id = a.id AND x.closes_at > $1::timestamptz))
@@ -247,7 +247,7 @@ SELECT '` + scheduledClosing + `', a.id::text, k.teacher_id::text, NULL::text, `
                      SELECT c.teacher_id FROM app.assignment_classes ac
                        JOIN app.classes c ON c.id = ac.class_id
                       WHERE ac.assignment_id = a.id) AS k
- WHERE a.published_at IS NOT NULL
+ WHERE a.published_at IS NOT NULL AND a.course_lesson_id IS NULL
    AND ` + schedule.CloseOf("") + ` - interval '1 hour' > $3::timestamptz
    AND ` + schedule.CloseOf("") + ` - interval '1 hour' <= $1::timestamptz
    AND $1::timestamptz < ` + schedule.CloseOf("") + `
@@ -256,7 +256,7 @@ SELECT '` + scheduledRelease + `', at.id::text, at.student_id::text, NULL::text,
   FROM app.assignments a
   JOIN app.attempts at ON at.assignment_id = a.id AND at.status = 'graded'
   ` + schedule.OverrideJoin("at.student_id") + `
- WHERE a.published_at IS NOT NULL AND a.review_release = 'after_close' AND a.review_show_score
+ WHERE a.published_at IS NOT NULL AND a.course_lesson_id IS NULL AND a.review_release = 'after_close' AND a.review_show_score
    AND ` + schedule.CloseOf("o") + ` > $3::timestamptz AND ` + schedule.CloseOf("o") + ` <= $1::timestamptz
    AND at.student_id IN ` + visibility.Roster("a.id") + `
    AND NOT EXISTS (SELECT 1 FROM app.attempt_answers ans

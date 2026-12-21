@@ -18,6 +18,34 @@ func SetAccess(alias string, all, user int) string {
 	return contentAccess(alias, "question_set_id", all, user)
 }
 
+// TestVersionsAccess is what a caller may do with the published versions of a
+// test: TestAccess, and 'use' when a published lesson of a course shared with
+// the caller gives the test (T-R10.10). Such a caller reads and assigns the
+// versions; the draft stays TestAccess's.
+func TestVersionsAccess(alias string, all, user int) string {
+	return throughCourse(TestAccess(alias, all, user), alias, "test_id", user)
+}
+
+// WordListAccess is TestAccess for a word list, over the word_lists row named
+// by alias, and 'use' when a published lesson of a course shared with the
+// caller practises the list (T-R10.10).
+func WordListAccess(alias string, all, user int) string {
+	return throughCourse(contentAccess(alias, "word_list_id", all, user), alias, "word_list_id", user)
+}
+
+// CourseAccess is TestAccess for a course, over the courses row named by alias.
+func CourseAccess(alias string, all, user int) string {
+	return contentAccess(alias, "course_id", all, user)
+}
+
+func throughCourse(direct, alias, column string, user int) string {
+	return fmt.Sprintf(`coalesce(%s, (SELECT 'use' FROM app.content_shares via
+	  JOIN app.courses via_course ON via_course.id = via.course_id AND via_course.deleted_at IS NULL
+	  JOIN app.course_units via_unit ON via_unit.course_id = via_course.id
+	  JOIN app.course_lessons via_lesson ON via_lesson.unit_id = via_unit.id AND via_lesson.status = 'published'
+	 WHERE via.grantee_id = $%d::uuid AND via_lesson.%s = %s.id LIMIT 1))`, direct, user, column, alias)
+}
+
 func contentAccess(alias, column string, all, user int) string {
 	return fmt.Sprintf(`(CASE WHEN $%[3]d::boolean OR %[1]s.owner_id = $%[4]d::uuid THEN 'owner'
 	  ELSE (SELECT g.access FROM app.content_shares g WHERE g.%[2]s = %[1]s.id AND g.grantee_id = $%[4]d::uuid) END)`,

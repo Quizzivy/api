@@ -227,6 +227,7 @@ func TestAnotherTeachersIdsAnswerAsMissingOnes(t *testing.T) {
 		"test": "/teacher/tests/", "class": "/teacher/classes/", "assignment": "/teacher/assignments/",
 		"attempt": "/teacher/attempts/", "question": "/teacher/questions/", "question-group": "/teacher/question-groups/",
 		"import": "/teacher/imports/", "student": "/teacher/students/", "question-set": "/teacher/question-sets/",
+		"word-list": "/teacher/word-lists/", "course": "/teacher/courses/", "lesson": "/teacher/lessons/",
 	} {
 		if got := x.admin.send(http.MethodGet, path+x.a.id(kind), nil); got.status != http.StatusOK {
 			t.Errorf("the Admin opening the teacher's %s: %d %s", kind, got.status, got.body)
@@ -250,6 +251,8 @@ func (x *iso) adminListsOwnRows() {
 		"/teacher/imports":                    {"total"},
 		"/teacher/assignments":                {"total", "facets.all"},
 		"/teacher/question-sets":              {},
+		"/teacher/word-lists":                 {"total"},
+		"/teacher/courses":                    {"total", "counts.all"},
 	} {
 		got := x.admin.send(http.MethodGet, path, nil)
 		if got.status != http.StatusOK {
@@ -301,7 +304,7 @@ func (x *iso) adminsOwnAssignmentNamesEveryTarget() {
 }
 
 func switchesAllOff() []map[string]any {
-	events := []string{"attempt.submitted", "attempt.flagged", "assignment.closing", "assignment.due_soon", "result.ready", "message.received", "summary.weekly"}
+	events := []string{"attempt.submitted", "attempt.flagged", "assignment.closing", "assignment.due_soon", "result.ready", "message.received", "summary.weekly", "practice.reminder"}
 	out := make([]map[string]any, len(events))
 	for i, event := range events {
 		out[i] = map[string]any{"event": event, "inApp": false, "email": true}

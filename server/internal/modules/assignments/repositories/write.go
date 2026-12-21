@@ -1,6 +1,7 @@
 package repositories
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -35,7 +36,7 @@ func (s *Postgres) Create(ctx context.Context, req domain.Request, in domain.Wri
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	testID, err := publishedTestFor(ctx, tx, req.Scope(), in.TestVersionID)
+	testID, err := publishedTestFor(ctx, tx, versionReader(req, in), in.TestVersionID)
 	if err != nil {
 		return domain.Assignment{}, err
 	}
@@ -55,10 +56,10 @@ func (s *Postgres) Create(ctx context.Context, req domain.Request, in domain.Wri
 		        review_release, review_show_class_average, student_note,
 		        integrity_require_fullscreen, integrity_block_copy_paste,
 		        integrity_max_focus_loss, integrity_on_limit_exceeded, integrity_min_away_ms,
-		        created_by, published_at, mode, gradebook_category, gradebook_weight)
+		        created_by, published_at, mode, gradebook_category, gradebook_weight, course_lesson_id)
 		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11,
 		        $12, $13, $14, $15, $16, $17, $18::app.integrity_action, $19, $20::uuid, $21,
-		        $22::app.assignment_mode, $23, $24)
+		        $22::app.assignment_mode, $23, $24, $25::uuid)
 		RETURNING id::text`,
 		testID, in.TestVersionID, in.OpensAt, in.ClosesAt,
 		in.DurationMin, in.MaxAttempts, in.ShuffleQ, in.ShuffleO,
@@ -66,8 +67,8 @@ func (s *Postgres) Create(ctx context.Context, req domain.Request, in domain.Wri
 		string(in.Review.Release), in.Review.ShowClassAverage, in.StudentNote,
 		in.Integrity.RequireFullscreen, in.Integrity.BlockCopyPaste,
 		in.Integrity.MaxFocusLoss, in.Integrity.OnLimitExceeded, in.Integrity.MinAwayMs,
-		req.ActorID, domain.Schedule.PublishedAtOf(in), string(in.Mode.OrStrict()),
-		string(gradebookOf(in).Category), gradebookOf(in).Weight).Scan(&id); err != nil {
+		cmp.Or(in.TeacherID, req.ActorID), domain.Schedule.PublishedAtOf(in), string(in.Mode.OrStrict()),
+		string(gradebookOf(in).Category), gradebookOf(in).Weight, opt.String(in.CourseLessonID)).Scan(&id); err != nil {
 		return domain.Assignment{}, fmt.Errorf("assignments: insert: %w", err)
 	}
 
@@ -204,6 +205,8 @@ type lockedRow struct {
 	durationMin           int
 	maxAttempts           int
 	mode                  domain.Mode
+	shuffleQ, shuffleO    bool
+	courseLesson          *string
 	// started is whether any attempt exists on the assignment, read once the
 	// row is locked (lockForUpdate).
 	started bool
@@ -246,17 +249,20 @@ func modeAfter(current lockedRow, in domain.WriteInput) domain.Mode {
 }
 
 func checkUpdate(ctx context.Context, tx pgx.Tx, req domain.Request, in domain.WriteInput, current lockedRow) (string, error) {
+	if err := requireTeachersOwn(ctx, tx, req, in, current); err != nil {
+		return "", err
+	}
 	if err := requireUnlocked(current, in); err != nil {
 		return "", err
 	}
 	if err := requireStaysClosed(current, in); err != nil {
 		return "", err
 	}
-	versionReader := req.Scope()
+	reader := versionReader(req, in)
 	if in.TestVersionID == current.versionID {
-		versionReader = anyAssignment
+		reader = anyAssignment
 	}
-	testID, err := publishedTestFor(ctx, tx, versionReader, in.TestVersionID)
+	testID, err := publishedTestFor(ctx, tx, reader, in.TestVersionID)
 	if err != nil {
 		return "", err
 	}
@@ -270,6 +276,41 @@ func checkUpdate(ctx context.Context, tx pgx.Tx, req domain.Request, in domain.W
 		return "", err
 	}
 	return testID, nil
+}
+
+func versionReader(req domain.Request, in domain.WriteInput) access.Scope {
+	if in.CourseLessonID != "" {
+		return anyAssignment
+	}
+	return req.Scope()
+}
+
+// requireTeachersOwn refuses a teacher's change to what the course decides of an
+// assignment that delivers a lesson. Values sent as they are stored pass, and so
+// does closing it now.
+func requireTeachersOwn(ctx context.Context, tx pgx.Tx, req domain.Request, in domain.WriteInput, current lockedRow) error {
+	if current.courseLesson == nil || in.CourseLessonID == *current.courseLesson {
+		return nil
+	}
+	if in.TestVersionID != current.versionID || modeAfter(current, in) != current.mode ||
+		in.DurationMin != current.durationMin || in.MaxAttempts != current.maxAttempts ||
+		in.ShuffleQ != current.shuffleQ || in.ShuffleO != current.shuffleO ||
+		!in.OpensAt.Equal(current.opensAt) || !in.ClosesAt.Equal(current.closesAt) ||
+		(in.Draft && current.publishedAt != nil) || len(in.StudentIDs) > 0 {
+		return domain.ErrManagedByCourse
+	}
+	var same bool
+	if err := tx.QueryRow(ctx, `SELECT coalesce(array_agg(ac.class_id ORDER BY ac.class_id), '{}')
+		        = (SELECT coalesce(array_agg(DISTINCT n.id ORDER BY n.id), '{}') FROM unnest($2::uuid[]) n(id))
+		  FROM app.assignment_classes ac
+		 WHERE ac.assignment_id = $1::uuid AND ($3::boolean OR ac.class_id IN `+visibility.TaughtClassIDs(4)+`)`,
+		req.ID, in.ClassIDs, req.All, opt.String(req.ActorID)).Scan(&same); err != nil {
+		return fmt.Errorf("assignments: compare targets: %w", err)
+	}
+	if !same {
+		return domain.ErrManagedByCourse
+	}
+	return nil
 }
 
 func requireUnlocked(current lockedRow, in domain.WriteInput) error {
@@ -303,12 +344,12 @@ func lockForUpdate(ctx context.Context, tx pgx.Tx, scope access.Scope, id string
 	var row lockedRow
 	err := tx.QueryRow(ctx, `
 		SELECT test_version_id::text, opens_at, closes_at, closed_at, published_at,
-		       duration_minutes, max_attempts, mode::text
+		       duration_minutes, max_attempts, mode::text, shuffle_questions, shuffle_options, course_lesson_id::text
 		  FROM app.assignments a
 		 WHERE id = $1::uuid AND ($2::boolean OR id IN `+visibility.AssignmentIDs(3)+`) FOR UPDATE OF a`,
 		id, scope.All, opt.String(scope.UserID)).
 		Scan(&row.versionID, &row.opensAt, &row.closesAt, &row.closedAt, &row.publishedAt,
-			&row.durationMin, &row.maxAttempts, &row.mode)
+			&row.durationMin, &row.maxAttempts, &row.mode, &row.shuffleQ, &row.shuffleO, &row.courseLesson)
 	switch {
 	case err == nil:
 	case errors.Is(err, pgx.ErrNoRows):
@@ -354,8 +395,9 @@ func updateAction(in domain.WriteInput, current lockedRow) string {
 }
 
 // publishedTestFor is the live, published test whose version versionID a
-// scope may assign: any test the scope can read (visibility.TestAccess), its
-// owner's, scope.all's, and one shared with the scope at either level (D4).
+// scope may assign: any test whose versions the scope can read
+// (visibility.TestVersionsAccess), its owner's, scope.all's, and one shared
+// with the scope at either level (D4), itself or through a course (T-R10.10).
 // Anything else is domain.ErrTestNotPublished.
 func publishedTestFor(ctx context.Context, tx pgx.Tx, scope access.Scope, versionID string) (string, error) {
 	var testID string
@@ -364,7 +406,7 @@ func publishedTestFor(ctx context.Context, tx pgx.Tx, scope access.Scope, versio
 		  FROM app.test_versions v
 		  JOIN app.tests t ON t.id = v.test_id
 		 WHERE v.id = $1::uuid AND t.deleted_at IS NULL AND t.status = 'published'
-		   AND `+visibility.TestAccess("t", 2, 3)+` IS NOT NULL`,
+		   AND `+visibility.TestVersionsAccess("t", 2, 3)+` IS NOT NULL`,
 		versionID, scope.All, opt.String(scope.UserID)).Scan(&testID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", domain.ErrTestNotPublished

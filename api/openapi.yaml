@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: Quizzivy API
-  version: 0.16.5
+  version: 0.17.0
   contact:
     name: Thuong
     url: https://github.com/SekiroKenjii/Quizzivy
@@ -69,8 +69,8 @@ info:
       `section`, `question`, `version-question`, `version-recording`,
       `question-group`, `media`, `import`, `import-source`, `class`,
       `assignment`, `attempt`, `student`, `notification`, `override`,
-      `question-set`, `share`, `messaging-peer`, `messaging-colleague`,
-      `attachment`, `session` or `session-series`. A `share` is
+      `question-set`, `word-list`, `word`, `course`, `unit`, `lesson`, `share`, `messaging-peer`,
+      `messaging-colleague`, `attachment`, `session` or `session-series`. A `share` is
       a grant (`ShareGrant.id`), which its content's owner and its recipient
       can name. A `messaging-peer` is a student a staff member may read a
       direct thread with: one they have a thread with, or any account that
@@ -133,6 +133,14 @@ tags:
     description: Tests, their drafts and sections, shared-context groups, publishing, versions and the preview.
   - name: teacher-questions
     description: The question bank, with its tags, its search and the question groups it holds.
+  - name: teacher-vocabulary
+    description: |
+      Word lists (R10): a teacher's named lists of words, their import, the
+      classes that practise them as flashcards, and how the words are going.
+  - name: teacher-courses
+    description: |
+      Courses (R10): a teacher's units of ordered lessons, each a reading, a
+      video, a recording, a word list or a test.
   - name: teacher-sharing
     description: |
       Sharing tests and question sets with other teachers (D4): the colleague
@@ -226,6 +234,14 @@ tags:
       after it was sent, and sooner when the person asks.
   - name: student
     description: The student console, with its classes, assigned tests, results and settings.
+  - name: student-flashcards
+    description: |
+      Flashcards (R10): what a student has to practise today, the cards of a
+      session, and each grade they give.
+  - name: student-courses
+    description: |
+      Courses (R10) as a student goes through them: which lessons are open, one
+      lesson's content, and marking it done.
   - name: take-test
     description: Taking a test, from starting or resuming an attempt to saving answers, submitting and the integrity beacon.
   - name: student-messages
@@ -413,6 +429,53 @@ components:
         `XLSX_ENCRYPTED` — a workbook with a password.
         `PASSWORD_SIGN_IN_DISABLED` — `sheet` while the centre has turned
         password sign-in off.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    LessonLocked:
+      description: |
+        `LESSON_LOCKED` — the lesson is not open to the student yet, and none of
+        its content is here. `details` names what comes first, all of it on the
+        course's own page:
+
+        | Field | Holds |
+        |---|---|
+        | `courseId` | the course |
+        | `reason` | `after_lesson`, or a `UnitLockReason` |
+        | `unitNo` | the number of the lesson's unit |
+        | `lesson` | for `after_lesson`, the first lesson to finish, as a `PersonRef` |
+        | `afterUnitNo` | for `after_unit`, the number of the unit to finish |
+        | `opensOn` | for `on_date` and `pace`, the day the unit opens, as a `LocalDate` |
+
+        The last three are `null` for the other reasons.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    CourseReadOnly:
+      description: '`SHARE_READ_ONLY` — the caller holds a Can use grant on the course.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    CourseFull:
+      description: |
+        `COURSE_FULL` — a course holds at most 60 units and 500 lessons.
+        `details.limit` is `units` or `lessons`.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    WordImportRefused:
+      description: |
+        The whole file or text cannot be read, and nothing is added.
+        `WORD_IMPORT_FILE_UNREADABLE` — not a table this reader opens: damaged,
+        or too large once unpacked. `WORD_IMPORT_EMPTY` — no row but the header.
+        `WORD_IMPORT_TOO_MANY_ROWS` — more than 2,000 rows. `CSV_NOT_UTF8`,
+        `XLSX_MACROS`, `XLSX_ENCRYPTED` — as `UserImportRefused` has them.
+        `WORD_LIST_FULL` — the list would hold more than 2,000 words.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    WordListReadOnly:
+      description: '`SHARE_READ_ONLY` — the caller holds a Can use grant.'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -1385,8 +1448,26 @@ components:
         - MEDIA_TOO_LONG
         - MEDIA_UNREADABLE
         - MEDIA_KIND_MISMATCH
+        - UPLOAD_BUSY
         - MEDIA_QUOTA_EXCEEDED
         - IMAGE_DIMENSIONS
+        # vocabulary
+        - WORD_EXISTS
+        - WORD_LIST_IN_USE
+        - WORD_LIST_FULL
+        - WORD_IMPORT_FILE_UNREADABLE
+        - WORD_IMPORT_EMPTY
+        - WORD_IMPORT_TOO_LARGE
+        - WORD_IMPORT_TOO_MANY_ROWS
+        # courses
+        - COURSE_ASSIGNED
+        - COURSE_FULL
+        - COURSE_HAS_NO_LESSON
+        - COURSE_NOT_PUBLISHED
+        - LESSON_INCOMPLETE
+        - LESSON_LOCKED
+        - LESSON_REFERENCE_NOT_OWNED
+        - OUTLINE_MISMATCH
         # sharing
         - SHARE_OWNER_ONLY
         - SHARE_READ_ONLY
@@ -1425,6 +1506,7 @@ components:
         - GRADE_BAND_NOT_ALLOWED
         - VERSION_LOCKED
         - ASSIGNMENT_LOCKED
+        - ASSIGNMENT_MANAGED_BY_COURSE
         # AI assistant
         - AI_OFF
         - AI_PAUSED
@@ -2752,6 +2834,28 @@ components:
           format: uuid
           description: Owning test, absent for an independent bank group.
 
+    ReferencingWord:
+      type: object
+      description: A word whose recording is the file, with the list that holds it.
+      additionalProperties: false
+      required: [id, term, listId, listName]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        term: { type: string }
+        listId: { $ref: '#/components/schemas/Uuid' }
+        listName: { type: string }
+
+    ReferencingLesson:
+      type: object
+      description: A lesson that plays the file or shows it in its text, with its course. A draft lesson counts as a published one does.
+      additionalProperties: false
+      required: [id, title, courseId, courseTitle]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        title: { type: string }
+        courseId: { $ref: '#/components/schemas/Uuid' }
+        courseTitle: { type: string }
+
     ReferencedBy:
       type: string
       description: |
@@ -2768,10 +2872,12 @@ components:
     MediaReplacementCounts:
       type: object
       additionalProperties: false
-      required: [questions, groups]
+      required: [questions, groups, words, lessons]
       properties:
         questions: { type: integer, minimum: 0 }
         groups: { type: integer, minimum: 0 }
+        words: { type: integer, minimum: 0, description: Words of word lists that are not deleted. }
+        lessons: { type: integer, minimum: 0, description: 'Lessons of courses that are not deleted, each counted once.' }
     MediaReplacement:
       type: object
       additionalProperties: false
@@ -2786,10 +2892,10 @@ components:
             server from before files were kept for the tests that use them.
         repointed:
           $ref: '#/components/schemas/MediaReplacementCounts'
-          description: Distinct live question rows and groups actually changed; question rows differ from LibraryAsset.questionCount's derived usage.
+          description: Distinct live question rows, groups, words and lessons actually changed; question rows differ from LibraryAsset.questionCount's derived usage.
         left:
           $ref: '#/components/schemas/MediaReplacementCounts'
-          description: Other owners' live question rows and groups still using the old asset; excludes versions, import reviews and late same-owner bindings.
+          description: Other owners' live question rows, groups, words and lessons still using the old asset; excludes versions, import reviews and late same-owner bindings.
     MediaRetirement:
       type: object
       description: |
@@ -2831,19 +2937,20 @@ components:
         the site that was actually shipping a body its own contract rejected.
       required:
         [id, kind, url, mimeType, bytes, originalFilename, createdAt,
-         displayName, defaultMaxPlays, width, height, questionCount]
+         displayName, defaultMaxPlays, width, height, questionCount,
+         wordCount, lessonCount, usedInWords, usedInLessons]
       additionalProperties: false
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
-        kind: { type: string, enum: [image, audio] }
+        kind: { type: string, enum: [image, audio, video] }
         url: { type: string, description: Short-lived signed URL (§11.2). }
         # The same closed set as MediaAsset: flattening must not quietly widen
         # what the server may claim it stored.
         mimeType:
           type: string
-          enum: [audio/mpeg, audio/mp4, audio/aac, image/png, image/jpeg, image/webp]
+          enum: [audio/mpeg, audio/mp4, audio/aac, image/png, image/jpeg, image/webp, video/mp4]
         bytes: { type: integer, minimum: 0 }
-        durationMs: { type: [integer, 'null'], description: Audio only. }
+        durationMs: { type: [integer, 'null'], description: Audio and video only. }
         originalFilename: { type: string }
         createdAt: { $ref: '#/components/schemas/Timestamp' }
         displayName:
@@ -2861,12 +2968,12 @@ components:
             The default play limit stored with this audio, for a client to
             start a question's own limit from when it attaches the file; the
             server applies it to nothing. `0` is unlimited and `null` is not
-            set. Always `null` for an image.
+            set. Always `null` for an image or a video.
         width:
           type: [integer, 'null']
           minimum: 1
           description: |
-            An image's width in pixels. `null` for audio, and for an image
+            An image's width in pixels. `null` for audio and video, and for an image
             whose header could not be read; `width` and `height` are `null`
             together.
         height:
@@ -2891,6 +2998,32 @@ components:
           description: |
             The published tests behind `usageCount`, one entry per version,
             so the blocked-delete dialog can name them (A-07).
+        wordCount:
+          type: integer
+          minimum: 0
+          description: |
+            How many words of word lists that are not deleted have the file as
+            their recording, whoever owns the list. Non-zero blocks delete.
+        lessonCount:
+          type: integer
+          minimum: 0
+          description: |
+            How many lessons of courses that are not deleted play the file or
+            show it in their text, each counted once, whoever owns the course.
+            Non-zero blocks delete.
+        usedInWords:
+          type: array
+          items: { $ref: '#/components/schemas/ReferencingWord' }
+          description: |
+            The words behind `wordCount` in lists of the file's own owner, by
+            list name then term. Another owner's are only counted.
+        usedInLessons:
+          type: array
+          items: { $ref: '#/components/schemas/ReferencingLesson' }
+          description: |
+            The lessons behind `lessonCount` in courses of the file's own
+            owner, by course title then lesson title. Another owner's are only
+            counted.
 
     MediaFacets:
       type: object
@@ -2898,26 +3031,28 @@ components:
         How many files of the caller's library each tab holds for the CURRENT
         search, ignoring the `kind` and `unused` filters themselves, so that
         choosing a tab does not zero the others. `unused` counts the files
-        whose `questionCount` is zero.
-      required: [all, audio, image, unused]
+        that no live question, word or lesson uses: `questionCount`,
+        `wordCount` and `lessonCount` are all zero.
+      required: [all, audio, image, video, unused]
       additionalProperties: false
       properties:
         all: { type: integer, minimum: 0 }
         audio: { type: integer, minimum: 0 }
         image: { type: integer, minimum: 0 }
+        video: { type: integer, minimum: 0 }
         unused: { type: integer, minimum: 0 }
 
     MediaUsage:
       type: object
       description: |
         What the caller's library holds, beside the quota an upload is
-        measured against. `audioBytes` and `imageBytes` are the files in the
-        library, whatever the search and the filters.
+        measured against. `audioBytes`, `imageBytes` and `videoBytes` are the
+        files in the library, whatever the search and the filters.
 
-        A file that was replaced or deleted leaves those two figures but not
+        A file that was replaced or deleted leaves those three figures but not
         the quota while anything still uses it: a published test version, or
         content of another owner. `heldBytes` is those files, and the quota
-        check counts `audioBytes + imageBytes + heldBytes`.
+        check counts `audioBytes + imageBytes + videoBytes + heldBytes`.
 
         Seven days after nothing uses a replaced or deleted file it is removed
         from storage for good. `pendingBytes` is the files waiting for that and
@@ -2928,11 +3063,12 @@ components:
         They are not required so that a client built for this contract still
         reads a server from before files were kept for the tests that use them,
         where a missing figure means none held and none pending.
-      required: [audioBytes, imageBytes, quotaBytes]
+      required: [audioBytes, imageBytes, videoBytes, quotaBytes]
       additionalProperties: false
       properties:
         audioBytes: { type: integer, format: int64, minimum: 0 }
         imageBytes: { type: integer, format: int64, minimum: 0 }
+        videoBytes: { type: integer, format: int64, minimum: 0 }
         quotaBytes:
           type: integer
           format: int64
@@ -3027,6 +3163,14 @@ components:
         studentNote:
           type: [string, 'null']
           description: The teacher's note for the students, plain text. Null or absent when there is none.
+        courseLesson:
+          type: object
+          description: The lesson this test belongs to, which the intro leads back to. Absent outside a course.
+          required: [courseId, lessonId]
+          additionalProperties: false
+          properties:
+            courseId: { $ref: '#/components/schemas/Uuid' }
+            lessonId: { $ref: '#/components/schemas/Uuid' }
         hasAudio:
           type: boolean
           description: Any question audio or shared recording on the assigned frozen version.
@@ -3410,11 +3554,13 @@ components:
           type: object
           description: |
             What changed owner, counted as `ownedContent` counts it: every
-            class, and every test, question, question group, question set and
-            media asset not deleted, and every assignment. Deleted rows move
+            class, and every test, question, question group, question set, word
+            list, course and media asset not deleted, and every assignment. A
+            word list's words and a course's units and lessons go with it,
+            uncounted. Deleted rows move
             too, uncounted. Grants to the moved tests and sets move with them;
             a grant to the recipient, who now owns the content, is deleted.
-          required: [classes, tests, questions, questionGroups, questionSets, media, assignments]
+          required: [classes, tests, questions, questionGroups, questionSets, wordLists, courses, media, assignments]
           additionalProperties: false
           properties:
             classes: { type: integer, minimum: 0 }
@@ -3422,6 +3568,8 @@ components:
             questions: { type: integer, minimum: 0 }
             questionGroups: { type: integer, minimum: 0 }
             questionSets: { type: integer, minimum: 0 }
+            wordLists: { type: integer, minimum: 0 }
+            courses: { type: integer, minimum: 0 }
             media: { type: integer, minimum: 0 }
             assignments: { type: integer, minimum: 0 }
         leftBehind:
@@ -4592,21 +4740,27 @@ components:
 
     MediaKind:
       type: string
-      enum: [image, audio]
+      description: |
+        `video` belongs to a course's video lesson and to nothing else: a
+        question, a question group and a word refuse one, so no test a student
+        takes carries it.
+      enum: [image, audio, video]
 
     MediaAsset:
       type: object
       description: |
         A stored file as a question, a preview and a student's paper carry it.
         `x-media-limits` is what an upload may be (§11.1): audio of at most
-        `audioBytes` and `durationMs`, an image of at most `imageBytes`. The
-        server's constants and the web's pre-check are tested against it.
+        `audioBytes` and `durationMs`, an image of at most `imageBytes`, a
+        video of at most `videoBytes` and `videoDurationMs`. The server's constants and the web's pre-check are tested against it.
       required: [id, kind, url, mimeType, bytes, originalFilename, createdAt]
       additionalProperties: false
       x-media-limits:
         audioBytes: 52428800
         imageBytes: 10485760
         durationMs: 300000
+        videoBytes: 99614720
+        videoDurationMs: 1800000
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
         kind: { $ref: '#/components/schemas/MediaKind' }
@@ -4619,17 +4773,20 @@ components:
             and no further investment is planned.
         mimeType:
           type: string
-          enum: [audio/mpeg, audio/mp4, audio/aac, image/png, image/jpeg, image/webp]
+          enum: [audio/mpeg, audio/mp4, audio/aac, image/png, image/jpeg, image/webp, video/mp4]
         bytes:
           type: integer
           minimum: 1
-          maximum: 52428800
-          description: At most `audioBytes` for audio, and `imageBytes` for an image.
+          maximum: 99614720
+          description: At most `audioBytes` for audio, `imageBytes` for an image and `videoBytes` for a video.
         durationMs:
           type: [integer, 'null']
           minimum: 1
-          maximum: 300000
-          description: Audio only, and always present for audio. Probed server-side (§11.1).
+          maximum: 1800000
+          description: |
+            Audio and video only, and always present for them: at most
+            `durationMs` for audio and `videoDurationMs` for a video. Probed
+            server-side (§11.1).
         originalFilename: { type: string }
         createdAt: { $ref: '#/components/schemas/Timestamp' }
 
@@ -7170,6 +7327,18 @@ components:
           type: integer
           minimum: 0
           description: Handed-in attempts with a manual answer still unmarked (G-09's "Chờ chấm").
+        courseLesson:
+          $ref: '#/components/schemas/AssignmentCourseLesson'
+          description: The course's test lesson this assignment delivers. Absent for any other assignment.
+
+    AssignmentCourseLesson:
+      type: object
+      required: [courseId, courseTitle, lessonNo]
+      additionalProperties: false
+      properties:
+        courseId: { $ref: '#/components/schemas/Uuid' }
+        courseTitle: { type: string }
+        lessonNo: { type: integer, minimum: 1, description: "The lesson's place in the course, counted over every unit." }
 
     DuplicateAssignmentInput:
       type: object
@@ -8195,6 +8364,59 @@ components:
           items: { type: string, minLength: 1, maxLength: 500 }
           description: The wrong options the gap already has, which no suggestion repeats. Absent or empty for a gap the student types.
 
+    AiWordsRequest:
+      type: object
+      description: |
+        A text to pick words from, and nothing else: no list, class or student
+        is named, and none is sent to the provider.
+      required: [text, count, level, meaningLanguage]
+      additionalProperties: false
+      properties:
+        text: { type: string, minLength: 40, maxLength: 8000 }
+        count:
+          type: integer
+          enum: [8, 12, 20]
+          description: How many words to pick, at most.
+        level:
+          type: string
+          enum: [a2, b1, b2]
+          description: The students' level. The words are ones a student at it is likely not to know.
+        meaningLanguage: { $ref: '#/components/schemas/AiLanguage' }
+
+    AiWord:
+      type: object
+      description: |
+        A suggested word, within the limits `addWord` takes, so the
+        teacher adds it as it is or after changing it.
+      required: [term, partOfSpeech, level, meaning, example]
+      additionalProperties: false
+      properties:
+        term:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: In its dictionary form.
+        partOfSpeech:
+          oneOf:
+            - { $ref: '#/components/schemas/PartOfSpeech' }
+            - { type: 'null' }
+          description: '`null` for a word that is none of them, such as a set phrase.'
+        level: { $ref: '#/components/schemas/QuestionLevel' }
+        meaning: { type: string, minLength: 1, maxLength: 300, description: "The word's sense in the text, in `meaningLanguage`." }
+        example: { type: string, minLength: 1, maxLength: 500, description: 'A new English sentence, not one from the text.' }
+
+    AiWordsResult:
+      type: object
+      required: [items, usage]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items: { $ref: '#/components/schemas/AiWord' }
+        usage: { $ref: '#/components/schemas/AiUsage' }
+
     AiScoreSuggestion:
       type: object
       description: |
@@ -8571,6 +8793,7 @@ components:
         | `message.received` | a teacher | `senderName`, `count`, `excerpt`, for a student's thread or a colleague's; never `className` |
         | `message.from_teacher` | a student | `senderName`, `count`, `excerpt`, and `className` for an announcement |
         | `summary.weekly` | a teacher | `count`, `toGrade`, `flagged`, `classNames` |
+        | `practice.reminder` | a student | `count` |
 
         A message item is one per reader per thread: it is written again,
         unread, with the new `count` while the thread stays unread, and marked
@@ -8578,6 +8801,11 @@ components:
         `id` and `createdAt`, so it lists first, and once it was read its
         `count` starts again from the next message. `excerpt` is the newest
         message's first 80 characters; it lives only in the reader's own bell.
+
+        `practice.reminder` is written at most once on each of the student's own
+        days, from 19:00 on, when they have flashcards due, have graded none that
+        day, and a class of theirs has the reminder on for one of those lists
+        (`WordListClass.dailyReminder`).
 
         The three `ai.*` kinds are for the teacher's bell. `ai.credit_request`
         is written for every holder of `ai.credits.manage`, who reads it in the
@@ -8606,6 +8834,7 @@ components:
         - message.received
         - message.from_teacher
         - summary.weekly
+        - practice.reminder
 
     NotificationAudience:
       type: string
@@ -8626,7 +8855,8 @@ components:
       description: |
         One switch of the notification settings. `attempt.submitted`,
         `attempt.flagged` and `assignment.closing` are the teacher's;
-        `assignment.due_soon` and `result.ready` the student's;
+        `assignment.due_soon`, `result.ready` and `practice.reminder` the
+        student's;
         `message.received` both ("New message" for a teacher, covering a
         student's and a colleague's messages, "Messages from teachers" for a
         student). A switch governs the kind of the same name,
@@ -8634,13 +8864,16 @@ components:
         `assignment.extended`, and `message.received` also governs
         `message.from_teacher`. `summary.weekly` is the teacher's Monday
         summary, by email and, when its in-app switch is on, in the bell.
+        `practice.reminder` has no email: its `email` is kept as any other
+        switch's is, and nothing is ever sent for it.
 
         Each switch covers both channels for a student (DG-82): a student's
         `inApp` and `email` are always equal. A teacher's two columns are
         separate, with the deck's defaults: in app on and email off for
         `attempt.submitted` and `assignment.closing`, both on for
         `attempt.flagged` and `message.received`, in app off and email on
-        for `summary.weekly`. `class.joined`
+        for `summary.weekly`, and in app on and email off for
+        `practice.reminder`, which a teacher is not asked about. `class.joined`
         `join_codes.rotated`, `class.teacher_changed`, `content.shared` and
         `test.published_by_collaborator` have no switch: the sharer's "Send a
         notification" decides the first, and the owner always hears of the
@@ -8653,6 +8886,7 @@ components:
         - result.ready
         - message.received
         - summary.weekly
+        - practice.reminder
 
     NotificationParams:
       type: object
@@ -8667,7 +8901,7 @@ components:
         count:
           type: integer
           minimum: 0
-          description: Papers handed in (`attempt.submitted`, and last week's on the teacher's classes for `summary.weekly`), classes whose pre-v0.8.0 join code was replaced at start-up (`join_codes.rotated`, no longer written), or classes, tests, questions, question groups, media and assignments given to the reader (`content.transferred`).
+          description: Papers handed in (`attempt.submitted`, and last week's on the teacher's classes for `summary.weekly`), classes whose pre-v0.8.0 join code was replaced at start-up (`join_codes.rotated`, no longer written), or classes, tests, questions, question groups, media and assignments given to the reader (`content.transferred`), or flashcards due today (`practice.reminder`).
         toGrade: { type: integer, minimum: 0, description: 'Of the papers handed in, those with an answer waiting for a mark.' }
         focusLost: { type: integer, minimum: 0, description: Times the student left the test. }
         notSubmitted: { type: integer, minimum: 0, description: Students who have not handed in. }
@@ -8712,10 +8946,10 @@ components:
           description: |
             `assignment`, `attempt`, `grading`, `classes`, `sharedWithMe`,
             `test`, `messages` and `dashboard` are pages of the teaching workspace;
-            `result`, `studentAssignment` and `studentMessages` are the
-            student's result, the student's page of an assignment and the
-            student's Messages.
-          enum: [assignment, attempt, grading, classes, result, studentAssignment, sharedWithMe, test, messages, studentMessages, dashboard]
+            `result`, `studentAssignment`, `studentMessages` and `flashcards` are
+            the student's result, the student's page of an assignment, the
+            student's Messages and the student's flashcards.
+          enum: [assignment, attempt, grading, classes, result, studentAssignment, sharedWithMe, test, messages, studentMessages, dashboard, flashcards]
         assignmentId: { $ref: '#/components/schemas/Uuid' }
         attemptId: { $ref: '#/components/schemas/Uuid' }
         testId:
@@ -8772,8 +9006,8 @@ components:
     NotificationPreferences:
       type: array
       description: Every `NotificationEvent` once. The server answers them in the enum's order.
-      minItems: 7
-      maxItems: 7
+      minItems: 8
+      maxItems: 8
       items: { $ref: '#/components/schemas/NotificationPreference' }
 
     MySummary:
@@ -9277,7 +9511,8 @@ components:
       type: string
       enum: [owner, edit, use]
       description: |
-        What the caller may do with a test or a question set (D4). `owner` is
+        What the caller may do with a test, a question set, a word list or a
+        course (D4). `owner` is
         the content's owner, and anyone holding `scope.all`; `edit` and `use`
         are a share's two levels, Can edit and Can use. A client tells the
         owner from `owner.id`, never from this, because `scope.all` reads as
@@ -9296,6 +9531,11 @@ components:
         right gets `403` with `SHARE_READ_ONLY` (a use grant writing) or
         `SHARE_OWNER_ONLY` (an owner's action).
 
+        A caller who can read a course also reads, as `use`, the word lists of
+        its published flashcards lessons and the published versions of its
+        published lessons' tests, and may assign both. A test's draft stays
+        closed to them, as `404`.
+
     PersonRef:
       type: object
       description: A person named by an id and a display name, as a line of a page shows them.
@@ -9307,7 +9547,7 @@ components:
 
     ShareKind:
       type: string
-      enum: [test, question_set]
+      enum: [test, question_set, word_list, course]
       description: What a share gives. Later releases add values; a client treats an unknown one as a row it cannot open.
 
     ShareAccess:
@@ -9371,7 +9611,7 @@ components:
         kind: { $ref: '#/components/schemas/ShareKind' }
         resourceId:
           $ref: '#/components/schemas/Uuid'
-          description: The test or the question set, as `kind` says.
+          description: The test, question set, word list or course, as `kind` says.
         granteeIds:
           type: array
           minItems: 1
@@ -9438,24 +9678,917 @@ components:
         shareId: { $ref: '#/components/schemas/Uuid' }
         kind: { $ref: '#/components/schemas/ShareKind' }
         resourceId: { $ref: '#/components/schemas/Uuid' }
-        name: { type: string, description: "The test's title or the set's name, read now." }
+        name: { type: string, description: "The title or the name of what is shared, read now." }
         owner: { $ref: '#/components/schemas/SharedWithMeOwner' }
         access: { $ref: '#/components/schemas/ShareAccess' }
         sharedAt: { $ref: '#/components/schemas/Timestamp' }
         questionCount:
           type: [integer, 'null']
           minimum: 0
-          description: A question set's live questions; `null` for a test.
+          description: A question set's live questions; `null` for any other kind.
 
     SharedWithMeCounts:
       type: object
       description: Live grants to the caller per tab, before `kind` and with `q`.
-      required: [all, test, questionSet]
+      required: [all, test, questionSet, wordList, course]
       additionalProperties: false
       properties:
         all: { type: integer, minimum: 0 }
         test: { type: integer, minimum: 0 }
         questionSet: { type: integer, minimum: 0 }
+        wordList: { type: integer, minimum: 0 }
+        course: { type: integer, minimum: 0 }
+
+    # --------------------------------------------------------------- courses
+
+    LearnStatus:
+      type: string
+      enum: [draft, published]
+      description: Whether students may see a course or a lesson. A lesson needs both its own and its course's to be `published`.
+
+    LessonKind:
+      type: string
+      enum: [reading, video, listening, flashcards, test]
+      description: |
+        What a lesson is, fixed when it is made.
+
+        | Kind | Must hold to be published | May also hold |
+        |---|---|---|
+        | `reading` | `body` | |
+        | `video` | a video | `body` |
+        | `listening` | an audio file | `body` |
+        | `flashcards` | a word list | |
+        | `test` | a test | |
+
+    LessonMissing:
+      type: string
+      enum: [body, media, word_list, test]
+      description: What a lesson still needs before it can be published.
+
+    UnitReleaseRule:
+      type: string
+      enum: [open, after_previous, on_date]
+      description: |
+        When a unit opens for a class: with the course, when the unit before it
+        is finished, or on `releaseOn`. The lessons of an open unit open one
+        after another.
+
+    CoursePace:
+      type: string
+      enum: [self_paced, unit_per_week]
+      description: |
+        `self_paced` leaves the units to their release rules. `unit_per_week` also
+        holds each unit back until its week, counted from the day the class starts.
+
+    CourseClass:
+      type: object
+      description: A class of the caller's that has the course, with its own start and pace.
+      required: [class, startsOn, pace]
+      additionalProperties: false
+      properties:
+        class: { $ref: '#/components/schemas/PersonRef' }
+        startsOn:
+          allOf: [{ $ref: '#/components/schemas/LocalDate' }]
+          description: The first day the course is open to the class.
+        pace: { $ref: '#/components/schemas/CoursePace' }
+
+    CourseSummary:
+      type: object
+      description: A card on Courses.
+      required: [id, title, level, status, unitCount, lessonCount, classes, averageCompletion, access, owner, sharedWith, updatedAt]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        title: { type: string }
+        level: { oneOf: [{ $ref: '#/components/schemas/QuestionLevel' }, { type: 'null' }] }
+        status: { $ref: '#/components/schemas/LearnStatus' }
+        unitCount: { type: integer, minimum: 0, maximum: 60 }
+        lessonCount: { type: integer, minimum: 0, maximum: 500, description: 'Every lesson, drafts included.' }
+        classes:
+          type: array
+          description: The caller's classes that have the course, by name. Another teacher's are not named.
+          items: { $ref: '#/components/schemas/PersonRef' }
+        averageCompletion:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 100
+          description: |
+            The average, over the active students of those classes, of the share of
+            the course's published lessons each has finished. `null` when no class
+            has the course, when those classes have no active student, when no lesson
+            is published, and for a caller without `people.students.read`.
+        access: { $ref: '#/components/schemas/ContentAccess' }
+        owner: { $ref: '#/components/schemas/PersonRef' }
+        sharedWith: { type: integer, minimum: 0, description: Teachers holding a grant to the course. }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+
+    CourseCounts:
+      type: object
+      description: The caller's courses by status, before `status` and with `q`.
+      required: [all, published, draft]
+      additionalProperties: false
+      properties:
+        all: { type: integer, minimum: 0 }
+        published: { type: integer, minimum: 0 }
+        draft: { type: integer, minimum: 0 }
+
+    Course:
+      type: object
+      description: A course with its units and lessons, in order.
+      required: [id, title, level, description, status, access, owner, sharedWith, units, createdAt, updatedAt]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        level: { oneOf: [{ $ref: '#/components/schemas/QuestionLevel' }, { type: 'null' }] }
+        description: { type: [string, 'null'], maxLength: 500 }
+        status: { $ref: '#/components/schemas/LearnStatus' }
+        access: { $ref: '#/components/schemas/ContentAccess' }
+        owner: { $ref: '#/components/schemas/PersonRef' }
+        sharedWith:
+          type: integer
+          minimum: 0
+          description: Teachers holding a grant to the course; 0 for a caller who is not its owner and holds no `scope.all`.
+        units: { type: array, maxItems: 60, items: { $ref: '#/components/schemas/CourseUnit' } }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+
+    CourseUnit:
+      type: object
+      required: [id, title, releaseRule, releaseOn, lessons]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        releaseRule: { $ref: '#/components/schemas/UnitReleaseRule' }
+        releaseOn:
+          oneOf: [{ $ref: '#/components/schemas/LocalDate' }, { type: 'null' }]
+          description: Set exactly when `releaseRule` is `on_date`. Read in the centre's zone.
+        lessons: { type: array, items: { $ref: '#/components/schemas/CourseLessonRow' } }
+
+    CourseLessonRow:
+      type: object
+      description: A lesson's line in its course.
+      required: [id, kind, title, status, minutes, wordCount, questionCount, missing]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        kind: { $ref: '#/components/schemas/LessonKind' }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/LearnStatus' }
+        minutes:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 240
+          description: What the teacher set, or else the estimate. `null` when there is neither.
+        wordCount: { type: [integer, 'null'], minimum: 0, description: "The words in a flashcards lesson's list; `null` for any other kind and without a list." }
+        questionCount: { type: [integer, 'null'], minimum: 0, description: "The questions of a test lesson's current version; `null` for any other kind and without a test." }
+        missing:
+          oneOf: [{ $ref: '#/components/schemas/LessonMissing' }, { type: 'null' }]
+          description: What it lacks to be published, and `null` when it is finished.
+
+    CourseLesson:
+      type: object
+      description: |
+        A lesson as its teacher edits it. Of `media`, `wordList` and `test` only
+        the one its kind uses is ever set.
+      required: [id, kind, title, status, missing, minutes, estimatedMinutes, body, media, wordList, test, course, unit, access, updatedAt]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        kind: { $ref: '#/components/schemas/LessonKind' }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        status: { $ref: '#/components/schemas/LearnStatus' }
+        missing: { oneOf: [{ $ref: '#/components/schemas/LessonMissing' }, { type: 'null' }] }
+        minutes:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 240
+          description: The minutes the teacher set. `null` uses `estimatedMinutes`.
+        estimatedMinutes:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 240
+          description: |
+            A reading's words at 200 a minute, or the length of the video or the
+            recording, rounded up. `null` for flashcards and tests, and while there
+            is nothing to measure.
+        body:
+          oneOf: [{ $ref: '#/components/schemas/SemanticContent' }, { type: 'null' }]
+          x-go-type: json.RawMessage
+          x-go-type-skip-optional-pointer: true
+        contentAssets:
+          type: array
+          items: { $ref: '#/components/schemas/MediaAsset' }
+          description: |
+            The files `body` shows, signed for the editor, once each in the order
+            they appear. Absent when it shows none; a file that cannot be loaded is
+            left out.
+        media: { oneOf: [{ $ref: '#/components/schemas/MediaAsset' }, { type: 'null' }] }
+        wordList: { oneOf: [{ $ref: '#/components/schemas/LessonWordList' }, { type: 'null' }] }
+        test: { oneOf: [{ $ref: '#/components/schemas/LessonTest' }, { type: 'null' }] }
+        course: { $ref: '#/components/schemas/PersonRef' }
+        unit: { $ref: '#/components/schemas/PersonRef' }
+        access: { $ref: '#/components/schemas/ContentAccess' }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+
+    LessonWordList:
+      type: object
+      required: [id, name, wordCount]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string }
+        wordCount: { type: integer, minimum: 0, maximum: 2000 }
+
+    LessonTest:
+      type: object
+      description: |
+        The test of a test lesson. One with no published version, as the copy of
+        a course has at first, has no question to count, and the lesson's
+        `missing` is `test` until it is published.
+      required: [id, title, questionCount]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        title: { type: string }
+        questionCount: { type: integer, minimum: 0, description: The questions of the test's current version. }
+
+    UnitState:
+      type: string
+      enum: [done, open, locked]
+
+    LessonState:
+      type: string
+      enum: [done, current, available, locked]
+      description: |
+        `current` is the first open lesson of the course that is not done, and at
+        most one lesson is it. `available` is any other open lesson not done yet.
+
+    UnitLockReason:
+      type: string
+      enum: [after_unit, on_date, pace]
+      description: |
+        What holds a unit back: the unit before it, a day, or the class's pace.
+
+    StudentCourseCard:
+      type: object
+      description: |
+        A course one of the student's active classes has, as Learn shows it. A
+        course two of their classes have is there once, with the class that
+        starts it first.
+      required: [id, title, class, level, done, total, upNext]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        title: { type: string }
+        class: { $ref: '#/components/schemas/PersonRef' }
+        level: { oneOf: [{ $ref: '#/components/schemas/QuestionLevel' }, { type: 'null' }] }
+        done: { type: integer, minimum: 0, description: Published lessons the student has finished. }
+        total: { type: integer, minimum: 0, description: The course's published lessons. }
+        upNext:
+          description: The `current` lesson, and `null` when every open lesson is done or none is open yet.
+          oneOf:
+            - type: object
+              required: [lessonId, lessonTitle, unitNo, unitTitle, lessonNo, lessonsInUnit]
+              additionalProperties: false
+              properties:
+                lessonId: { $ref: '#/components/schemas/Uuid' }
+                lessonTitle: { type: string }
+                unitNo: { type: integer, minimum: 1 }
+                unitTitle: { type: string }
+                lessonNo: { type: integer, minimum: 1 }
+                lessonsInUnit: { type: integer, minimum: 1 }
+            - type: 'null'
+
+    StudentCourse:
+      type: object
+      description: |
+        A course as the student sees it. Drafts are not in it, nor is a unit with
+        no published lesson, and neither is counted in any number.
+      required: [id, title, class, teacherName, level, done, total, units]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        title: { type: string }
+        class: { $ref: '#/components/schemas/PersonRef' }
+        teacherName: { type: string, description: The class's teacher. }
+        level: { oneOf: [{ $ref: '#/components/schemas/QuestionLevel' }, { type: 'null' }] }
+        done: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 0 }
+        units: { type: array, maxItems: 60, items: { $ref: '#/components/schemas/StudentCourseUnit' } }
+
+    StudentCourseUnit:
+      type: object
+      required: [id, no, title, state, lockReason, opensOn, done, total, lessons]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        no: { type: integer, minimum: 1, description: "Its place among the units the student sees, from 1." }
+        title: { type: string }
+        state: { $ref: '#/components/schemas/UnitState' }
+        lockReason:
+          description: Set exactly while the unit is `locked`. `after_unit` is the unit numbered one less.
+          oneOf: [{ $ref: '#/components/schemas/UnitLockReason' }, { type: 'null' }]
+        opensOn:
+          description: The day that opens the unit by itself, in the student's time zone. Set only for `on_date` and `pace`.
+          oneOf: [{ $ref: '#/components/schemas/LocalDate' }, { type: 'null' }]
+        done: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 1 }
+        lessons: { type: array, minItems: 1, items: { $ref: '#/components/schemas/StudentCourseLesson' } }
+
+    StudentCourseLesson:
+      type: object
+      description: A lesson's line in the student's course.
+      required: [id, kind, title, minutes, words, questions, state, isNew]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        kind: { $ref: '#/components/schemas/LessonKind' }
+        title: { type: string }
+        minutes: { type: [integer, 'null'], minimum: 1, maximum: 240 }
+        words: { type: [integer, 'null'], minimum: 0, description: "The words of a flashcards lesson's list; `null` for any other kind." }
+        questions: { type: [integer, 'null'], minimum: 0, description: "The questions of a test lesson's test; `null` for any other kind." }
+        state: { $ref: '#/components/schemas/LessonState' }
+        isNew: { type: boolean, description: "Published after the student had finished its unit, and not done yet." }
+
+    StudentLesson:
+      type: object
+      description: |
+        A lesson open to the student. Of `media`, `wordList` and `test` only the
+        one its kind uses is ever set.
+      required: [id, course, unit, lessonNo, lessonsInUnit, kind, title, minutes, body, media, wordList, test, done, next]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        course: { $ref: '#/components/schemas/PersonRef' }
+        unit:
+          type: object
+          required: [no, title]
+          additionalProperties: false
+          properties:
+            no: { type: integer, minimum: 1 }
+            title: { type: string }
+        lessonNo: { type: integer, minimum: 1 }
+        lessonsInUnit: { type: integer, minimum: 1 }
+        kind: { $ref: '#/components/schemas/LessonKind' }
+        title: { type: string }
+        minutes: { type: [integer, 'null'], minimum: 1, maximum: 240 }
+        body:
+          description: A reading's text, or the notes under a video or a recording. `getMediaUrl` signs the files it shows.
+          oneOf: [{ $ref: '#/components/schemas/SemanticContent' }, { type: 'null' }]
+          x-go-type: json.RawMessage
+          x-go-type-skip-optional-pointer: true
+        media:
+          description: The lesson's video or recording, which `getMediaUrl` signs.
+          oneOf:
+            - type: object
+              required: [assetId, kind]
+              additionalProperties: false
+              properties:
+                assetId: { $ref: '#/components/schemas/Uuid' }
+                kind: { type: string, enum: [video, audio] }
+            - type: 'null'
+        wordList:
+          oneOf:
+            - type: object
+              required: [id, words]
+              additionalProperties: false
+              properties:
+                id: { $ref: '#/components/schemas/Uuid' }
+                words: { type: integer, minimum: 0, maximum: 2000 }
+            - type: 'null'
+        test: { oneOf: [{ $ref: '#/components/schemas/StudentLessonTest' }, { type: 'null' }] }
+        done: { type: boolean }
+        next:
+          description: The lesson after this one in the course, whether it is open or not. `null` on the last.
+          oneOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }]
+
+    StudentLessonTest:
+      type: object
+      description: |
+        Where the student stands with a test lesson. Everything else about the
+        test is the assignment's, read and started as any other.
+      required: [assignmentId, status, score]
+      additionalProperties: false
+      properties:
+        assignmentId: { $ref: '#/components/schemas/Uuid' }
+        status:
+          type: string
+          enum: [not_started, in_progress, submitted, graded]
+          description: "`submitted` until every answer is marked."
+        score:
+          description: Present only once the student's result page shows it.
+          oneOf: [{ $ref: '#/components/schemas/AttemptScore' }, { type: 'null' }]
+
+    LessonCompleted:
+      type: object
+      description: The student's count in the course after the lesson, and the lesson that follows it.
+      required: [done, total, next]
+      additionalProperties: false
+      properties:
+        done: { type: integer, minimum: 1 }
+        total: { type: integer, minimum: 1 }
+        next: { oneOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }] }
+
+    CourseProgress:
+      type: object
+      description: |
+        How a course is going with the active students of the caller's classes that
+        have it, or of one of them. A student in two of the classes counts once.
+      required: [students, averageCompletion, currentUnitForMost, lastActivityAt, needAttention, lessons]
+      additionalProperties: false
+      properties:
+        students: { type: integer, minimum: 0 }
+        averageCompletion: { type: [integer, 'null'], minimum: 0, maximum: 100, description: As on `CourseSummary`. }
+        currentUnitForMost:
+          description: The unit that holds the current lesson of most students, the earlier one on a tie. `null` when no student has a current lesson.
+          oneOf:
+            - type: object
+              required: [no, title]
+              additionalProperties: false
+              properties:
+                no: { type: integer, minimum: 1 }
+                title: { type: string }
+            - type: 'null'
+        lastActivityAt: { type: [string, 'null'], format: date-time, description: When a student last finished one of its lessons. }
+        needAttention: { type: integer, minimum: 0, description: Students with a `CourseAttention` reason. }
+        lessons:
+          type: array
+          description: |
+            Each published lesson of the course, in the course's order, with how
+            many of `students` have finished it. A draft is not here.
+          items: { $ref: '#/components/schemas/CourseLessonProgress' }
+
+    CourseLessonProgress:
+      type: object
+      description: A published lesson of a course, and how many of the students counted in `CourseProgress` have finished it.
+      required: [id, done]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        done: { type: integer, minimum: 0 }
+
+    CourseAttention:
+      type: string
+      enum: [not_started, stuck, behind_pace]
+      description: |
+        Why a student of a course needs a look, the first that holds. None does
+        before the class starts, nor once every open lesson is done.
+
+        `not_started` — no lesson finished three days after the class started, or
+        after the student joined it.
+        `stuck` — the current lesson has been the same for three days or more.
+        `behind_pace` — with `unit_per_week`, the current lesson is in an earlier
+        unit than this week's.
+
+    CourseClassProgress:
+      type: object
+      description: |
+        A class of the caller's that has the course, with its own settings. The
+        last three figures are `null` for a caller without `people.students.read`.
+      required: [class, archived, startsOn, pace, students, averageCompletion, needAttention]
+      additionalProperties: false
+      properties:
+        class: { $ref: '#/components/schemas/PersonRef' }
+        archived: { type: boolean, description: Its students no longer find the course in Learn. }
+        startsOn: { $ref: '#/components/schemas/LocalDate' }
+        pace: { $ref: '#/components/schemas/CoursePace' }
+        students: { type: [integer, 'null'], minimum: 0 }
+        averageCompletion: { type: [integer, 'null'], minimum: 0, maximum: 100, description: "`null` too when the class has no student or the course no published lesson." }
+        needAttention: { type: [integer, 'null'], minimum: 0 }
+
+    CourseStudent:
+      type: object
+      description: How one student of a class stands with a course.
+      required: [student, done, total, lesson, reason, days, unitsBehind]
+      additionalProperties: false
+      properties:
+        student: { $ref: '#/components/schemas/PersonRef' }
+        done: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 0 }
+        lesson:
+          description: The current lesson, and `null` when there is none.
+          oneOf: [{ $ref: '#/components/schemas/PersonRef' }, { type: 'null' }]
+        reason: { oneOf: [{ $ref: '#/components/schemas/CourseAttention' }, { type: 'null' }] }
+        days:
+          type: [integer, 'null']
+          minimum: 0
+          description: Days since then for `not_started`, and days on the current lesson for the other two. `null` without a reason.
+        unitsBehind: { type: [integer, 'null'], minimum: 1, description: Set only for `behind_pace`. }
+
+    CoursePreview:
+      type: object
+      description: |
+        A course as a student finds it, with every published lesson open. A
+        lesson's content is `getCourseLesson`'s.
+      required: [id, title, level, total, units]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        title: { type: string }
+        level: { oneOf: [{ $ref: '#/components/schemas/QuestionLevel' }, { type: 'null' }] }
+        total: { type: integer, minimum: 0 }
+        units: { type: array, maxItems: 60, items: { $ref: '#/components/schemas/CoursePreviewUnit' } }
+
+    CoursePreviewUnit:
+      type: object
+      required: [id, no, title, lessons]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        no: { type: integer, minimum: 1 }
+        title: { type: string }
+        lessons: { type: array, minItems: 1, items: { $ref: '#/components/schemas/CoursePreviewLesson' } }
+
+    CoursePreviewLesson:
+      type: object
+      required: [id, kind, title, minutes, words, questions, test]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        kind: { $ref: '#/components/schemas/LessonKind' }
+        title: { type: string }
+        minutes: { type: [integer, 'null'], minimum: 1, maximum: 240 }
+        words: { type: [integer, 'null'], minimum: 0 }
+        questions: { type: [integer, 'null'], minimum: 0 }
+        test:
+          description: What `previewTest` opens for a test lesson. `null` for any other kind, and for a test with no current version.
+          oneOf:
+            - type: object
+              required: [id, version]
+              additionalProperties: false
+              properties:
+                id: { $ref: '#/components/schemas/Uuid' }
+                version: { type: integer, minimum: 1 }
+            - type: 'null'
+
+    # ------------------------------------------------------------- vocabulary
+
+    PartOfSpeech:
+      type: string
+      enum: [noun, verb, adjective, adverb, phrasal_verb]
+
+    WordBand:
+      type: string
+      enum: [not_started, learning, hard, mastered]
+      description: |
+        How a word is going with the students practising it, tested in this
+        order: `not_started`, none of them has graded it; `mastered`, 70% or
+        more know it; `hard`, at least three have graded it and half or more of
+        their last grades are Again or Hard; `learning`, the rest. A student
+        knows a word whose interval is at least seven days and whose last grade
+        was not Again.
+
+    WordListSummary:
+      type: object
+      description: A card on Vocabulary.
+      required: [id, name, level, wordCount, classes, masteredPercent, access, owner, sharedWith, updatedAt]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string }
+        level: { oneOf: [{ $ref: '#/components/schemas/QuestionLevel' }, { type: 'null' }] }
+        wordCount: { type: integer, minimum: 0, maximum: 2000 }
+        classes:
+          type: array
+          description: The caller's classes that have the list, by name. Another teacher's are not named.
+          items: { $ref: '#/components/schemas/PersonRef' }
+        masteredPercent:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 100
+          description: |
+            The average, over the active students of those classes, of the share of
+            the list's words each knows. `null` when no class has the list, when those
+            classes have no active student, when the list has no word, and for a
+            caller without `people.students.read`.
+        access: { $ref: '#/components/schemas/ContentAccess' }
+        owner: { $ref: '#/components/schemas/PersonRef' }
+        sharedWith: { type: integer, minimum: 0, description: Teachers holding a grant to the list. }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+
+    WordList:
+      type: object
+      description: A teacher's list of words, which classes practise as flashcards. Its words are read with `listWords`.
+      required: [id, name, level, description, wordCount, access, owner, sharedWith, createdAt, updatedAt]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        level: { oneOf: [{ $ref: '#/components/schemas/QuestionLevel' }, { type: 'null' }] }
+        description: { type: [string, 'null'], maxLength: 500 }
+        wordCount: { type: integer, minimum: 0, maximum: 2000 }
+        access: { $ref: '#/components/schemas/ContentAccess' }
+        owner: { $ref: '#/components/schemas/PersonRef' }
+        sharedWith:
+          type: integer
+          minimum: 0
+          description: Teachers holding a grant to the list; 0 for a caller who is not its owner and holds no `scope.all`.
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+
+    Word:
+      type: object
+      required: [id, term, partOfSpeech, meaning, example, audioAssetId, audio]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        term: { type: string, minLength: 1, maxLength: 120 }
+        partOfSpeech: { oneOf: [{ $ref: '#/components/schemas/PartOfSpeech' }, { type: 'null' }] }
+        meaning: { type: [string, 'null'], maxLength: 300 }
+        example: { type: [string, 'null'], maxLength: 500 }
+        audioAssetId:
+          type: [string, 'null']
+          format: uuid
+          description: The word's recording. A client reads the word with the browser's own voice when there is none.
+        audio:
+          oneOf: [{ $ref: '#/components/schemas/MediaAsset' }, { type: 'null' }]
+          description: |
+            The file of `audioAssetId`, for whoever can read the list, a shared one
+            included. `null` without a recording, and when the file can no longer be read.
+
+    WordRow:
+      type: object
+      description: |
+        A `Word` with how it is going with the active students of the caller's
+        classes that have the list. Both figures are `null` when no class has
+        the list, and for a caller without `people.students.read`.
+      required: [id, term, partOfSpeech, meaning, example, audioAssetId, audio, knownPercent, band]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        term: { type: string, minLength: 1, maxLength: 120 }
+        partOfSpeech: { oneOf: [{ $ref: '#/components/schemas/PartOfSpeech' }, { type: 'null' }] }
+        meaning: { type: [string, 'null'], maxLength: 300 }
+        example: { type: [string, 'null'], maxLength: 500 }
+        audioAssetId:
+          type: [string, 'null']
+          format: uuid
+          description: The word's recording. A client reads the word with the browser's own voice when there is none.
+        audio:
+          oneOf: [{ $ref: '#/components/schemas/MediaAsset' }, { type: 'null' }]
+          description: |
+            The file of `audioAssetId`, for whoever can read the list, a shared one
+            included. `null` without a recording, and when the file can no longer be read.
+        knownPercent: { type: [integer, 'null'], minimum: 0, maximum: 100 }
+        band: { oneOf: [{ $ref: '#/components/schemas/WordBand' }, { type: 'null' }] }
+
+    WordListStats:
+      type: object
+      description: |
+        How a list is going with the active students of the caller's classes that
+        have it, or of one of them. `bands` counts the list's words, and its four
+        figures add up to `wordCount`.
+      required: [studentsAssigned, studentsPractising, masteredPercent, wordCount, bands, hardestWord]
+      additionalProperties: false
+      properties:
+        studentsAssigned: { type: integer, minimum: 0 }
+        studentsPractising: { type: integer, minimum: 0, description: Those who have graded at least one of its words. }
+        masteredPercent: { type: [integer, 'null'], minimum: 0, maximum: 100, description: As on `WordListSummary`. }
+        wordCount: { type: integer, minimum: 0, maximum: 2000 }
+        bands:
+          type: object
+          required: [notStarted, learning, hard, mastered]
+          additionalProperties: false
+          properties:
+            notStarted: { type: integer, minimum: 0 }
+            learning: { type: integer, minimum: 0 }
+            hard: { type: integer, minimum: 0 }
+            mastered: { type: integer, minimum: 0 }
+        hardestWord:
+          description: |
+            The word most of these students last graded `again`, and how many did.
+            The first in the list's order when several tie, and `null` when there is none.
+          oneOf:
+            - type: object
+              required: [id, term, forgottenBy]
+              additionalProperties: false
+              properties:
+                id: { $ref: '#/components/schemas/Uuid' }
+                term: { type: string }
+                forgottenBy: { type: integer, minimum: 1 }
+            - type: 'null'
+
+    WordListClass:
+      type: object
+      description: |
+        A class of the caller's that has the list, with its own settings. The
+        last three figures are `null` for a caller without `people.students.read`.
+      required: [class, archived, newWordsPerDay, dailyReminder, students, practisedThisWeek, knownPercent]
+      additionalProperties: false
+      properties:
+        class: { $ref: '#/components/schemas/PersonRef' }
+        archived: { type: boolean, description: "An archived class keeps the list, and its students no longer practise it." }
+        newWordsPerDay: { type: integer, enum: [5, 10, 15, 20] }
+        dailyReminder: { type: boolean }
+        students: { type: [integer, 'null'], minimum: 0 }
+        practisedThisWeek:
+          type: [integer, 'null']
+          minimum: 0
+          description: Students with a practised day since Monday, in each one's own time zone.
+        knownPercent: { type: [integer, 'null'], minimum: 0, maximum: 100, description: "As `masteredPercent`, for this class. `null` too when the class has no student or the list no word." }
+
+    WordListStudent:
+      type: object
+      description: How one student of a class stands with a list.
+      required: [student, wordsMet, wordsKnown, lastPractisedOn, practisedThisWeek]
+      additionalProperties: false
+      properties:
+        student: { $ref: '#/components/schemas/PersonRef' }
+        wordsMet: { type: integer, minimum: 0, description: Words of the list the student has graded at least once. }
+        wordsKnown: { type: integer, minimum: 0 }
+        lastPractisedOn:
+          type: [string, 'null']
+          format: date
+          description: The last day the student graded a word of any list, in their own time zone; `null` when never.
+        practisedThisWeek: { type: boolean }
+
+    WordImportReason:
+      type: string
+      enum: [TERM_EMPTY, TERM_TOO_LONG, PART_OF_SPEECH_UNKNOWN, MEANING_TOO_LONG, EXAMPLE_TOO_LONG]
+
+    WordImportRow:
+      type: object
+      required: [row, term, partOfSpeech, meaning, outcome, reason]
+      additionalProperties: false
+      properties:
+        row: { type: integer, minimum: 1, description: "The line it sits on, counting from 1 and counting the header." }
+        term: { type: string, maxLength: 120, description: As read; cut at 120 characters on a refused row. }
+        partOfSpeech: { type: [string, 'null'], maxLength: 120, description: "A `PartOfSpeech`, or on a refused row the text that is not one." }
+        meaning: { type: [string, 'null'], maxLength: 300 }
+        outcome:
+          type: string
+          enum: [added, skipped, rejected]
+          description: '`skipped` is a word the list has already, or an earlier row has.'
+        reason: { oneOf: [{ $ref: '#/components/schemas/WordImportReason' }, { type: 'null' }], description: Set only on a rejected row. }
+
+    WordImportResult:
+      type: object
+      description: |
+        What an import did, or with `preview` would do. The three counts cover
+        every row. `rows` holds at most 100 of them in the file's order: every
+        rejected row up to that number, and then the first of the others.
+      required: [listId, added, skipped, rejected, rows, rowsTruncated]
+      additionalProperties: false
+      properties:
+        listId:
+          type: [string, 'null']
+          format: uuid
+          description: The list the words went into; `null` for the preview of a new list.
+        added: { type: integer, minimum: 0, maximum: 2000 }
+        skipped: { type: integer, minimum: 0, maximum: 2000 }
+        rejected: { type: integer, minimum: 0, maximum: 2000 }
+        rows:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/WordImportRow' }
+        rowsTruncated: { type: boolean, description: Some rows are not in `rows`. }
+
+    WordBulkResult:
+      type: object
+      description: What a bulk action did, word by word.
+      required: [done, failed]
+      additionalProperties: false
+      properties:
+        done: { type: integer, minimum: 0, maximum: 200 }
+        failed:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            required: [wordId, reason]
+            additionalProperties: false
+            properties:
+              wordId: { $ref: '#/components/schemas/Uuid' }
+              reason:
+                type: string
+                enum: [not_in_list, already_in_target, target_full]
+                description: '`not_in_list` — the list does not hold it. The other two are a move the target list refused.'
+
+    Flashcard:
+      type: object
+      description: |
+        A word as a student practises it. Nothing here tells what other students
+        know, whose list it is or who else has it.
+      required: [wordId, term, partOfSpeech, meaning, example, audioAssetId, isNew, intervals]
+      additionalProperties: false
+      properties:
+        wordId: { $ref: '#/components/schemas/Uuid' }
+        term: { type: string, minLength: 1, maxLength: 120 }
+        partOfSpeech: { oneOf: [{ $ref: '#/components/schemas/PartOfSpeech' }, { type: 'null' }] }
+        meaning: { type: [string, 'null'], maxLength: 300 }
+        example: { type: [string, 'null'], maxLength: 500 }
+        audioAssetId:
+          type: [string, 'null']
+          format: uuid
+          description: |
+            The word's recording, for `getMediaUrl`. A client reads the word with the
+            browser's own voice when there is none.
+        isNew: { type: boolean, description: The student has never graded it. }
+        intervals: { $ref: '#/components/schemas/FlashcardIntervals' }
+
+    FlashcardIntervals:
+      type: object
+      description: |
+        In how many days the card comes back after each grade. After `again` it
+        comes back within the session, a minute later.
+      required: [hard, good, easy]
+      additionalProperties: false
+      properties:
+        hard: { type: integer, minimum: 1, maximum: 365 }
+        good: { type: integer, minimum: 1, maximum: 365 }
+        easy: { type: integer, minimum: 1, maximum: 365 }
+
+    FlashcardGrade:
+      type: string
+      enum: [again, hard, good, easy]
+      description: How well the student remembered the word.
+
+    FlashcardsHome:
+      type: object
+      description: |
+        What the student has to practise, over the lists their active classes
+        have. A day is the student's own, in their time zone.
+      required: [dueToday, minutes, nextDue, lists, streak]
+      additionalProperties: false
+      properties:
+        dueToday:
+          type: object
+          required: [total, review, new]
+          additionalProperties: false
+          properties:
+            total: { type: integer, minimum: 0 }
+            review: { type: integer, minimum: 0, description: Words met before that are due before the day ends. }
+            new: { type: integer, minimum: 0, description: What is left of today's new words. }
+        minutes: { type: integer, minimum: 0, description: "About how long today's words take, at 20 seconds each." }
+        nextDue:
+          description: The next day with words due. Set only when nothing is due today and some word will be.
+          oneOf:
+            - type: object
+              required: ['on', count]
+              additionalProperties: false
+              properties:
+                'on': { $ref: '#/components/schemas/LocalDate' }
+                count: { type: integer, minimum: 1 }
+            - type: 'null'
+        lists:
+          type: array
+          description: One entry for each list of each class, by class and then by list.
+          items: { $ref: '#/components/schemas/FlashcardList' }
+        streak:
+          type: object
+          required: [current, week]
+          additionalProperties: false
+          properties:
+            current: { type: integer, minimum: 0, description: "Days practised in a row, ending today or yesterday." }
+            week:
+              type: array
+              minItems: 7
+              maxItems: 7
+              description: This week, Monday to Sunday.
+              items:
+                type: object
+                required: [date, practised]
+                additionalProperties: false
+                properties:
+                  date: { $ref: '#/components/schemas/LocalDate' }
+                  practised: { type: boolean }
+
+    FlashcardList:
+      type: object
+      description: A list one of the student's classes has. A list two classes have is there twice with the same figures.
+      required: [id, name, class, words, known, due]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string }
+        class: { $ref: '#/components/schemas/PersonRef' }
+        words: { type: integer, minimum: 0, maximum: 2000 }
+        known: { type: integer, minimum: 0, description: The words whose interval is at least seven days and whose last grade was not `again`. }
+        due: { type: integer, minimum: 0, description: "Today's words of this list, met and new together." }
+
+    FlashcardSession:
+      type: object
+      required: [cards, remaining]
+      additionalProperties: false
+      properties:
+        cards:
+          type: array
+          maxItems: 50
+          description: The words met before first, the longest due first; then the new ones in their list's order.
+          items: { $ref: '#/components/schemas/Flashcard' }
+        remaining: { type: integer, minimum: 0, description: Words to practise now that did not fit in `cards`. }
+
+    FlashcardReviewed:
+      type: object
+      description: When a graded word comes back.
+      required: [dueAt, intervalDays, known]
+      additionalProperties: false
+      properties:
+        dueAt: { $ref: '#/components/schemas/Timestamp' }
+        intervalDays: { type: integer, minimum: 0, maximum: 365, description: 0 after `again`. }
+        known: { type: boolean }
 
     # ---------------------------------------------------------- question sets
 
@@ -12753,7 +13886,1438 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  # ============================================================= teacher/vocabulary
+
+  /teacher/word-lists:
+    get:
+      operationId: listWordLists
+      x-resource-list: word-list
+      x-permission: content.questions.write
+      tags: [teacher-vocabulary]
+      summary: The word lists of the caller's own
+      description: |
+        The lists the caller owns, most recently changed first. Lists other teachers
+        shared with the caller are in `listSharedWithMe`.
+      parameters:
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/Page'
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 24 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageInfo'
+                  - type: object
+                    required: [items]
+                    properties:
+                      items: { type: array, items: { $ref: '#/components/schemas/WordListSummary' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: createWordList
+      x-permission: content.questions.write
+      tags: [teacher-vocabulary]
+      summary: Make an empty word list
+      description: |
+        Audited as `word_list.created`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120, description: Trimmed; 1 to 120 characters after trimming. }
+                level: { oneOf: [{ $ref: '#/components/schemas/QuestionLevel' }, { type: 'null' }] }
+                description: { type: [string, 'null'], maxLength: 500, description: Trimmed; empty is none. }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WordList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /teacher/word-lists/import:
+    post:
+      operationId: importNewWordList
+      x-permission: content.questions.write
+      tags: [teacher-vocabulary]
+      summary: Make a word list from a file or pasted text
+      description: |
+        Reads `file` or `text`, exactly one of them, and makes a list with the words
+        it holds, all or nothing. The columns are the word, its part of speech, its
+        meaning and an example, in that order; only the first is needed. A part of
+        speech is read in Vietnamese or in English. A word an earlier row has is
+        skipped, and a refused row is reported and left out. Cells are stored as
+        typed and never evaluated. At most 2,000 rows.
+
+        With `preview` the answer is the same and nothing is written. A client
+        shows it before it sends the same request without. An import that would add
+        no word makes no list and answers `listId: null`. Audited as
+        `word_list.imported`. Limited to 10 a minute per signed-in user.
+      x-max-body-bytes: 2113536
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name, firstRowIsHeader, preview]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                level: { $ref: '#/components/schemas/QuestionLevel' }
+                file: { type: string, format: binary, description: "CSV in UTF-8 or XLSX, at most 2 MiB." }
+                text: { type: string, maxLength: 400000, description: 'One word a line, its columns separated by tabs.' }
+                firstRowIsHeader: { type: boolean }
+                preview: { type: boolean, description: "Answer what the import would do, and write nothing." }
+      responses:
+        '200':
+          description: What it did, or with `preview` would do.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WordImportResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413':
+          description: '`WORD_IMPORT_TOO_LARGE` — over 2 MiB.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422': { $ref: '#/components/responses/WordImportRefused' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /teacher/word-lists/{id}:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    get:
+      operationId: getWordList
+      x-resource:
+        - { in: path, name: id, kind: word-list }
+      x-permission: content.questions.write
+      tags: [teacher-vocabulary]
+      summary: One word list
+      description: |
+        A list its owner, a grantee or `scope.all` can read.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WordList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateWordList
+      x-resource:
+        - { in: path, name: id, kind: word-list }
+      x-permission: content.questions.write
+      tags: [teacher-vocabulary]
+      summary: Change a list's name, level or description
+      description: |
+        For its owner or an edit grantee. Audited as `word_list.updated`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                level:
+                  oneOf: [{ $ref: '#/components/schemas/QuestionLevel' }, { type: 'null' }]
+                  description: '`null` removes it.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+                description:
+                  type: [string, 'null']
+                  maxLength: 500
+                  description: '`null` removes it.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WordList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/WordListReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: deleteWordList
+      x-resource:
+        - { in: path, name: id, kind: word-list }
+      x-permission: content.questions.write
+      tags: [teacher-vocabulary]
+      summary: Delete a word list
+      description: |
+        Owner only. The list and its words leave every page. Refused while a class
+        practises it or a lesson uses it. Audited as `word_list.deleted`.
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403':
+          description: '`SHARE_OWNER_ONLY` — the caller holds a grant, not the list.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            `WORD_LIST_IN_USE`. `details.classes` and `details.lessons` name the
+            classes and lessons the caller can read as `PersonRef[]`, and
+            `details.others` counts the rest.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /teacher/word-lists/{id}/copy:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    post:
+      operationId: copyWordList
+      x-resource:
+        - { in: path, name: id, kind: word-list }
+      x-permission: content.questions.write
+      tags: [teacher-vocabulary]
+      summary: Make a copy of a word list the caller can read
+      description: |
+        "Make a copy" (D4): a new list of the caller's with the same words, in
+        order. Recordings are shared by reference. Classes, what students have
+        practised and grants are not copied. The copy is named as
+        `duplicateTest` names its copies. Audited as `share.copied`.
+      responses:
+        '201':
+          description: Copied.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WordList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /teacher/word-lists/{id}/import:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    post:
+      operationId: importWords
+      x-resource:
+        - { in: path, name: id, kind: word-list }
+      x-permission: content.questions.write
+      tags: [teacher-vocabulary]
+      summary: Add words to a list from a file or pasted text
+      description: |
+        As `importNewWordList`, into a list the caller owns or may edit. A word the
+        list has already is skipped and never changed. New words go to the end, in
+        the file's order. Audited as `word_list.imported`.
+      x-max-body-bytes: 2113536
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [firstRowIsHeader, preview]
+              properties:
+                file: { type: string, format: binary, description: "CSV in UTF-8 or XLSX, at most 2 MiB." }
+                text: { type: string, maxLength: 400000, description: 'One word a line, its columns separated by tabs.' }
+                firstRowIsHeader: { type: boolean }
+                preview: { type: boolean, description: "Answer what the import would do, and write nothing." }
+      responses:
+        '200':
+          description: What it did, or with `preview` would do.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WordImportResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/WordListReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413':
+          description: '`WORD_IMPORT_TOO_LARGE` — over 2 MiB.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422': { $ref: '#/components/responses/WordImportRefused' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /teacher/word-lists/{id}/words:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    get:
+      operationId: listWords
+      x-resource:
+        - { in: path, name: id, kind: word-list }
+      x-resource-list: word
+      x-permission: content.questions.write
+      tags: [teacher-vocabulary]
+      summary: A page of a list's words
+      description: |
+        In the list's order. `band` keeps the words in that band, and `total` counts them.
+      parameters:
+        - $ref: '#/components/parameters/Query'
+        - name: band
+          in: query
+          required: false
+          description: Needs `people.students.read`; without it the operation answers 403.
+          schema: { $ref: '#/components/schemas/WordBand' }
+        - $ref: '#/components/parameters/Page'
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageInfo'
+                  - type: object
+                    required: [items]
+                    properties:
+                      items: { type: array, items: { $ref: '#/components/schemas/WordRow' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: addWord
+      x-resource:
+        - { in: path, name: id, kind: word-list }
+        - { in: body, name: /audioAssetId, kind: media }
+      x-permission: content.questions.write
+      tags: [teacher-vocabulary]
+      summary: Add a word to a list
+      description: |
+        For its owner or an edit grantee. The word goes to the end. Audited as
+        `word.created`.
+
+        `VALIDATION_FAILED` with `details.audioAssetId` — no such recording among the files the caller can read, or the file is not audio.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [term]
+              additionalProperties: false
+              properties:
+                term: { type: string, minLength: 1, maxLength: 120, description: Trimmed; 1 to 120 characters after trimming. }
+                partOfSpeech:
+                  oneOf: [{ $ref: '#/components/schemas/PartOfSpeech' }, { type: 'null' }]
+                meaning:
+                  type: [string, 'null']
+                  maxLength: 300
+                example:
+                  type: [string, 'null']
+                  maxLength: 500
+                audioAssetId:
+                  type: [string, 'null']
+                  format: uuid
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Word' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/WordListReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`WORD_EXISTS` — the list has this word already, whatever its letter case.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: '`WORD_LIST_FULL` — the list holds 2,000 words.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /teacher/word-lists/{id}/words/bulk:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    post:
+      operationId: bulkWords
+      x-resource:
+        - { in: path, name: id, kind: word-list }
+        - { in: body, name: /wordIds/-, kind: word }
+        - { in: body, name: /targetListId, kind: word-list }
+      x-permission: content.questions.write
+      tags: [teacher-vocabulary]
+      summary: Move, reset or delete some of a list's words
+      description: |
+        For its owner or an edit grantee. `move` needs `targetListId`, another list
+        of the same owner that the caller may edit; a word keeps what students know
+        of it. `reset_progress` makes students start the words again, only those of
+        the caller's classes that have the list. `delete` removes the words and what
+        students know of them. Audited as `word.moved`, `word.progress_reset` and
+        `word.deleted`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, wordIds]
+              additionalProperties: false
+              properties:
+                action: { type: string, enum: [move, reset_progress, delete] }
+                wordIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  uniqueItems: true
+                  items: { $ref: '#/components/schemas/Uuid' }
+                targetListId:
+                  type: string
+                  format: uuid
+                  description: For `move` alone.
+      responses:
+        '200':
+          description: Done; `failed` names the words left as they were.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WordBulkResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/WordListReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /teacher/words/{id}:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    patch:
+      operationId: updateWord
+      x-resource:
+        - { in: path, name: id, kind: word }
+        - { in: body, name: /audioAssetId, kind: media }
+      x-permission: content.questions.write
+      tags: [teacher-vocabulary]
+      summary: Change a word
+      description: |
+        For the owner of its list or an edit grantee. Audited as `word.updated`.
+
+        `VALIDATION_FAILED` with `details.audioAssetId` — no such recording among the files the caller can read, or the file is not audio.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                term: { type: string, minLength: 1, maxLength: 120, description: Trimmed; 1 to 120 characters after trimming. }
+                partOfSpeech:
+                  oneOf: [{ $ref: '#/components/schemas/PartOfSpeech' }, { type: 'null' }]
+                  description: '`null` removes it.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+                meaning:
+                  type: [string, 'null']
+                  maxLength: 300
+                  description: '`null` removes it.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+                example:
+                  type: [string, 'null']
+                  maxLength: 500
+                  description: '`null` removes it.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+                audioAssetId:
+                  type: [string, 'null']
+                  format: uuid
+                  description: '`null` removes it.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Word' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/WordListReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`WORD_EXISTS` — the list has this word already, whatever its letter case.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    delete:
+      operationId: deleteWord
+      x-resource:
+        - { in: path, name: id, kind: word }
+      x-permission: content.questions.write
+      tags: [teacher-vocabulary]
+      summary: Delete a word
+      description: |
+        For the owner of its list or an edit grantee. What students know of it goes with it. Audited as `word.deleted`.
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/WordListReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /teacher/word-lists/{id}/stats:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    get:
+      operationId: getWordListStats
+      x-resource:
+        - { in: path, name: id, kind: word-list }
+        - { in: query, name: classId, kind: class }
+      x-permission: people.students.read
+      tags: [teacher-vocabulary]
+      summary: How a list is going
+      description: |
+        For a list the caller can read, over the caller's own classes.
+      parameters:
+        - name: classId
+          in: query
+          required: false
+          description: One class alone. 404 when it is not one of the caller's classes that have the list.
+          schema: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WordListStats' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /teacher/word-lists/{id}/classes:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    get:
+      operationId: listWordListClasses
+      x-resource:
+        - { in: path, name: id, kind: word-list }
+      x-resource-list: class
+      x-permission: content.questions.write
+      tags: [teacher-vocabulary]
+      summary: The caller's classes that have a list
+      description: |
+        By name, archived classes last. Other teachers' classes are not here.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                additionalProperties: false
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/WordListClass' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: addWordListClasses
+      x-resource:
+        - { in: path, name: id, kind: word-list }
+        - { in: body, name: /classIds/-, kind: class }
+      x-permission: teaching.assignments.write
+      tags: [teacher-vocabulary]
+      summary: Give a list to classes
+      description: |
+        For anyone who can read the list, and for their own classes. Every class
+        named starts with the same settings. One that has the list already keeps its
+        own, and no other class changes. Either every class gets the list or none
+        does. Audited as `word_list.class_added`, once for each class that got it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [classIds, newWordsPerDay, dailyReminder]
+              additionalProperties: false
+              properties:
+                classIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  uniqueItems: true
+                  items: { $ref: '#/components/schemas/Uuid' }
+                newWordsPerDay: { type: integer, enum: [5, 10, 15, 20] }
+                dailyReminder: { type: boolean }
+      responses:
+        '200':
+          description: The named classes as they now are with the list, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                additionalProperties: false
+                properties:
+                  items: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/WordListClass' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`CLASS_ARCHIVED` — one of the classes is archived; restore it first.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /teacher/word-lists/{id}/classes/{classId}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - name: classId
+        in: path
+        required: true
+        description: One of the caller's classes that have the list. Any other answers 404.
+        schema: { $ref: '#/components/schemas/Uuid' }
+    patch:
+      operationId: updateWordListClass
+      x-resource:
+        - { in: path, name: id, kind: word-list }
+        - { in: path, name: classId, kind: class }
+      x-permission: teaching.assignments.write
+      tags: [teacher-vocabulary]
+      summary: Change how one class practises a list
+      description: |
+        For that class alone. Audited as `word_list.class_updated`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                newWordsPerDay: { type: integer, enum: [5, 10, 15, 20] }
+                dailyReminder: { type: boolean }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WordListClass' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: removeWordListClass
+      x-resource:
+        - { in: path, name: id, kind: word-list }
+        - { in: path, name: classId, kind: class }
+      x-permission: teaching.assignments.write
+      tags: [teacher-vocabulary]
+      summary: Take a list away from one class
+      description: |
+        Its students keep what they know of the words, and find it again if a class
+        of theirs gets the list later. Audited as `word_list.class_removed`.
+      responses:
+        '204': { description: Removed. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /teacher/word-lists/{id}/classes/{classId}/students:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - name: classId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Uuid' }
+    get:
+      operationId: listWordListStudents
+      x-resource:
+        - { in: path, name: id, kind: word-list }
+        - { in: path, name: classId, kind: class }
+      x-resource-list: student
+      x-permission: people.students.read
+      tags: [teacher-vocabulary]
+      summary: How a class's students stand with a list
+      description: |
+        The active students of one of the caller's classes that have the list: those
+        who have not practised this week first, then the one who practised longest
+        ago, then by name.
+        `q` matches the student's name, and `total` counts the matches.
+      parameters:
+        - $ref: '#/components/parameters/Query'
+        - name: practised
+          in: query
+          required: false
+          description: "`false` keeps the students who have not practised this week, `true` the others."
+          schema: { type: boolean }
+        - $ref: '#/components/parameters/Page'
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageInfo'
+                  - type: object
+                    required: [items]
+                    properties:
+                      items: { type: array, items: { $ref: '#/components/schemas/WordListStudent' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   # ================================================================ teacher/sharing
+
+  # ============================================================= teacher/courses
+
+  /teacher/courses:
+    get:
+      operationId: listCourses
+      x-resource-list: course
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: The courses of the caller's own
+      description: |
+        The courses the caller owns, most recently changed first. Courses other
+        teachers shared with the caller are in `listSharedWithMe`.
+      parameters:
+        - { name: status, in: query, required: false, schema: { $ref: '#/components/schemas/LearnStatus' } }
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/Page'
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 24 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageInfo'
+                  - type: object
+                    required: [items, counts]
+                    properties:
+                      items: { type: array, items: { $ref: '#/components/schemas/CourseSummary' } }
+                      counts: { $ref: '#/components/schemas/CourseCounts' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: createCourse
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Make an empty course
+      description: |
+        Made as a draft. Audited as `course.created`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              additionalProperties: false
+              properties:
+                title: { type: string, minLength: 1, maxLength: 160, description: Trimmed; 1 to 160 characters after trimming. }
+                level: { oneOf: [{ $ref: '#/components/schemas/QuestionLevel' }, { type: 'null' }] }
+                description: { type: [string, 'null'], maxLength: 500, description: Trimmed; empty is none. }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Course' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /teacher/courses/{id}:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    get:
+      operationId: getCourse
+      x-resource:
+        - { in: path, name: id, kind: course }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: One course with its units and lessons
+      description: |
+        A course its owner, a grantee or `scope.all` can read.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Course' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateCourse
+      x-resource:
+        - { in: path, name: id, kind: course }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Change a course's title, level or description
+      description: |
+        For its owner or an edit grantee. Audited as `course.updated`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                title: { type: string, minLength: 1, maxLength: 160 }
+                level:
+                  oneOf: [{ $ref: '#/components/schemas/QuestionLevel' }, { type: 'null' }]
+                  description: '`null` removes it.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+                description:
+                  type: [string, 'null']
+                  maxLength: 500
+                  description: '`null` removes it.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Course' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/CourseReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: deleteCourse
+      x-resource:
+        - { in: path, name: id, kind: course }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Delete a course
+      description: |
+        Owner only. The course and its lessons leave every page. Refused while a
+        class has it. Audited as `course.deleted`.
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403':
+          description: '`SHARE_OWNER_ONLY` — the caller holds a grant, not the course.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            `COURSE_ASSIGNED`. `details.classes` names the classes the caller can
+            read as `PersonRef[]`, and `details.others` counts the rest.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /teacher/courses/{id}/copy:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    post:
+      operationId: copyCourse
+      x-resource:
+        - { in: path, name: id, kind: course }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Make a copy of a course the caller can read
+      description: |
+        "Make a copy" (D4): a draft course of the caller's with the same units
+        and lessons, and a copy of every word list and test its lessons use, each
+        copied once. Files are shared by reference. Lessons keep their status,
+        except that a test lesson is a draft until its copied test, a draft too,
+        is published. Classes, progress and grants are not copied. The copies are
+        named as `duplicateTest` names its copies. Audited as `share.copied`, one
+        row for each copy.
+      responses:
+        '201':
+          description: Copied.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Course' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /teacher/courses/{id}/publish:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    post:
+      operationId: publishCourse
+      x-resource:
+        - { in: path, name: id, kind: course }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Publish a course, and its finished lessons with it
+      description: |
+        For its owner or an edit grantee. With `withFinishedDrafts` every draft
+        lesson whose `missing` is `null` is published too, all or nothing; the
+        others stay drafts. A published course stays published, so the same
+        request publishes lessons finished since. Audited as `course.published`,
+        and `course_lesson.published` for each lesson.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [withFinishedDrafts]
+              additionalProperties: false
+              properties:
+                withFinishedDrafts: { type: boolean }
+      responses:
+        '200':
+          description: Published.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Course' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/CourseReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: '`COURSE_HAS_NO_LESSON` — no lesson would be published, so nothing is.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /teacher/courses/{id}/classes:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    get:
+      operationId: listCourseClasses
+      x-resource:
+        - { in: path, name: id, kind: course }
+      x-resource-list: class
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: The caller's classes that have a course
+      description: |
+        By name, archived ones last. Other teachers' classes are not here.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                additionalProperties: false
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/CourseClassProgress' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: addCourseClasses
+      x-resource:
+        - { in: path, name: id, kind: course }
+        - { in: body, name: /classIds/-, kind: class }
+      x-permission: teaching.assignments.write
+      tags: [teacher-courses]
+      summary: Give a course to classes
+      description: |
+        For anyone who can read the course, and for their own classes. Every class
+        named starts on the same day at the same pace. One that has the course
+        already keeps its own, and no other class changes. Either every class gets
+        the course or none does.
+
+        Each published test lesson becomes an assignment of the caller's for their
+        classes that have the course. Audited as `course.class_added`, once for
+        each class that got it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [classIds, startsOn, pace]
+              additionalProperties: false
+              properties:
+                classIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  uniqueItems: true
+                  items: { $ref: '#/components/schemas/Uuid' }
+                startsOn: { $ref: '#/components/schemas/LocalDate' }
+                pace: { $ref: '#/components/schemas/CoursePace' }
+      responses:
+        '200':
+          description: The named classes as they now are with the course, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                additionalProperties: false
+                properties:
+                  items: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/CourseClass' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            `COURSE_NOT_PUBLISHED` — publish the course first; or `CLASS_ARCHIVED`
+            — one of the classes is archived; restore it first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /teacher/courses/{id}/classes/{classId}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - name: classId
+        in: path
+        required: true
+        description: One of the caller's classes that have the course. Any other answers 404.
+        schema: { $ref: '#/components/schemas/Uuid' }
+    patch:
+      operationId: updateCourseClass
+      x-resource:
+        - { in: path, name: id, kind: course }
+        - { in: path, name: classId, kind: class }
+      x-permission: teaching.assignments.write
+      tags: [teacher-courses]
+      summary: Change when one class starts a course, or its pace
+      description: |
+        For that class alone. A later start or a slower pace closes no unit that
+        the class has already been let into. Audited as `course.class_updated`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                startsOn: { $ref: '#/components/schemas/LocalDate' }
+                pace: { $ref: '#/components/schemas/CoursePace' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseClass' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: removeCourseClass
+      x-resource:
+        - { in: path, name: id, kind: course }
+        - { in: path, name: classId, kind: class }
+      x-permission: teaching.assignments.write
+      tags: [teacher-courses]
+      summary: Take a course away from one class
+      description: |
+        Its students keep what they finished, and find it again if a class of theirs
+        gets the course later. The class leaves the assignments of the course's test
+        lessons, and one left with no class is closed. Works after a share of the
+        course was revoked too. Audited as `course.class_removed`.
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /teacher/courses/{id}/classes/{classId}/students:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - name: classId
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Uuid' }
+    get:
+      operationId: listCourseStudents
+      x-resource:
+        - { in: path, name: id, kind: course }
+        - { in: path, name: classId, kind: class }
+      x-resource-list: student
+      x-permission: people.students.read
+      tags: [teacher-courses]
+      summary: How a class's students stand with a course
+      description: |
+        The active students of one of the caller's classes that have the course:
+        those with a reason to look first, the most days first, then by name.
+        `q` matches the student's name, and `total` counts the matches.
+      parameters:
+        - $ref: '#/components/parameters/Query'
+        - name: attention
+          in: query
+          required: false
+          description: "`true` keeps the students with a reason, `false` the others."
+          schema: { type: boolean }
+        - $ref: '#/components/parameters/Page'
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageInfo'
+                  - type: object
+                    required: [items]
+                    properties:
+                      items: { type: array, items: { $ref: '#/components/schemas/CourseStudent' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /teacher/courses/{id}/progress:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    get:
+      operationId: getCourseProgress
+      x-resource:
+        - { in: path, name: id, kind: course }
+        - { in: query, name: classId, kind: class }
+      x-permission: people.students.read
+      tags: [teacher-courses]
+      summary: How a course is going
+      description: |
+        For a course the caller can read, over the caller's own active classes.
+      parameters:
+        - name: classId
+          in: query
+          required: false
+          description: One class alone. 404 when it is not one of the caller's classes that have the course.
+          schema: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseProgress' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /teacher/courses/{id}/preview:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    get:
+      operationId: previewCourse
+      x-resource:
+        - { in: path, name: id, kind: course }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: A course as a student finds it
+      description: |
+        For anyone who can read the course, published or not. Its draft lessons
+        are left out.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CoursePreview' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /teacher/courses/{id}/outline:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    put:
+      operationId: saveCourseOutline
+      x-resource:
+        - { in: path, name: id, kind: course }
+        - { in: body, name: /units/-/id, kind: unit }
+        - { in: body, name: /units/-/lessonIds/-, kind: lesson }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Put the units and lessons in order
+      description: |
+        For its owner or an edit grantee. Orders the units, orders the lessons in
+        each, and moves lessons between units, all in one step. Every unit and
+        every lesson of the course is named exactly once. Audited as
+        `course.reordered`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [units]
+              additionalProperties: false
+              properties:
+                units:
+                  type: array
+                  maxItems: 60
+                  items:
+                    type: object
+                    required: [id, lessonIds]
+                    additionalProperties: false
+                    properties:
+                      id: { $ref: '#/components/schemas/Uuid' }
+                      lessonIds: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/Uuid' } }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Course' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/CourseReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422':
+          description: '`OUTLINE_MISMATCH` — a unit or a lesson is missing, named twice, or not of this course. The client reads the course again.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /teacher/courses/{id}/units:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    post:
+      operationId: addCourseUnit
+      x-resource:
+        - { in: path, name: id, kind: course }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Add a unit at the end
+      description: |
+        For the course's owner or an edit grantee. Audited as `course_unit.created`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, releaseRule]
+              additionalProperties: false
+              properties:
+                title: { type: string, minLength: 1, maxLength: 160 }
+                releaseRule: { $ref: '#/components/schemas/UnitReleaseRule' }
+                releaseOn:
+                  oneOf: [{ $ref: '#/components/schemas/LocalDate' }, { type: 'null' }]
+                  description: Needed with `on_date` and refused without it.
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseUnit' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/CourseReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/CourseFull' }
+
+  /teacher/units/{id}:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    patch:
+      operationId: updateCourseUnit
+      x-resource:
+        - { in: path, name: id, kind: unit }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Change a unit's title or when it opens
+      description: |
+        For the course's owner or an edit grantee. `releaseRule` and `releaseOn`
+        are checked together as they will be after the change; leaving `on_date`
+        clears the date. Audited as `course_unit.updated`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                title: { type: string, minLength: 1, maxLength: 160 }
+                releaseRule: { $ref: '#/components/schemas/UnitReleaseRule' }
+                releaseOn: { $ref: '#/components/schemas/LocalDate' }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseUnit' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/CourseReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: deleteCourseUnit
+      x-resource:
+        - { in: path, name: id, kind: unit }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Delete a unit with its lessons
+      description: |
+        For the course's owner or an edit grantee. What students finished in those
+        lessons goes with them. The assignments of its test lessons are closed and
+        stay as ordinary ones, with their papers. Audited as `course_unit.deleted`.
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/CourseReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /teacher/units/{id}/lessons:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    post:
+      operationId: addCourseLesson
+      x-resource:
+        - { in: path, name: id, kind: unit }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Add a lesson at the end of a unit
+      description: |
+        Made as a draft. For the course's owner or an edit grantee. Audited as `course_lesson.created`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, title]
+              additionalProperties: false
+              properties:
+                kind: { $ref: '#/components/schemas/LessonKind' }
+                title: { type: string, minLength: 1, maxLength: 160 }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseLesson' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/CourseReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/CourseFull' }
+
+  /teacher/lessons/{id}:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    get:
+      operationId: getCourseLesson
+      x-resource:
+        - { in: path, name: id, kind: lesson }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: One lesson
+      description: |
+        A lesson of a course its owner, a grantee or `scope.all` can read.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseLesson' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: updateCourseLesson
+      x-resource:
+        - { in: path, name: id, kind: lesson }
+        - { in: body, name: /mediaAssetId, kind: media }
+        - { in: body, name: /body/blocks/-/assetId, kind: media }
+        - { in: body, name: /wordListId, kind: word-list }
+        - { in: body, name: /testId, kind: test }
+        - { in: body, name: /unitId, kind: unit }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Change, publish, withdraw or move a lesson
+      description: |
+        For the course's owner or an edit grantee. One request saves what it names
+        and applies `status`, all or nothing. A field the lesson's kind does not use
+        is a validation error.
+
+        - A file, in `mediaAssetId` or in `body`, must be one the caller can read and
+          of the kind's own type. One they cannot read answers as a missing one.
+        - `wordListId` and `testId` must belong to the course's owner, also when an
+          edit grantee saves.
+        - `unitId` moves the lesson to the end of another unit of the same course.
+
+        Audited as `course_lesson.updated`, and as `course_lesson.published` or
+        `course_lesson.unpublished` when `status` changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                title: { type: string, minLength: 1, maxLength: 160 }
+                status: { $ref: '#/components/schemas/LearnStatus' }
+                body:
+                  oneOf: [{ $ref: '#/components/schemas/SemanticContent' }, { type: 'null' }]
+                  description: '`null` removes it.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+                minutes:
+                  type: [integer, 'null']
+                  minimum: 1
+                  maximum: 240
+                  description: '`null` goes back to the estimate.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+                mediaAssetId:
+                  oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }]
+                  description: '`null` removes it.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+                wordListId:
+                  oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }]
+                  description: '`null` removes it.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+                testId:
+                  oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }]
+                  description: '`null` removes it.'
+                  x-go-type: json.RawMessage
+                  x-go-type-skip-optional-pointer: true
+                unitId: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseLesson' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/CourseReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`TEST_NOT_PUBLISHED` — the test has no published version.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: |
+            `LESSON_INCOMPLETE` — it would be published without what its kind
+            needs, and `details.missing` is the `LessonMissing`.
+            `LESSON_REFERENCE_NOT_OWNED` — the word list or the test is not the
+            course owner's, or does not exist; `details.field` names the field.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    delete:
+      operationId: deleteCourseLesson
+      x-resource:
+        - { in: path, name: id, kind: lesson }
+      x-permission: content.tests.write
+      tags: [teacher-courses]
+      summary: Delete a lesson
+      description: |
+        For the course's owner or an edit grantee. What students finished goes with
+        it. The assignments of a test lesson are closed and stay as ordinary ones,
+        with their papers. Audited as `course_lesson.deleted`.
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/CourseReadOnly' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /teacher/directory/teachers:
     get:
@@ -12806,11 +15370,10 @@ paths:
         - { in: query, name: resourceId, kind: test }
       x-permission: content.share
       tags: [teacher-sharing]
-      summary: Who has access to a test or a set
+      summary: Who has access to a test, a set, a word list or a course
       description: |
         The share dialog's "People with access". For the owner and
-        `scope.all`. `resourceId` names a test or a question set, as `kind`
-        says; the isolation suite runs it once per kind.
+        `scope.all`. `resourceId` names what `kind` says; the isolation suite runs it once per kind.
       parameters:
         - name: kind
           in: query
@@ -12840,7 +15403,7 @@ paths:
         - { in: body, name: /granteeIds/-, kind: none }
       x-permission: content.share
       tags: [teacher-sharing]
-      summary: Share a test or a set with colleagues
+      summary: Share a test, a set, a word list or a course with colleagues
       description: |
         For the owner and `scope.all`; a recipient never shares further (D4).
         Grants each recipient that qualifies and skips the others with a
@@ -14240,8 +16803,8 @@ paths:
           in: query
           required: false
           description: |
-            `true` keeps only the files whose `questionCount` is zero. `false`
-            is the same as leaving it out. A file that only a published
+            `true` keeps only the files whose `questionCount`, `wordCount` and
+            `lessonCount` are all zero. `false` is the same as leaving it out. A file that only a published
             version or an empty group still holds is unused here, and
             `deleteMedia` still refuses it.
           schema: { type: boolean, default: false }
@@ -14296,7 +16859,7 @@ paths:
       operationId: uploadMedia
       x-permission: content.media.write
       tags: [teacher-media]
-      summary: Upload an audio or image asset
+      summary: Upload an audio, image or video asset
       description: |
         Upload goes **through the backend** in v1 — volume is low, and the
         backend must validate anyway. Presigned direct-to-R2 is the P1
@@ -14305,9 +16868,15 @@ paths:
 
         The file part is streamed to disk and never held in memory.
         Audio is mp3 or m4a, at most 50 MB and 5 minutes; an image is png,
-        jpg or webp, at most 10 MB (`MediaAsset`'s `x-media-limits`).
-        Validation order is the audio size → magic bytes → the image size →
-        duration, so an oversized upload is cut off before anything is parsed.
+        jpg or webp, at most 10 MB; a video is mp4, at most 95 MB and 30
+        minutes (`MediaAsset`'s `x-media-limits`). An mp4 file is a video when
+        it has a picture track, and audio when it has none. Validation order is
+        the transport size → magic bytes → the size of the kind → duration, so
+        an oversized upload is cut off before anything is parsed.
+
+        An mp4 may take 15 minutes to arrive. One upload larger than audio may
+        be is taken at a time; another answers `429 UPLOAD_BUSY`.
+
         **Never trusts the `Content-Type` header or the file extension**
         (§11.1): the type comes from sniffing, and the duration from probing
         the container. An image's pixel size is read from its header; an image
@@ -14322,7 +16891,7 @@ paths:
         Assets are immutable. Re-uploading the same file creates a new row with
         a new key; it never overwrites (§11.1). That is what lets a version
         snapshot reference an asset without copying the file.
-      x-max-body-bytes: 52559872
+      x-max-body-bytes: 99745792
       parameters:
         - name: defaultMaxPlays
           in: query
@@ -14331,7 +16900,8 @@ paths:
             The default play limit to store with the audio, as
             `LibraryAsset.defaultMaxPlays` reads it; `0` is unlimited. Left
             out, none is set. Audio only: sent with a file that turns out to
-            be an image, the upload is refused and nothing is stored.
+            be an image or a video, the upload is refused and nothing is
+            stored.
           schema: { type: integer, minimum: 0, maximum: 3 }
       requestBody:
         required: true
@@ -14367,17 +16937,31 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '413':
           description: |
-            `MEDIA_TOO_LARGE` — over 50 MB, or an image over 10 MB (§11.1).
-            The message names the limit that was passed.
+            `MEDIA_TOO_LARGE` — audio over 50 MB, an image over 10 MB or a
+            video over 95 MB (§11.1). The message names the limit that was
+            passed.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '415':
           description: |
-            `MEDIA_TYPE_UNSUPPORTED` (not mp3/m4a — §11.1 and §17.3),
-            `MEDIA_TOO_LONG` (over 5 minutes), or `MEDIA_UNREADABLE` (sniffed
+            `MEDIA_TYPE_UNSUPPORTED` (none of the types above — §11.1 and
+            §17.3), `MEDIA_TOO_LONG` (audio over 5 minutes, or a video over
+            30), or `MEDIA_UNREADABLE` (sniffed
             correctly but the duration could not be probed — rejected rather
             than stored with an unknown duration).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429':
+          description: |
+            `UPLOAD_BUSY` — the server is taking another large video. Nothing
+            was stored; the same upload may be sent again after `Retry-After`.
+          headers:
+            Retry-After:
+              required: true
+              description: Seconds until the caller may try again.
+              schema: { type: integer, minimum: 1 }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -14393,7 +16977,7 @@ paths:
       description: |
         Creates a new immutable file of the same kind, retaining the old owner's
         display name and default play limit. Repoints that owner's editable
-        questions and bank or draft-owned groups atomically. Published versions,
+        questions, bank or draft-owned groups, words and lessons atomically. Published versions,
         other owners' rows and import review documents retain the old live file.
         The old file leaves the library but remains readable and bindable.
 
@@ -14404,9 +16988,9 @@ paths:
         nothing restores it, and `previous.url` is the chance to download it.
         Missing, foreign, deleted and already replaced IDs answer the same 404
         before multipart bytes are read, after routing, authentication and header validation.
-        Audio is mp3 or m4a, at most 50 MB and 5 minutes; an image is png,
-        jpg or webp, at most 10 MB (MediaAsset's x-media-limits). Identification
-        and streamed validation match uploadMedia; kind is checked before storage.
+        The types and limits are uploadMedia's (MediaAsset's x-media-limits), and
+        so are identification, streamed validation, the time an mp4 may take and
+        `429 UPLOAD_BUSY`; kind is checked before storage.
         Quota is the old owner's: the library with the new file in it, and the
         old file only while something still uses it, so a replacement that
         published versions hold needs room for both files. Every changed group
@@ -14417,7 +17001,7 @@ paths:
         replacement whose response fails returns an internal error and retains
         the new object; retrying the old ID may answer 404. Failed storage
         compensation also returns an internal error, without public internal details.
-      x-max-body-bytes: 52559872
+      x-max-body-bytes: 99745792
       requestBody:
         required: true
         content:
@@ -14442,15 +17026,17 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '413':
           description: |
-            `MEDIA_TOO_LARGE` — over 50 MB, or an image over 10 MB (§11.1).
-            The message names the limit that was passed.
+            `MEDIA_TOO_LARGE` — audio over 50 MB, an image over 10 MB or a
+            video over 95 MB (§11.1). The message names the limit that was
+            passed.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '415':
           description: |
-            `MEDIA_TYPE_UNSUPPORTED` (not mp3/m4a — §11.1 and §17.3),
-            `MEDIA_TOO_LONG` (over 5 minutes), or `MEDIA_UNREADABLE` (sniffed
+            `MEDIA_TYPE_UNSUPPORTED` (none of the types above — §11.1 and
+            §17.3), `MEDIA_TOO_LONG` (audio over 5 minutes, or a video over
+            30), or `MEDIA_UNREADABLE` (sniffed
             correctly but the duration could not be probed — rejected rather
             than stored with an unknown duration). `MEDIA_KIND_MISMATCH` means
             the identified file differs from the old asset's kind.
@@ -14496,8 +17082,8 @@ paths:
       description: |
         Soft-deletes an unreferenced asset: it leaves the library at once and
         its object is removed from storage seven days after nothing uses it,
-        which `deleteMedia` has just checked for published versions and
-        independent groups. Nothing restores it; the answer's `url` is the
+        which `deleteMedia` has just checked for published versions,
+        independent groups, words and lessons. Nothing restores it; the answer's `url` is the
         chance to download it. A file a live question outside any group still
         attaches keeps counting toward the quota (`listMedia`'s
         `usage.heldBytes`) and is removed seven days after that stops.
@@ -14512,12 +17098,14 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: |
-            `MEDIA_REFERENCED` — a published version or independent question group still uses it (§8, §15).
+            `MEDIA_REFERENCED` — a published version, independent question group, word or lesson still uses it (§8, §15).
             `details.tests` names those versions as `ReferencingTest[]`,
             sorted by title then version (A-07). `details.groups` names protected
             draft/bank context as `ReferencingGroup[]`, sorted by title then ID.
-            `MEDIA_IN_USE_ELSEWHERE` — a live bank question or draft group of
-            another teacher uses it, through a copy or a share.
+            `details.words` names words as `ReferencingWord[]` and `details.lessons` lessons as `ReferencingLesson[]`;
+            each is absent when there are none.
+            `MEDIA_IN_USE_ELSEWHERE` — a live bank question, draft group, word or
+            lesson of another teacher uses it, through a copy or a share.
             `details.count` says how many; nothing of theirs is named.
           content:
             application/json:
@@ -14769,6 +17357,11 @@ paths:
         close, or `closeNow`, leaves every attempt in progress where it is, and
         an attempt whose deadline has already passed is over and is not
         revived. Each attempt moved is audited as `attempt.extended`.
+
+        An assignment with `courseLesson` follows its course: a change to the
+        version, the targets, the window, the mode, the duration, the attempts or
+        the shuffling is refused with `ASSIGNMENT_MANAGED_BY_COURSE`. Sending the
+        stored values passes, and every other field stays editable.
       requestBody:
         required: true
         content:
@@ -14789,7 +17382,8 @@ paths:
             attempt exists, so the mode cannot; `ASSIGNMENT_CLOSED` —
             the assignment is closed and the window would open it again, so it
             is reopened with `reopenAssignment`; `VERSION_LOCKED` — attempts
-            exist, so the version cannot be changed; or `TEST_NOT_PUBLISHED`.
+            exist, so the version cannot be changed; `TEST_NOT_PUBLISHED`; or
+            `ASSIGNMENT_MANAGED_BY_COURSE` — the course decides that field.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -19381,6 +21975,39 @@ paths:
         '501': { $ref: '#/components/responses/AiOff' }
         '503': { $ref: '#/components/responses/AiUnavailable' }
 
+  /teacher/ai/words/generate:
+    post:
+      operationId: generateWords
+      x-permission: ai.use
+      tags: [teacher-ai]
+      summary: Pick the words of a text worth learning
+      description: |
+        Picks the words a student at `level` needs to understand the text, in
+        the order the text uses them, each with its meaning and a new example
+        sentence. Reads nothing stored and writes nothing: the teacher adds
+        the ones they keep with `addWord`, which answers `409 WORD_EXISTS`
+        for a word the list has. Only the text and the settings of the request
+        are sent to the provider.
+
+        Reserves the call's ceiling before it reaches the provider and settles
+        what the provider billed after; `usage` says what it cost.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiWordsRequest' }
+      responses:
+        '200':
+          description: At most `count` words, no word twice; fewer when the text has fewer or the provider's answer held some that could not be used.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiWordsResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '402': { $ref: '#/components/responses/AiCreditsExhausted' }
+        '403': { $ref: '#/components/responses/AiNotAllowed' }
+        '501': { $ref: '#/components/responses/AiOff' }
+        '503': { $ref: '#/components/responses/AiUnavailable' }
+
   /teacher/ai/attempts/{attemptId}/answers/{questionId}/score-suggestion:
     parameters:
       - { name: attemptId, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
@@ -19813,6 +22440,9 @@ paths:
             `MAINTENANCE_SCHEDULED` — a new attempt would run into a maintenance
             window. `details.startsAt` and `details.endsAt` name it. Resuming an
             attempt never answers this.
+
+            `LESSON_LOCKED` — the assignment is a course's test lesson and the
+            lesson is not open to the student yet. Resuming never answers this.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -20205,6 +22835,188 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /app/flashcards:
+    get:
+      operationId: getFlashcards
+      x-permission: learning.take_tests
+      tags: [student-flashcards]
+      summary: What the student has to practise
+      description: |
+        Over the lists of the active classes the student is in. New words arrive at
+        the class's daily number, in the list's order. With one list in two classes
+        the larger number counts, not the sum. Words met before are never capped.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlashcardsHome' }
+
+  /app/flashcards/session:
+    get:
+      operationId: getFlashcardSession
+      x-resource:
+        - { in: query, name: listId, kind: word-list }
+        - { in: query, name: lessonId, kind: lesson }
+      x-permission: learning.take_tests
+      tags: [student-flashcards]
+      summary: The cards to practise now
+      description: |
+        At most 50, over every list of the student's unless one is named. Reading
+        writes nothing, so a card comes back until it is graded.
+      parameters:
+        - name: listId
+          in: query
+          required: false
+          description: This list alone. 404 unless a class of the student's has it.
+          schema: { $ref: '#/components/schemas/Uuid' }
+        - name: lessonId
+          in: query
+          required: false
+          description: |
+            The list of a flashcards lesson that is open to the student. The daily
+            number of new words does not hold there. Not together with `listId`.
+          schema: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlashcardSession' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /app/flashcards/reviews:
+    post:
+      operationId: reviewFlashcard
+      x-resource:
+        - { in: body, name: /wordId, kind: word }
+        - { in: body, name: /lessonId, kind: lesson }
+        - { in: body, name: /reviewId, kind: none }
+      x-permission: learning.take_tests
+      tags: [student-flashcards]
+      summary: Grade a word
+      description: |
+        The server works out when the word comes back; the client sends the grade
+        alone. The day counts as practised in the student's time zone.
+
+        `reviewId` is made by the client, one for each grade. Sending the same one
+        again answers as the first time and changes nothing, so a grade that may not
+        have arrived can be sent again.
+
+        With `lessonId`, the grade that leaves no word of the lesson's list ungraded
+        also completes the lesson.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reviewId, wordId, grade]
+              additionalProperties: false
+              properties:
+                reviewId: { $ref: '#/components/schemas/Uuid' }
+                wordId: { $ref: '#/components/schemas/Uuid' }
+                grade: { $ref: '#/components/schemas/FlashcardGrade' }
+                lessonId: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '200':
+          description: Graded, now or the first time this `reviewId` came.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlashcardReviewed' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /app/courses:
+    get:
+      operationId: listStudentCourses
+      x-permission: learning.take_tests
+      tags: [student-courses]
+      summary: The student's courses
+      description: |
+        The published courses of their active classes: those with lessons left
+        first, then by title.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                additionalProperties: false
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/StudentCourseCard' } }
+
+  /app/courses/{id}:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    get:
+      operationId: getStudentCourse
+      x-resource:
+        - { in: path, name: id, kind: course }
+      x-permission: learning.take_tests
+      tags: [student-courses]
+      summary: One course, and what of it is open
+      description: |
+        What has opened to a student stays open: a lesson published later, or a
+        start day moved later, closes nothing they had reached. 404 unless an
+        active class of theirs has the course and it is published.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StudentCourse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /app/lessons/{id}:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    get:
+      operationId: getStudentLesson
+      x-resource:
+        - { in: path, name: id, kind: lesson }
+      x-permission: learning.take_tests
+      tags: [student-courses]
+      summary: One lesson
+      description: |
+        Reading it changes nothing. 404 for a draft and for a lesson of a course
+        that `getStudentCourse` does not give the student.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StudentLesson' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/LessonLocked' }
+
+  /app/lessons/{id}/complete:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    post:
+      operationId: completeLesson
+      x-resource:
+        - { in: path, name: id, kind: lesson }
+      x-permission: learning.take_tests
+      tags: [student-courses]
+      summary: Mark a lesson as done
+      description: |
+        For a reading, a video or a recording; any other kind answers 400. A
+        flashcards lesson is done when each of its words has been graded once, and
+        a test lesson when the test is handed in. Doing it again changes nothing
+        and answers the same. Nothing takes it back.
+      responses:
+        '200':
+          description: Done, now or before.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LessonCompleted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/LessonLocked' }
+
   /app/media/{assetId}/url:
     parameters:
       - { name: assetId, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
@@ -20218,7 +23030,9 @@ paths:
       description: |
         10-minute signature, minted per request (§11.2). A student may only mint
         a URL for an asset reachable from an attempt they own — checked against
-        the version questions, not by asset id alone.
+        the version questions, not by asset id alone — or for the recording of
+        a word in a list one of their classes practises, or for what a lesson
+        open to them plays, shows or practises.
 
         The client fetches this **before** enabling the play button, never inside
         the click handler: iOS Safari requires `.play()` to run synchronously in
@@ -20763,8 +23577,8 @@ paths:
       tags: [me]
       summary: The caller's notification switches
       description: |
-        All five switches, whatever the caller's role. One the caller never
-        saved answers its default: `inApp` true and `email` false.
+        Every switch, whatever the caller's role. One the caller never saved
+        answers its default, as `NotificationEvent` gives it.
       responses:
         '200':
           description: OK
@@ -20778,7 +23592,7 @@ paths:
       tags: [me]
       summary: Replace the caller's notification switches
       description: |
-        Takes all five switches at once, each event exactly once and in any
+        Takes every switch at once, each event exactly once and in any
         order, and stores them for the caller. A client that draws only some
         of them sends the others back as it read them.
       requestBody:
@@ -20788,12 +23602,12 @@ paths:
             schema: { $ref: '#/components/schemas/NotificationPreferences' }
       responses:
         '200':
-          description: Saved. The five switches as stored.
+          description: Saved. The switches as stored.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/NotificationPreferences' }
         '400':
-          description: '`VALIDATION_FAILED`: an event is unknown, repeated or missing, or the body is not the five switches.'
+          description: '`VALIDATION_FAILED`: an event is unknown, repeated or missing, or the body is not the whole set.'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

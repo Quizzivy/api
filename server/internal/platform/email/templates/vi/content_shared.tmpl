@@ -4,7 +4,7 @@
 
 {{if .Params.FullName}}Chào {{.Params.FullName}},{{else}}Chào bạn,{{end}}
 
-{{.Params.SharerName}} đã chia sẻ {{if eq .Params.Kind "question_set"}}bộ câu hỏi{{else}}đề thi{{end}} {{.Params.Name}} với bạn. Bạn {{if eq .Params.Access "edit"}}có thể dùng và chỉnh sửa{{else}}có thể dùng nhưng không chỉnh sửa được{{end}} nội dung này.
+{{.Params.SharerName}} đã chia sẻ {{if eq .Params.Kind "question_set"}}bộ câu hỏi{{else if eq .Params.Kind "word_list"}}danh sách từ{{else if eq .Params.Kind "course"}}khoá học{{else}}đề thi{{end}} {{.Params.Name}} với bạn. Bạn {{if eq .Params.Access "edit"}}có thể dùng và chỉnh sửa{{else}}có thể dùng nhưng không chỉnh sửa được{{end}} nội dung này.
 {{with .Params.Message}}
 Lời nhắn: {{.}}
 {{end}}
@@ -22,7 +22,7 @@ Chọn loại email bạn muốn nhận:
 <body style="margin:0;padding:24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5">
 <p style="margin:0 0 24px;font-size:18px;font-weight:bold">{{.Org}}</p>
 <p>{{if .Params.FullName}}Chào {{.Params.FullName}},{{else}}Chào bạn,{{end}}</p>
-<p>{{.Params.SharerName}} đã chia sẻ {{if eq .Params.Kind "question_set"}}bộ câu hỏi{{else}}đề thi{{end}} {{.Params.Name}} với bạn. Bạn {{if eq .Params.Access "edit"}}có thể dùng và chỉnh sửa{{else}}có thể dùng nhưng không chỉnh sửa được{{end}} nội dung này.</p>
+<p>{{.Params.SharerName}} đã chia sẻ {{if eq .Params.Kind "question_set"}}bộ câu hỏi{{else if eq .Params.Kind "word_list"}}danh sách từ{{else if eq .Params.Kind "course"}}khoá học{{else}}đề thi{{end}} {{.Params.Name}} với bạn. Bạn {{if eq .Params.Access "edit"}}có thể dùng và chỉnh sửa{{else}}có thể dùng nhưng không chỉnh sửa được{{end}} nội dung này.</p>
 {{with .Params.Message}}<p>Lời nhắn: {{.}}</p>{{end}}
 <p>Nội dung nằm trong mục Được chia sẻ với tôi:</p>
 <p><a href="{{.Link}}">Mở mục Được chia sẻ với tôi</a></p>

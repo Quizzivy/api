@@ -110,6 +110,7 @@ func (l lastAttempt) apply(c *domain.StudentCard, showScore bool) {
 	c.LastAttemptID = l.id
 	c.LastSubmittedAt = l.submittedAt
 	finished := l.status != nil && *l.status != "in_progress"
+	c.Marked = finished && l.earned != nil && l.pending != nil && *l.pending == 0
 	if showScore && finished && l.earned != nil && l.total != nil && l.pending != nil {
 		c.Score = &domain.Score{Earned: *l.earned, Total: *l.total, PendingManual: *l.pending, Band: l.band}
 	}
@@ -148,7 +149,7 @@ func scanStudentCard(row pgx.Row) (domain.StudentCard, error) {
 // ForStudent returns the home screen's three sections.
 func (s *Postgres) ForStudent(ctx context.Context, studentID string, now time.Time) (domain.StudentSections, error) {
 	rows, err := s.Query(ctx, studentCardColumns+studentCardFrom+`
-	 WHERE a.published_at IS NOT NULL AND `+targeted+`
+	 WHERE a.published_at IS NOT NULL AND a.course_lesson_id IS NULL AND `+targeted+`
 	 ORDER BY `+schedule.CloseOf("o")+` ASC, a.id DESC`, studentID)
 	if err != nil {
 		return domain.StudentSections{}, fmt.Errorf("assignments: list for student: %w", err)
@@ -187,6 +188,8 @@ func (s *Postgres) StudentDetail(ctx context.Context, id, studentID string) (dom
 		oc        schedule.OverrideColumns
 		onLimit   string
 		maxPlays  *int
+		lesson    *string
+		course    *string
 	)
 
 	err := s.QueryRow(ctx, studentCardColumns+`,
@@ -197,7 +200,8 @@ func (s *Postgres) StudentDetail(ctx context.Context, id, studentID string) (dom
 	       a.integrity_max_focus_loss, a.integrity_on_limit_exceeded::text,
 	       a.integrity_min_away_ms,
 	       audio.has_audio, audio.has_shared_audio, audio.shows_transcript,
-	       audio.max_plays`+studentCardFrom+studentAudioSummary+`
+	       audio.max_plays, a.course_lesson_id::text,
+	       (SELECT u.course_id::text FROM app.course_lessons cl JOIN app.course_units u ON u.id = cl.unit_id WHERE cl.id = a.course_lesson_id)`+studentCardFrom+studentAudioSummary+`
 	 WHERE a.id = $2::uuid AND a.published_at IS NOT NULL AND `+targeted,
 		studentID, id).Scan(
 		&d.ID, &d.TestTitle, &d.ClassName, &d.ClassID, &d.ClassIDs,
@@ -212,7 +216,7 @@ func (s *Postgres) StudentDetail(ctx context.Context, id, studentID string) (dom
 		&d.Review.ShowScore, &d.Review.Release, &d.Review.ShowClassAverage, &d.StudentNote,
 		&d.Integrity.RequireFullscreen, &d.Integrity.BlockCopyPaste,
 		&d.Integrity.MaxFocusLoss, &onLimit, &d.Integrity.MinAwayMs,
-		&d.HasAudio, &d.HasSharedAudio, &d.ShowsTranscript, &maxPlays)
+		&d.HasAudio, &d.HasSharedAudio, &d.ShowsTranscript, &maxPlays, &lesson, &course)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.StudentDetail{}, domain.ErrForbidden
 	}
@@ -224,6 +228,9 @@ func (s *Postgres) StudentDetail(ctx context.Context, id, studentID string) (dom
 	l.apply(&d.StudentCard, showScore)
 	if d.HasAudio {
 		d.AudioMaxPlays = maxPlays
+	}
+	if lesson != nil && course != nil {
+		d.Lesson = &domain.StudentLesson{CourseID: *course, LessonID: *lesson}
 	}
 	return d, nil
 }

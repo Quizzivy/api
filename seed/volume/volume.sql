@@ -23,6 +23,9 @@
 --   3,000 class sessions with their registers (R8), from weekly series per class and term
 --   a year of daily activity (R5), 50,000 notifications (R4) and 20,000 messages (R7) in
 --     class channels, direct threads and colleague threads, with their read markers
+--   60 word lists of 50 words given to the classes, 120,000 word reviews and 100,000 days of
+--     practice; 12 courses of 60 units and 300 lessons followed by the classes, 50,000
+--     finished lessons and the papers handed in for their test lessons (R10)
 --
 -- Dates count from the day it runs: the current term began on the Monday fourteen weeks
 -- before this week's, so every run has the same shape, and Reports, the Gradebook's current
@@ -62,7 +65,8 @@ $$;
 
 -- A fixed id: kind and number. Kinds: 2 terms, 5 bank options, 7 draft sections, 8 draft
 -- members, 9 versions, 10 frozen sections, 11 frozen questions, 12 frozen options,
--- 15 attempt sessions, 16 series, 20 message client ids.
+-- 15 attempt sessions, 16 series, 20 message client ids, 23 words, 25 reviews, 27 units,
+-- 28 lessons.
 CREATE FUNCTION pg_temp.fid(kind int, n bigint) RETURNS uuid
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
   SELECT ('01960000-0000-7' || lpad(to_hex(kind), 3, '0') || '-8000-' || lpad(to_hex(n), 12, '0'))::uuid
@@ -70,7 +74,8 @@ $$;
 
 -- A time-ordered id: the row's moment as UUIDv7's 48-bit prefix, then kind and number.
 -- Kinds: 1 users, 3 classes, 4 questions, 6 tests, 13 assignments, 14 attempts, 17 class
--- sessions, 18 conversations, 19 messages, 21 notifications.
+-- sessions, 18 conversations, 19 messages, 21 notifications, 22 word lists, 24 flashcard
+-- assignments, 26 courses, 29 media.
 CREATE FUNCTION pg_temp.tid(at timestamptz, kind int, n bigint) RETURNS uuid
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
   SELECT (substr(h, 1, 8) || '-' || substr(h, 9, 4) || '-7' || lpad(to_hex(kind), 3, '0') || '-8000-'
@@ -1190,11 +1195,304 @@ SELECT s.id, 'assignment.due_soon', true, true, s.created_at + interval '2 days'
 UNION ALL
 SELECT f.id, 'summary.weekly', true, true, f.created_at + interval '30 days' FROM staff f WHERE f.n % 2 = 1;
 
+-- ------------------------------------------------------------------------------- learn
+-- Vocabulary and courses (R10). Sixty lists of fifty words: eight the Admin's, the rest the
+-- Teachers'. A teacher gives their lists to each of their classes, one every three weeks, and
+-- a student meets a list's words in order, ten a day of practice, the diligent further than
+-- the others. Twelve courses of five units of five lessons: the Admin's eight are shared with
+-- every teacher and followed by every class, the other four by their own teachers' classes. A
+-- student finishes a course's lessons in order, over their time in the class, and a test
+-- lesson by handing in its paper.
+
+-- practised: the 100,000 days on which a student practised, the last of them yesterday at
+-- the latest; nth counts a student's own.
+CREATE TEMP TABLE practised ON COMMIT DROP AS
+WITH chosen AS (
+  SELECT x.s, x.id AS student_id, d.d::date AS day
+    FROM span x
+    CROSS JOIN LATERAL generate_series(x.from_day, least(x.to_day, (SELECT today FROM k) - 1), interval '1 day') AS d(d)
+   ORDER BY pg_temp.r(x.s::bigint * 100000 + (d.d::date - date '2000-01-01'), 120) / x.diligence, x.s, d.d
+   LIMIT 100000
+)
+SELECT c.*, row_number() OVER (PARTITION BY c.s ORDER BY c.day)::int AS nth FROM chosen c;
+CREATE INDEX ON practised (s, nth);
+
+CREATE TEMP TABLE topic ON COMMIT DROP AS
+SELECT l::int, (l - 1)::int % 8 AS owner_n, x.noun, x.meaning,
+       (ARRAY['a1', 'a2', 'b1', 'b2'])[(l - 1)::int % 4 + 1] AS level,
+       pg_temp.vn(t0.d - 40 + (l::int - 1) / 8, '15:00') AS created_at
+  FROM t0 CROSS JOIN unnest(
+    ARRAY['house', 'garden', 'kitchen', 'street', 'market', 'school', 'teacher', 'student', 'lesson', 'book',
+          'story', 'letter', 'picture', 'song', 'film', 'game', 'team', 'friend', 'family', 'child',
+          'neighbour', 'doctor', 'nurse', 'farmer', 'driver', 'artist', 'writer', 'singer', 'dog', 'cat',
+          'bird', 'horse', 'fish', 'tree', 'flower', 'river', 'lake', 'mountain', 'beach', 'island',
+          'village', 'city', 'bridge', 'train', 'bus', 'boat', 'car', 'bicycle', 'journey', 'holiday',
+          'hotel', 'restaurant', 'meal', 'breakfast', 'cake', 'fruit', 'shirt', 'dress', 'phone', 'computer'],
+    ARRAY['ngôi nhà', 'khu vườn', 'nhà bếp', 'con phố', 'khu chợ', 'trường học', 'giáo viên', 'học sinh', 'bài học', 'quyển sách',
+          'câu chuyện', 'lá thư', 'bức tranh', 'bài hát', 'bộ phim', 'trò chơi', 'đội', 'người bạn', 'gia đình', 'đứa trẻ',
+          'người hàng xóm', 'bác sĩ', 'y tá', 'người nông dân', 'tài xế', 'hoạ sĩ', 'nhà văn', 'ca sĩ', 'con chó', 'con mèo',
+          'con chim', 'con ngựa', 'con cá', 'cái cây', 'bông hoa', 'dòng sông', 'hồ nước', 'ngọn núi', 'bãi biển', 'hòn đảo',
+          'ngôi làng', 'thành phố', 'cây cầu', 'đoàn tàu', 'xe buýt', 'con thuyền', 'ô tô', 'xe đạp', 'chuyến đi', 'kỳ nghỉ',
+          'khách sạn', 'nhà hàng', 'bữa ăn', 'bữa sáng', 'cái bánh', 'trái cây', 'áo sơ mi', 'chiếc váy', 'điện thoại', 'máy tính']
+  ) WITH ORDINALITY AS x(noun, meaning, l);
+
+INSERT INTO app.word_lists (id, owner_id, name, level, description, created_by, created_at, updated_at)
+SELECT pg_temp.tid(t.created_at, 22, t.l), f.id, 'Collocations: ' || t.noun, t.level,
+       'Fifty adjectives to use with "' || t.noun || '".', f.id, t.created_at, t.created_at
+  FROM topic t JOIN staff f ON f.n = t.owner_n;
+
+CREATE TEMP TABLE word ON COMMIT DROP AS
+SELECT t.l, (a.o - 1)::int AS ordinal, pg_temp.fid(23, t.l * 100 + a.o) AS id, pg_temp.tid(t.created_at, 22, t.l) AS list_id,
+       a.adjective || ' ' || t.noun AS term, t.meaning || ' ' || a.vi AS meaning, t.created_at, t.owner_n,
+       CASE WHEN a.o % 10 = 1 THEN pg_temp.tid(t.created_at, 29, t.l * 100 + a.o) END AS audio_id
+  FROM topic t CROSS JOIN unnest(
+    ARRAY['new', 'old', 'big', 'small', 'beautiful', 'ugly', 'good', 'bad', 'famous', 'strange',
+          'quiet', 'noisy', 'clean', 'dirty', 'expensive', 'cheap', 'young', 'happy', 'sad', 'friendly',
+          'dangerous', 'safe', 'interesting', 'boring', 'popular', 'ordinary', 'modern', 'traditional', 'local', 'foreign',
+          'lovely', 'terrible', 'perfect', 'special', 'simple', 'important', 'favourite', 'familiar', 'unusual', 'wonderful',
+          'tiny', 'huge', 'lucky', 'mysterious', 'peaceful', 'colourful', 'typical', 'unforgettable', 'remarkable', 'imaginary'],
+    ARRAY['mới', 'cũ', 'lớn', 'nhỏ', 'đẹp', 'xấu', 'tốt', 'tệ', 'nổi tiếng', 'kỳ lạ',
+          'yên tĩnh', 'ồn ào', 'sạch sẽ', 'bẩn', 'đắt tiền', 'rẻ', 'trẻ', 'vui vẻ', 'buồn', 'thân thiện',
+          'nguy hiểm', 'an toàn', 'thú vị', 'nhàm chán', 'được ưa chuộng', 'bình thường', 'hiện đại', 'truyền thống', 'địa phương', 'nước ngoài',
+          'đáng yêu', 'kinh khủng', 'hoàn hảo', 'đặc biệt', 'đơn giản', 'quan trọng', 'yêu thích', 'quen thuộc', 'khác thường', 'tuyệt vời',
+          'tí hon', 'khổng lồ', 'may mắn', 'bí ẩn', 'thanh bình', 'nhiều màu sắc', 'điển hình', 'khó quên', 'đáng chú ý', 'tưởng tượng']
+  ) WITH ORDINALITY AS a(adjective, vi, o);
+
+INSERT INTO app.media_assets (id, kind, storage_key, mime_type, bytes, duration_ms, original_filename, checksum_sha256,
+                              uploaded_by, owner_id, created_at)
+SELECT w.audio_id, 'audio', 'media/volume/word-' || w.l || '-' || w.ordinal || '.mp3', 'audio/mpeg', 24000, 1500,
+       replace(w.term, ' ', '-') || '.mp3', sha256(convert_to(w.audio_id::text, 'UTF8')), f.id, f.id, w.created_at
+  FROM word w JOIN staff f ON f.n = w.owner_n WHERE w.audio_id IS NOT NULL;
+
+INSERT INTO app.words (id, list_id, ordinal, term, part_of_speech, meaning, example, audio_asset_id, audio_asset_kind, created_at, updated_at)
+SELECT w.id, w.list_id, w.ordinal, w.term, 'noun', w.meaning, 'We talked about the ' || w.term || ' in class today.',
+       w.audio_id, CASE WHEN w.audio_id IS NOT NULL THEN 'audio'::app.media_kind END, w.created_at, w.created_at
+  FROM word w;
+
+CREATE TEMP TABLE deck ON COMMIT DROP AS
+SELECT x.*, pg_temp.vn(x.day, '17:00') AS assigned_at,
+       (row_number() OVER (ORDER BY x.c, x.l))::int AS n
+  FROM (
+    SELECT c.c, c.id AS class_id, c.teacher_id, t.l,
+           c.first_day + 21 * (row_number() OVER (PARTITION BY c.c ORDER BY t.l) - 1)::int AS day
+      FROM cls c JOIN topic t ON t.owner_n = c.teacher_n
+  ) x WHERE x.day < (SELECT today FROM k);
+
+INSERT INTO app.flashcard_assignments (id, word_list_id, class_id, new_words_per_day, daily_reminder, assigned_by, assigned_at)
+SELECT pg_temp.tid(d.assigned_at, 24, d.n), pg_temp.tid(t.created_at, 22, t.l), d.class_id,
+       (ARRAY[5, 10, 15, 20])[d.n % 4 + 1], d.n % 3 <> 0, d.teacher_id, d.assigned_at
+  FROM deck d JOIN topic t ON t.l = d.l;
+
+-- A word is met on one practised day and last reviewed on that day or a later one, more
+-- often a recent one. The schedule is the scheduler's (vocabulary/domain): three days, then
+-- each interval the last one times 2.5, and a forgotten word is due again in a minute.
+CREATE TEMP TABLE review ON COMMIT DROP AS
+WITH held AS (
+  SELECT m.s, m.student_id, d.l, min(greatest(d.day, (m.joined_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)) AS day
+    FROM mem m JOIN deck d ON d.c = m.c GROUP BY m.s, m.student_id, d.l
+), open AS (
+  SELECT h.*, x.lo, x.hi
+    FROM held h
+    CROSS JOIN LATERAL (SELECT min(p.nth) AS lo, max(p.nth) AS hi FROM practised p WHERE p.s = h.s AND p.day > h.day) x
+   WHERE x.lo IS NOT NULL
+), chosen AS (
+  SELECT o.s, o.student_id, w.id AS word_id, w.l * 100 + w.ordinal AS n, o.hi,
+         least(o.hi, o.lo + w.ordinal / 10) AS first_nth
+    FROM open o JOIN word w ON w.l = o.l JOIN st ON st.s = o.s
+   ORDER BY w.ordinal / 50.0 - 1.5 * st.diligence * (0.3 + 0.7 * pg_temp.r(o.s * 100 + o.l, 121)), o.s, w.id
+   LIMIT 120000
+), placed AS (
+  SELECT c.*, c.first_nth + floor((c.hi - c.first_nth) * pg_temp.r(c.s::bigint * 10000 + c.n, 122) ^ 0.3)::int AS last_nth,
+         pg_temp.r(c.s::bigint * 10000 + c.n, 123) AS luck
+    FROM chosen c
+), graded AS (
+  SELECT p.*, f.day AS first_day, g.day AS last_day,
+         CASE WHEN p.luck < 0.10 THEN 1 ELSE 3 END AS grade,
+         CASE WHEN p.luck < 0.10 THEN 0 ELSE 1 + least(5, (p.last_nth - p.first_nth) / 6) END AS repetitions
+    FROM placed p
+    JOIN practised f ON f.s = p.s AND f.nth = p.first_nth
+    JOIN practised g ON g.s = p.s AND g.nth = p.last_nth
+)
+SELECT g.*, (ARRAY[0, 3, 8, 20, 50, 125, 313])[g.repetitions + 1] AS interval_days,
+       pg_temp.vn(g.first_day, '20:00') + (g.n % 1200) * interval '1 second' AS first_at,
+       pg_temp.vn(g.last_day, '20:00') + (g.n % 1200 + CASE WHEN g.last_nth = g.first_nth THEN 0 ELSE 1 END) * interval '1 second' AS last_at
+  FROM graded g;
+
+INSERT INTO app.word_reviews (student_id, word_id, ease, interval_days, repetitions, lapses, due_at, last_grade, last_review_id,
+                              first_reviewed_at, last_reviewed_at)
+SELECT r.student_id, r.word_id, CASE WHEN r.grade = 1 THEN 2.30 ELSE 2.50 END, r.interval_days, r.repetitions,
+       CASE WHEN r.grade = 1 THEN 1 ELSE 0 END,
+       r.last_at + CASE WHEN r.grade = 1 THEN interval '1 minute' ELSE r.interval_days * interval '1 day' END,
+       r.grade, pg_temp.fid(25, r.s::bigint * 10000 + r.n), r.first_at, r.last_at
+  FROM review r;
+
+INSERT INTO app.practice_days (student_id, day, reviews)
+SELECT p.student_id, p.day, 5 + floor(30 * pg_temp.r(p.s * 2000 + p.nth, 124))::int + coalesce(x.reviewed, 0)
+  FROM practised p
+  LEFT JOIN (SELECT s, last_nth, count(*)::int AS reviewed FROM review GROUP BY s, last_nth) x ON x.s = p.s AND x.last_nth = p.nth;
+
+-- Courses. Course k is the Admin's up to 8, then teacher k - 8's. Every fourth opens all its
+-- units at once; the others each after the one before. A unit is a reading, a video, a
+-- listening lesson and flashcards, then a test in every other unit and a reading in the rest.
+CREATE TEMP TABLE course ON COMMIT DROP AS
+SELECT n, CASE WHEN n <= 8 THEN 0 ELSE n - 8 END AS owner_n, pg_temp.vn(t0.d - 30 + n, '11:00') AS created_at
+  FROM t0 CROSS JOIN generate_series(1, 12) AS n;
+ALTER TABLE course ADD COLUMN id uuid, ADD COLUMN owner_id uuid;
+UPDATE course k SET id = pg_temp.tid(k.created_at, 26, k.n), owner_id = f.id FROM staff f WHERE f.n = k.owner_n;
+
+INSERT INTO app.courses (id, owner_id, title, level, description, status, created_by, created_at, updated_at)
+SELECT k.id, k.owner_id,
+       (ARRAY['Everyday English', 'English for Travel', 'Reading Skills', 'Listening Skills', 'Grammar in Use', 'Writing Skills'])[(k.n - 1) % 6 + 1]
+         || ' ' || ((k.n - 1) / 6 + 1),
+       (ARRAY['a1', 'a2', 'b1', 'b2'])[(k.n - 1) % 4 + 1], 'Năm bài lớn, mỗi bài năm hoạt động.', 'published', k.owner_id, k.created_at, k.created_at
+  FROM course k;
+
+INSERT INTO app.content_shares (kind, course_id, grantee_id, access, granted_by, created_at, updated_at)
+SELECT 'course', k.id, f.id, 'use', k.owner_id, k.created_at + interval '1 hour', k.created_at + interval '1 hour'
+  FROM course k JOIN staff f ON f.n > 0 WHERE k.owner_n = 0;
+
+INSERT INTO app.course_units (id, course_id, ordinal, title, release_rule, created_at, updated_at)
+SELECT pg_temp.fid(27, k.n * 10 + u), k.id, u - 1, 'Unit ' || u, CASE WHEN u = 1 OR k.n % 4 = 0 THEN 'open' ELSE 'after_previous' END,
+       k.created_at, k.created_at
+  FROM course k CROSS JOIN generate_series(1, 5) AS u;
+
+CREATE TEMP TABLE lesson ON COMMIT DROP AS
+SELECT k.n AS course_n, k.id AS course_id, k.owner_id, k.owner_n, k.created_at, (u - 1) * 5 + o AS pos, u, o,
+       pg_temp.fid(28, k.n * 100 + (u - 1) * 5 + o) AS id,
+       CASE o WHEN 1 THEN 'reading' WHEN 2 THEN 'video' WHEN 3 THEN 'listening' WHEN 4 THEN 'flashcards'
+              ELSE CASE WHEN (k.n + u) % 2 = 0 THEN 'test' ELSE 'reading' END END AS kind
+  FROM course k CROSS JOIN generate_series(1, 5) AS u CROSS JOIN generate_series(1, 5) AS o;
+-- A test lesson's test is one that was out before the first class began: the teachers' first
+-- two each.
+ALTER TABLE lesson ADD COLUMN media_id uuid, ADD COLUMN l int, ADD COLUMN j int;
+UPDATE lesson SET media_id = CASE WHEN kind IN ('video', 'listening') THEN pg_temp.tid(created_at, 29, 10000 + course_n * 100 + pos) END,
+                  l = CASE WHEN kind = 'flashcards' THEN owner_n + 1 + 8 * ((course_n + u) % 7) END,
+                  j = CASE WHEN kind = 'test' THEN CASE WHEN owner_n = 0 THEN 1 + (course_n * 5 + u) % 14 ELSE owner_n + 7 * (u / 2 % 2) END END;
+
+INSERT INTO app.media_assets (id, kind, storage_key, mime_type, bytes, duration_ms, original_filename, checksum_sha256,
+                              uploaded_by, owner_id, created_at)
+SELECT x.media_id, (CASE x.kind WHEN 'video' THEN 'video' ELSE 'audio' END)::app.media_kind,
+       'media/volume/lesson-' || x.course_n || '-' || x.pos || CASE x.kind WHEN 'video' THEN '.mp4' ELSE '.mp3' END,
+       CASE x.kind WHEN 'video' THEN 'video/mp4' ELSE 'audio/mpeg' END, 4000000, 240000,
+       'unit-' || x.u || CASE x.kind WHEN 'video' THEN '.mp4' ELSE '.mp3' END,
+       sha256(convert_to(x.media_id::text, 'UTF8')), x.owner_id, x.owner_id, x.created_at
+  FROM lesson x WHERE x.media_id IS NOT NULL;
+
+INSERT INTO app.course_lessons (id, unit_id, ordinal, kind, title, status, published_at, minutes, body, media_asset_id, media_asset_kind,
+                                word_list_id, test_id, created_at, updated_at)
+SELECT x.id, pg_temp.fid(27, x.course_n * 10 + x.u), x.o - 1, x.kind, 'Lesson ' || x.pos, 'published', x.created_at, 10 + x.pos % 4 * 5,
+       CASE WHEN x.kind = 'reading' THEN jsonb_build_object('format', 'semantic_v1', 'blocks', (
+         SELECT jsonb_agg(jsonb_build_object('type', 'paragraph', 'content', jsonb_build_array(jsonb_build_object('type', 'text', 'marks', '[]'::jsonb,
+                  'text', 'Paragraph ' || b || '. The family moved to the village in the spring, and every morning they walked along the river to the market, where the farmers sold fruit, flowers and bread.'))) ORDER BY b)
+           FROM generate_series(1, 8) AS b)) END,
+       x.media_id, CASE x.kind WHEN 'video' THEN 'video' WHEN 'listening' THEN 'audio' END::app.media_kind,
+       pg_temp.tid(t.created_at, 22, t.l), test.id, x.created_at, x.created_at
+  FROM lesson x LEFT JOIN topic t ON t.l = x.l LEFT JOIN test ON test.j = x.j;
+
+-- A class starts a course every three weeks, in the courses' order.
+CREATE TEMP TABLE follow ON COMMIT DROP AS
+SELECT c.c, c.id AS class_id, c.teacher_id, c.teacher_n, k.n AS course_n, k.id AS course_id, c.last_day, c.archived_at,
+       c.first_day + 21 * ((k.n - 1) % 8) AS starts_on
+  FROM cls c JOIN course k ON k.owner_n IN (0, c.teacher_n);
+
+INSERT INTO app.course_classes (course_id, class_id, starts_on, pace, assigned_by, assigned_at)
+SELECT f.course_id, f.class_id, f.starts_on, CASE WHEN f.course_n % 3 = 0 THEN 'unit_per_week' ELSE 'self_paced' END,
+       f.teacher_id, pg_temp.vn(f.starts_on - 3, '10:00')
+  FROM follow f;
+
+-- How far each student went: the lessons nearest their own pace through the course, until
+-- 50,000 that are not tests are done. Each is finished on its share of the time from the
+-- course's start, or the student's own, to the end of their days.
+CREATE TEMP TABLE done ON COMMIT DROP AS
+WITH taking AS (
+  SELECT DISTINCT ON (m.s, f.course_n) m.s, m.student_id, f.course_n, f.teacher_id, x.diligence,
+         greatest(pg_temp.vn(f.starts_on, '16:00'), m.joined_at + interval '1 day') AS from_at,
+         pg_temp.vn(least(x.to_day, (SELECT today FROM k) - 1), '16:00') AS to_at
+    FROM mem m JOIN follow f ON f.c = m.c JOIN span x ON x.s = m.s
+   ORDER BY m.s, f.course_n, f.archived_at IS NOT NULL, f.starts_on, f.c
+), placed AS (
+  SELECT t.*, l.id AS lesson_id, l.kind, l.pos, l.pos / 25.0 - 1.3 * t.diligence * pg_temp.r(t.s * 100 + t.course_n, 125) AS far,
+         t.from_at + (t.to_at - t.from_at) * ((l.pos - 1 + pg_temp.r(t.s::bigint * 10000 + t.course_n * 100 + l.pos, 126)) / 25) AS at
+    FROM taking t JOIN lesson l ON l.course_n = t.course_n
+   WHERE t.to_at - t.from_at >= interval '35 days'
+)
+SELECT p.* FROM placed p
+ WHERE (p.far, p.s, p.lesson_id) <= (SELECT x.far, x.s, x.lesson_id FROM placed x WHERE x.kind <> 'test'
+                                      ORDER BY x.far, x.s, x.lesson_id OFFSET 49999 LIMIT 1);
+
+INSERT INTO app.lesson_progress (lesson_id, student_id, completed_at)
+SELECT lesson_id, student_id, at FROM done WHERE kind <> 'test';
+
+-- A test lesson is given as the product gives it: one assignment for each teacher whose
+-- classes follow the course, opened with the first of them, on the version then out, closing
+-- a year on and as often a year later as the course is still taken.
+CREATE TEMP TABLE given ON COMMIT DROP AS
+SELECT g.*, (row_number() OVER (ORDER BY g.lesson_id, g.teacher_id))::int + 10000 AS n, v.vid, v.id AS version_id, v.j AS test_j
+  FROM (SELECT l.id AS lesson_id, l.j, f.teacher_id, f.course_n, pg_temp.vn(min(f.starts_on) - 3, '10:00') AS opens_at
+          FROM lesson l JOIN follow f ON f.course_n = l.course_n WHERE l.kind = 'test'
+         GROUP BY l.id, l.j, f.teacher_id, f.course_n) g
+  CROSS JOIN LATERAL (SELECT v.vid, v.id, v.j FROM ver v WHERE v.j = g.j AND v.published_at <= g.opens_at ORDER BY v.v DESC LIMIT 1) v;
+ALTER TABLE given ADD COLUMN id uuid;
+UPDATE given SET id = pg_temp.tid(opens_at, 13, n);
+
+INSERT INTO app.assignments (id, test_id, test_version_id, opens_at, closes_at, duration_minutes, max_attempts, created_by,
+                             created_at, updated_at, published_at, course_lesson_id)
+SELECT g.id, t.id, g.version_id, g.opens_at,
+       g.opens_at + interval '365 days' * ceil(((SELECT today FROM k) + 30 - g.opens_at::date) / 365.0), 60, 1, g.teacher_id,
+       g.opens_at, g.opens_at, g.opens_at, g.lesson_id
+  FROM given g JOIN test t ON t.j = g.test_j;
+
+INSERT INTO app.assignment_classes (assignment_id, class_id)
+SELECT g.id, f.class_id FROM given g JOIN follow f ON f.course_n = g.course_n AND f.teacher_id = g.teacher_id;
+
+-- Its papers are marked papers of the same version, handed in again under another name.
+CREATE TEMP TABLE paper ON COMMIT DROP AS
+WITH marked AS (
+  SELECT a.vid, a.id, a.started_at, row_number() OVER (PARTITION BY a.vid ORDER BY a.n) - 1 AS rn, count(*) OVER (PARTITION BY a.vid) AS cnt
+    FROM att a WHERE a.status = 'graded' AND a.focus = 0
+)
+SELECT d.s, d.student_id, d.at, g.id AS assignment_id, g.teacher_id, o.id AS copied_id, o.started_at AS copied_at,
+       (row_number() OVER (ORDER BY d.at, d.s, d.lesson_id))::int + 100000 AS n
+  FROM done d
+  JOIN given g ON g.lesson_id = d.lesson_id AND g.teacher_id = d.teacher_id
+  JOIN marked o ON o.vid = g.vid AND o.rn = floor(pg_temp.r(d.s * 100 + d.pos, 127) * o.cnt)
+ WHERE d.kind = 'test';
+ALTER TABLE paper ADD COLUMN id uuid;
+UPDATE paper SET id = pg_temp.tid(at, 14, n);
+
+INSERT INTO app.attempts
+  (id, assignment_id, test_version_id, student_id, attempt_no, status, session_id, shuffle_seed, beacon_token_hash,
+   started_at, deadline_at, submitted_at, graded_at, score_earned, score_total, active_ms, active_reported_at)
+SELECT p.id, p.assignment_id, a.test_version_id, p.student_id, 1, 'graded', pg_temp.fid(15, p.n), p.n, sha256(convert_to(p.id::text, 'UTF8')),
+       p.at, p.at + interval '1 hour', p.at + (a.submitted_at - p.copied_at),
+       least(p.at + (a.graded_at - p.copied_at), (SELECT now_at FROM k)), a.score_earned, a.score_total, a.active_ms,
+       p.at + (a.submitted_at - p.copied_at)
+  FROM paper p JOIN app.attempts a ON a.id = p.copied_id;
+
+INSERT INTO app.attempt_answers
+  (attempt_id, question_id, payload, requires_manual, auto_score, manual_score, grader_comment, graded_by, graded_at, updated_at)
+SELECT p.id, x.question_id, x.payload, x.requires_manual, x.auto_score, x.manual_score, x.grader_comment,
+       CASE WHEN x.graded_by IS NOT NULL THEN p.teacher_id END,
+       CASE WHEN x.graded_at IS NOT NULL THEN least(p.at + (x.graded_at - p.copied_at), (SELECT now_at FROM k)) END,
+       least(p.at + (x.updated_at - p.copied_at), (SELECT now_at FROM k))
+  FROM paper p JOIN app.attempt_answers x ON x.attempt_id = p.copied_id;
+
+-- Practice and lessons are activity too.
+INSERT INTO app.user_activity_days (user_id, day)
+SELECT student_id, day FROM practised WHERE day >= (SELECT today FROM k) - 364
+UNION
+SELECT student_id, (at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date FROM done WHERE (at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= (SELECT today FROM k) - 364
+ON CONFLICT DO NOTHING;
+UPDATE app.users u SET last_active_at = greatest(u.last_active_at, x.at)
+  FROM (SELECT student_id, pg_temp.vn(max(day), '20:30') AS at FROM practised GROUP BY student_id) x
+ WHERE u.id = x.student_id;
+
 -- -------------------------------------------------------------------------------- checks
 -- Refuse the seed when a count falls outside its band, or a row breaks a rule the product
 -- keeps: attempts by members of a class the assignment reaches, scores that are the sum of
 -- their answers, focus_loss_count as the leaving rule counts it, flags as the rule sets them,
--- marks as T-R8.6 takes them, every member tied to their teacher.
+-- marks as T-R8.6 takes them, every member tied to their teacher, words met through a class
+-- and lessons finished in order.
 CREATE FUNCTION pg_temp.band(label text, got numeric, lo numeric, hi numeric) RETURNS text
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -1217,7 +1515,7 @@ $$;
 
 DO $$
 DECLARE
-  attempts numeric := (SELECT count(*) FROM app.attempts);
+  attempts numeric := (SELECT count(*) FROM app.attempts a JOIN app.assignments g ON g.id = a.assignment_id WHERE g.course_lesson_id IS NULL);
   lines text[] := ARRAY[]::text[];
 BEGIN
   lines := lines || pg_temp.band('admins', (SELECT count(*) FROM app.users u JOIN app.roles r ON r.id = u.role_id WHERE r.builtin_key = 'admin'), 1, 1);
@@ -1233,9 +1531,9 @@ BEGIN
     (SELECT count(*) FROM app.questions WHERE level IS NOT NULL AND skill IS NOT NULL AND deleted_at IS NULL), 600, 600);
   lines := lines || pg_temp.band('tests', (SELECT count(*) FROM app.tests WHERE status = 'published'), 60, 60);
   lines := lines || pg_temp.band('published versions', (SELECT count(*) FROM app.test_versions), 120, 120);
-  lines := lines || pg_temp.band('assignments', (SELECT count(*) FROM app.assignments), 900, 900);
+  lines := lines || pg_temp.band('assignments', (SELECT count(*) FROM app.assignments WHERE course_lesson_id IS NULL), 900, 900);
   lines := lines || pg_temp.band('% Test assignments',
-    (SELECT round(100.0 * count(*) FILTER (WHERE gradebook_category = 'test') / count(*), 1) FROM app.assignments), 68, 72);
+    (SELECT round(100.0 * count(*) FILTER (WHERE gradebook_category = 'test') / count(*), 1) FROM app.assignments WHERE course_lesson_id IS NULL), 68, 72);
   lines := lines || pg_temp.band('gradebook weights in use', (SELECT count(DISTINCT gradebook_weight) FROM app.assignments), 4, 101);
   lines := lines || pg_temp.band('flexible assignments', (SELECT count(*) FROM app.assignments WHERE mode = 'flexible'), 80, 200);
   lines := lines || pg_temp.band('attempts', attempts, 23500, 24500);
@@ -1249,11 +1547,22 @@ BEGIN
   lines := lines || pg_temp.band('sessions with a register',
     (SELECT count(*) FROM app.class_sessions s WHERE EXISTS (SELECT 1 FROM app.attendance_marks a WHERE a.session_id = s.id)), 2850, 3150);
   lines := lines || pg_temp.band('attendance marks', (SELECT count(*) FROM app.attendance_marks), 30000, 150000);
-  lines := lines || pg_temp.band('activity days', (SELECT count(*) FROM app.user_activity_days), 30000, 120000);
+  lines := lines || pg_temp.band('activity days', (SELECT count(*) FROM app.user_activity_days), 30000, 150000);
   lines := lines || pg_temp.band('days with activity', (SELECT count(DISTINCT day) FROM app.user_activity_days), 360, 366);
   lines := lines || pg_temp.band('notifications', (SELECT count(*) FROM app.notifications), 49000, 51000);
   lines := lines || pg_temp.band('messages', (SELECT count(*) FROM app.messages), 19000, 21000);
   lines := lines || pg_temp.band('thread kinds', (SELECT count(DISTINCT kind) FROM app.conversations), 3, 3);
+  lines := lines || pg_temp.band('word lists', (SELECT count(*) FROM app.word_lists), 60, 60);
+  lines := lines || pg_temp.band('words', (SELECT count(*) FROM app.words), 3000, 3000);
+  lines := lines || pg_temp.band('flashcard assignments', (SELECT count(*) FROM app.flashcard_assignments), 150, 200);
+  lines := lines || pg_temp.band('word reviews', (SELECT count(*) FROM app.word_reviews), 120000, 120000);
+  lines := lines || pg_temp.band('practice days', (SELECT count(*) FROM app.practice_days), 100000, 100000);
+  lines := lines || pg_temp.band('courses', (SELECT count(*) FROM app.courses), 12, 12);
+  lines := lines || pg_temp.band('units', (SELECT count(*) FROM app.course_units), 60, 60);
+  lines := lines || pg_temp.band('lessons', (SELECT count(*) FROM app.course_lessons), 300, 300);
+  lines := lines || pg_temp.band('course classes', (SELECT count(*) FROM app.course_classes), 200, 220);
+  lines := lines || pg_temp.band('finished lessons', (SELECT count(*) FROM app.lesson_progress), 50000, 50000);
+  lines := lines || pg_temp.band('papers of test lessons', (SELECT count(*) FROM app.attempts) - attempts, 3000, 9000);
 
   PERFORM pg_temp.none('attempt(s) by a student in no class the assignment reaches',
     (SELECT count(*) FROM app.attempts a
@@ -1299,8 +1608,34 @@ BEGIN
       WHERE NOT EXISTS (SELECT 1 FROM app.messaging_ties t WHERE t.staff_id = c.teacher_id AND t.student_id = m.user_id)));
   PERFORM pg_temp.none('assignment(s) closing on no day of a term (the Gradebook would not show them)',
     (SELECT count(*) FROM app.assignments a
-      WHERE NOT EXISTS (SELECT 1 FROM app.terms t
+      WHERE a.course_lesson_id IS NULL AND NOT EXISTS (SELECT 1 FROM app.terms t
                          WHERE (a.closes_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN t.starts_on AND t.ends_on)));
+  PERFORM pg_temp.none('word(s) reviewed by a student in no class that has the list',
+    (SELECT count(*) FROM app.word_reviews r JOIN app.words w ON w.id = r.word_id
+      WHERE NOT EXISTS (SELECT 1 FROM app.flashcard_assignments f JOIN app.class_members m ON m.class_id = f.class_id
+                         WHERE f.word_list_id = w.list_id AND m.user_id = r.student_id
+                           AND greatest(f.assigned_at, m.joined_at) <= r.first_reviewed_at)));
+  PERFORM pg_temp.none('word(s) last reviewed on a day without practice',
+    (SELECT count(*) FROM app.word_reviews r
+      WHERE r.last_reviewed_at > now()
+         OR NOT EXISTS (SELECT 1 FROM app.practice_days d
+                         WHERE d.student_id = r.student_id AND d.day = (r.last_reviewed_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)));
+  PERFORM pg_temp.none('published test lesson(s) not given to a teacher whose class has the course',
+    (SELECT count(*) FROM app.course_lessons l JOIN app.course_units u ON u.id = l.unit_id
+       JOIN app.course_classes cc ON cc.course_id = u.course_id JOIN app.classes c ON c.id = cc.class_id
+      WHERE l.kind = 'test' AND NOT EXISTS (
+        SELECT 1 FROM app.assignments a JOIN app.assignment_classes ac ON ac.assignment_id = a.id
+         WHERE a.course_lesson_id = l.id AND a.created_by = c.teacher_id AND ac.class_id = c.id AND a.closes_at > now())));
+  PERFORM pg_temp.none('finished lesson(s) with the one before not finished',
+    (WITH finished AS (
+       SELECT student_id, lesson_id FROM app.lesson_progress
+       UNION
+       SELECT a.student_id, g.course_lesson_id FROM app.attempts a JOIN app.assignments g ON g.id = a.assignment_id WHERE g.course_lesson_id IS NOT NULL
+     ), placed AS (
+       SELECT l.id, lag(l.id) OVER (PARTITION BY u.course_id ORDER BY u.ordinal, l.ordinal) AS before
+         FROM app.course_lessons l JOIN app.course_units u ON u.id = l.unit_id)
+     SELECT count(*) FROM finished f JOIN placed p ON p.id = f.lesson_id
+      WHERE p.before IS NOT NULL AND (f.student_id, p.before) NOT IN (SELECT student_id, lesson_id FROM finished)));
   PERFORM pg_temp.none('student(s) with an attempt who never signed in',
     (SELECT count(DISTINCT a.student_id) FROM app.attempts a JOIN app.users u ON u.id = a.student_id WHERE u.last_sign_in_at IS NULL));
 

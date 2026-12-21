@@ -57,7 +57,7 @@ func TestASearchMatchesTheSentenceInEitherLanguageWithoutAccents(t *testing.T) {
 
 func TestASearchMatchesOnlyTheActionsWhoseSentenceHoldsIt(t *testing.T) {
 	got := domain.MatchingActions("published")
-	want := []string{"assignment.published", "test.published"}
+	want := []string{"assignment.published", "course.published", "course_lesson.published", "test.published"}
 	if !slices.Equal(got, want) {
 		t.Errorf("\"published\" matches %v, want %v", got, want)
 	}

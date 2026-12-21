@@ -167,6 +167,7 @@ func TestEveryFeatureHasACategoryAndACeilingFromThePlan(t *testing.T) {
 		domain.FeatureCheck:       {domain.CategoryChecks, 300},
 		domain.FeatureInsights:    {domain.CategoryChecks, 60},
 		domain.FeatureCleanup:     {domain.CategoryChecks, 200},
+		domain.FeatureWords:       {domain.CategoryChecks, 20},
 	}
 	features := domain.Features()
 	if len(features) != len(want) {
@@ -185,7 +186,7 @@ func TestEveryFeatureHasACategoryAndACeilingFromThePlan(t *testing.T) {
 			t.Errorf("%s reserves more than a reservation may hold", f)
 		}
 	}
-	if domain.Feature("words").Known() || domain.Feature("words").Ceiling() != 0 || domain.Feature("words").Category() != "" {
+	if domain.Feature("horoscope").Known() || domain.Feature("horoscope").Ceiling() != 0 || domain.Feature("horoscope").Category() != "" {
 		t.Error("an unknown feature is known")
 	}
 	if got := domain.Categories(); !slices.Equal(got, []domain.Category{

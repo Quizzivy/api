@@ -79,6 +79,7 @@ var answers = map[string]string{
 	"insights":    `{"insights":[{"kind":"problem","title":"A question many missed","body":"Most papers missed the same point.","action":"review","questions":[]}]}`,
 	"duplicates":  `{"duplicates":[]}`,
 	"tags":        `{"tags":[]}`,
+	"words":       `{"words":[{"term":"breathe","partOfSpeech":"verb","level":"b1","meaning":"hít thở","example":"Open the window and breathe."},{"term":"make room for","partOfSpeech":"other","level":"b2","meaning":"nhường chỗ cho","example":"Make room for one more."}]}`,
 }
 
 func answerTo(req aiports.Request) json.RawMessage {

@@ -12,7 +12,7 @@ import (
 // MaterialiseDue writes the notifications UserID has earned by the passing of
 // time up to Now: an assignment that opened, a close a day or an hour away, a
 // close an hour away that students have not met, a result that a close
-// released. There is no timer behind it; it runs when the user reads their
+// released, an evening with flashcards due and none graded. There is no timer behind it; it runs when the user reads their
 // notifications, and at most once in every five minutes for one user in this
 // process. A moment older than seven days is not made up, a notification the
 // user already holds is left as it is, and one whose switch is off is not
@@ -38,7 +38,12 @@ func (s MaterialiseDueHandler) Handle(ctx context.Context, cmd MaterialiseDue) (
 		s.Throttle.Forget(cmd.UserID)
 		return 0, err
 	}
-	writable, refused := splitValid(due)
+	reminder, err := s.practiceReminder(ctx, cmd)
+	if err != nil {
+		s.Throttle.Forget(cmd.UserID)
+		return 0, err
+	}
+	writable, refused := splitValid(append(due, reminder...))
 	if len(writable) == 0 {
 		return 0, errors.Join(refused...)
 	}
@@ -48,6 +53,20 @@ func (s MaterialiseDueHandler) Handle(ctx context.Context, cmd MaterialiseDue) (
 		return 0, err
 	}
 	return written, errors.Join(refused...)
+}
+
+func (s MaterialiseDueHandler) practiceReminder(ctx context.Context, cmd MaterialiseDue) ([]domain.Notice, error) {
+	if s.Practice == nil {
+		return nil, nil
+	}
+	day, due, err := s.Practice.Waiting(ctx, cmd.UserID, cmd.Now)
+	if err != nil || due == 0 {
+		return nil, err
+	}
+	return []domain.Notice{{
+		UserID: cmd.UserID, Kind: domain.PracticeReminder, Params: domain.Practice{Count: due},
+		Target: &domain.Target{Route: domain.RouteFlashcards}, DedupeKey: domain.PracticeKey(cmd.UserID, day), Merge: domain.Replace,
+	}}, nil
 }
 
 func splitValid(notices []domain.Notice) ([]domain.Notice, []error) {

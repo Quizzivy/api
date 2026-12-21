@@ -9,6 +9,9 @@ DELETE /teacher/assignments/{id}/student-overrides/{studentId} teaching.attempts
 DELETE /teacher/classes/{id} teaching.classes.write
 DELETE /teacher/classes/{id}/join-code teaching.classes.write
 DELETE /teacher/classes/{id}/members/{userId} teaching.classes.write
+DELETE /teacher/courses/{id} content.tests.write
+DELETE /teacher/courses/{id}/classes/{classId} teaching.assignments.write
+DELETE /teacher/lessons/{id} content.tests.write
 DELETE /teacher/media/{id} content.media.write
 DELETE /teacher/question-groups/{id} content.questions.write | content.tests.write
 DELETE /teacher/question-sets/{id} content.questions.write
@@ -18,6 +21,10 @@ DELETE /teacher/shared-with-me/{shareId} workspace.teacher
 DELETE /teacher/shares/{shareId} content.share
 DELETE /teacher/tests/{id} content.tests.write
 DELETE /teacher/tests/{id}/versions/{version} content.tests.publish
+DELETE /teacher/units/{id} content.tests.write
+DELETE /teacher/word-lists/{id} content.questions.write
+DELETE /teacher/word-lists/{id}/classes/{classId} teaching.assignments.write
+DELETE /teacher/words/{id} content.questions.write
 GET /admin/ai/credits ai.credits.manage
 GET /admin/api-reference system.api_reference
 GET /admin/api-reference/openapi.json system.api_reference
@@ -42,7 +49,12 @@ GET /app/assignments/{id} learning.take_tests
 GET /app/attempts/{id} learning.take_tests
 GET /app/attempts/{id}/result learning.take_tests
 GET /app/classes learning.take_tests
+GET /app/courses learning.take_tests
+GET /app/courses/{id} learning.take_tests
+GET /app/flashcards learning.take_tests
+GET /app/flashcards/session learning.take_tests
 GET /app/grades learning.take_tests
+GET /app/lessons/{id} learning.take_tests
 GET /app/media/{assetId}/url learning.take_tests
 GET /app/messages/attachments/{id} learning.take_tests
 GET /app/messages/classes/{classId} learning.take_tests
@@ -71,6 +83,12 @@ GET /teacher/classes workspace.teacher
 GET /teacher/classes/{id} workspace.teacher
 GET /teacher/classes/{id}/join-code teaching.classes.write
 GET /teacher/classes/{id}/members people.students.read
+GET /teacher/courses content.tests.write
+GET /teacher/courses/{id} content.tests.write
+GET /teacher/courses/{id}/classes content.tests.write
+GET /teacher/courses/{id}/classes/{classId}/students people.students.read
+GET /teacher/courses/{id}/preview content.tests.write
+GET /teacher/courses/{id}/progress people.students.read
 GET /teacher/dashboard workspace.teacher
 GET /teacher/directory/teachers content.share
 GET /teacher/gradebook teaching.grading
@@ -83,6 +101,7 @@ GET /teacher/imports/{id} content.tests.write
 GET /teacher/imports/{id}/review content.tests.write
 GET /teacher/imports/{id}/source content.tests.write
 GET /teacher/imports/{id}/sources/{sourceId}/download content.tests.write
+GET /teacher/lessons/{id} content.tests.write
 GET /teacher/media workspace.teacher
 GET /teacher/messages/attachments/{id} workspace.teacher
 GET /teacher/messages/classes/{classId} workspace.teacher
@@ -109,6 +128,12 @@ GET /teacher/tests/{id} workspace.teacher
 GET /teacher/tests/{id}/preview workspace.teacher
 GET /teacher/tests/{id}/versions workspace.teacher
 GET /teacher/tests/{id}/versions/{version}/diff workspace.teacher
+GET /teacher/word-lists content.questions.write
+GET /teacher/word-lists/{id} content.questions.write
+GET /teacher/word-lists/{id}/classes content.questions.write
+GET /teacher/word-lists/{id}/classes/{classId}/students people.students.read
+GET /teacher/word-lists/{id}/stats people.students.read
+GET /teacher/word-lists/{id}/words content.questions.write
 PATCH /admin/ai/rules ai.credits.manage
 PATCH /admin/leads/{id} system.leads
 PATCH /admin/roles/{id} people.roles.manage
@@ -119,6 +144,9 @@ PATCH /me/preferences self
 PATCH /teacher/assignments/{id} teaching.assignments.write
 PATCH /teacher/attempts/{id}/note teaching.grading
 PATCH /teacher/classes/{id} teaching.classes.write
+PATCH /teacher/courses/{id} content.tests.write
+PATCH /teacher/courses/{id}/classes/{classId} teaching.assignments.write
+PATCH /teacher/lessons/{id} content.tests.write
 PATCH /teacher/media/{id} content.media.write
 PATCH /teacher/question-groups/{id}/archive content.questions.write
 PATCH /teacher/question-sets/{id} content.questions.write
@@ -129,6 +157,10 @@ PATCH /teacher/shares/{shareId} content.share
 PATCH /teacher/students/{id} people.students.create
 PATCH /teacher/tests/{id} content.tests.write
 PATCH /teacher/tests/{id}/questions/{questionId} content.tests.write
+PATCH /teacher/units/{id} content.tests.write
+PATCH /teacher/word-lists/{id} content.questions.write
+PATCH /teacher/word-lists/{id}/classes/{classId} teaching.assignments.write
+PATCH /teacher/words/{id} content.questions.write
 POST /admin/ai/credit-requests/{id}/approve ai.credits.manage
 POST /admin/ai/credit-requests/{id}/decline ai.credits.manage
 POST /admin/ai/credits/additions ai.credits.manage
@@ -157,6 +189,8 @@ POST /app/attempts/{id}/audio-play learning.take_tests
 POST /app/attempts/{id}/group-audio-play learning.take_tests
 POST /app/attempts/{id}/submit learning.take_tests
 POST /app/classes/join learning.take_tests
+POST /app/flashcards/reviews learning.take_tests
+POST /app/lessons/{id}/complete learning.take_tests
 POST /app/messages/classes/{classId}/read learning.take_tests
 POST /app/messages/teachers/{teacherId} learning.take_tests
 POST /app/messages/teachers/{teacherId}/read learning.take_tests
@@ -175,6 +209,7 @@ POST /teacher/ai/questions/{id}/distractors ai.use
 POST /teacher/ai/questions/{id}/explanation ai.use
 POST /teacher/ai/tests/{id}/check ai.use
 POST /teacher/ai/tests/{id}/variant ai.use
+POST /teacher/ai/words/generate ai.use
 POST /teacher/assignments teaching.assignments.write
 POST /teacher/assignments/{id}/duplicate teaching.assignments.write
 POST /teacher/assignments/{id}/extend teaching.assignments.write
@@ -189,6 +224,11 @@ POST /teacher/classes teaching.classes.write
 POST /teacher/classes/{id}/join-code teaching.classes.write
 POST /teacher/classes/{id}/members teaching.classes.write
 POST /teacher/classes/{id}/sessions teaching.classes.write
+POST /teacher/courses content.tests.write
+POST /teacher/courses/{id}/classes teaching.assignments.write
+POST /teacher/courses/{id}/copy content.tests.write
+POST /teacher/courses/{id}/publish content.tests.write
+POST /teacher/courses/{id}/units content.tests.write
 POST /teacher/imports content.tests.write
 POST /teacher/imports/{id}/cancel content.tests.write
 POST /teacher/imports/{id}/commit content.tests.write
@@ -227,6 +267,14 @@ POST /teacher/tests/{id}/question-copies content.tests.write
 POST /teacher/tests/{id}/questions/move content.tests.write
 POST /teacher/tests/{id}/versions/{version}/current content.tests.publish
 POST /teacher/tests/{id}/versions/{version}/draft content.tests.write
+POST /teacher/units/{id}/lessons content.tests.write
+POST /teacher/word-lists content.questions.write
+POST /teacher/word-lists/import content.questions.write
+POST /teacher/word-lists/{id}/classes teaching.assignments.write
+POST /teacher/word-lists/{id}/copy content.questions.write
+POST /teacher/word-lists/{id}/import content.questions.write
+POST /teacher/word-lists/{id}/words content.questions.write
+POST /teacher/word-lists/{id}/words/bulk content.questions.write
 PUT /admin/ai/teachers/{userId}/allowance ai.credits.manage
 PUT /admin/classes/{id}/teacher scope.all
 PUT /admin/roles/permissions people.roles.manage
@@ -235,6 +283,7 @@ PUT /admin/users/{id}/role people.roles.manage
 PUT /me/avatar self
 PUT /me/notification-preferences self
 PUT /teacher/assignments/{id}/student-overrides teaching.attempts.intervene
+PUT /teacher/courses/{id}/outline content.tests.write
 PUT /teacher/imports/{id}/review content.tests.write
 PUT /teacher/question-groups/{id} content.questions.write | content.tests.write
 PUT /teacher/sessions/{sessionId}/attendance teaching.attendance

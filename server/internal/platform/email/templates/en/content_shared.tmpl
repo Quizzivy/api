@@ -4,7 +4,7 @@
 
 {{if .Params.FullName}}Hello {{.Params.FullName}},{{else}}Hello,{{end}}
 
-{{.Params.SharerName}} shared the {{if eq .Params.Kind "question_set"}}question set{{else}}test{{end}} {{.Params.Name}} with you. You can {{if eq .Params.Access "edit"}}use and edit it{{else}}use it but not edit it{{end}}.
+{{.Params.SharerName}} shared the {{if eq .Params.Kind "question_set"}}question set{{else if eq .Params.Kind "word_list"}}word list{{else if eq .Params.Kind "course"}}course{{else}}test{{end}} {{.Params.Name}} with you. You can {{if eq .Params.Access "edit"}}use and edit it{{else}}use it but not edit it{{end}}.
 {{with .Params.Message}}
 Their message: {{.}}
 {{end}}
@@ -22,7 +22,7 @@ Change which emails you get:
 <body style="margin:0;padding:24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5">
 <p style="margin:0 0 24px;font-size:18px;font-weight:bold">{{.Org}}</p>
 <p>{{if .Params.FullName}}Hello {{.Params.FullName}},{{else}}Hello,{{end}}</p>
-<p>{{.Params.SharerName}} shared the {{if eq .Params.Kind "question_set"}}question set{{else}}test{{end}} {{.Params.Name}} with you. You can {{if eq .Params.Access "edit"}}use and edit it{{else}}use it but not edit it{{end}}.</p>
+<p>{{.Params.SharerName}} shared the {{if eq .Params.Kind "question_set"}}question set{{else if eq .Params.Kind "word_list"}}word list{{else if eq .Params.Kind "course"}}course{{else}}test{{end}} {{.Params.Name}} with you. You can {{if eq .Params.Access "edit"}}use and edit it{{else}}use it but not edit it{{end}}.</p>
 {{with .Params.Message}}<p>Their message: {{.}}</p>{{end}}
 <p>You will find it in Shared with me:</p>
 <p><a href="{{.Link}}">Open Shared with me</a></p>

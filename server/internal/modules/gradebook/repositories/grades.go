@@ -50,7 +50,7 @@ func chosen() string {
 		  SELECT at.id, at.assignment_id, at.submitted_at, at.graded_at, at.score_earned, at.score_total,
 		         a.review_show_score AND (a.review_release = 'on_submit' OR $3::timestamptz >= ` + schedule.CloseOf("o") + `) AS shows
 		    FROM app.attempts at
-		    JOIN app.assignments a ON a.id = at.assignment_id
+		    JOIN app.assignments a ON a.id = at.assignment_id AND a.course_lesson_id IS NULL
 		    ` + schedule.OverrideJoin("at.student_id") + `
 		   WHERE at.student_id = $1::uuid AND at.status IN ('submitted', 'timed_out', 'graded')
 		     AND ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM app.assignment_classes ac

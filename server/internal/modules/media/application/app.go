@@ -35,6 +35,13 @@ func (a *Application) WithImageProbe(images ports.ImageProbe) *Application {
 	return a
 }
 
+// WithVideoProbe sets what tells a video from audio; without one no upload is
+// a video.
+func (a *Application) WithVideoProbe(videos ports.VideoProbe) *Application {
+	a.service.WithVideoProbe(videos)
+	return a
+}
+
 // WithLimits sets where the usage limits are read: the library quota and the
 // centre's storage limit then come from them.
 func (a *Application) WithLimits(reader limits.Reader) *Application {
@@ -46,6 +53,13 @@ func (a *Application) WithLimits(reader limits.Reader) *Application {
 // value keeps the domain's default.
 func (a *Application) WithOwnerQuota(bytes int64) *Application {
 	a.service.WithOwnerQuota(bytes)
+	return a
+}
+
+// WithStudentReach adds a kind of content through which a student reaches an
+// asset, beside their own attempts.
+func (a *Application) WithStudentReach(reach ports.StudentReach) *Application {
+	a.service.Reach = append(a.service.Reach, reach)
 	return a
 }
 

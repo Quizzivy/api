@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"quizzivy/internal/modules/sharing/application/command"
 	"quizzivy/internal/modules/sharing/application/query"
 	"quizzivy/internal/modules/sharing/domain"
 	"quizzivy/internal/shared/access"
@@ -137,7 +138,7 @@ func TestSharedWithMeListsLiveGrantsNewestFirstWithTheirOwners(t *testing.T) {
 	if past := read(domain.SharedFilter{Page: 3, Limit: 1}); len(past.Items) != 0 || past.Page.Total != 2 {
 		t.Errorf("a page past the end reads %+v", past)
 	}
-	if _, err := w.app.Queries.SharedWithMe.Handle(ctx, query.SharedWithMe{Filter: domain.SharedFilter{UserID: reader, Kind: "course"}}); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := w.app.Queries.SharedWithMe.Handle(ctx, query.SharedWithMe{Filter: domain.SharedFilter{UserID: reader, Kind: "folder"}}); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("an unknown kind: %v", err)
 	}
 	if n, err := w.app.Queries.CountSharedWithMe.Handle(ctx, query.CountSharedWithMe{UserID: reader}); err != nil || n != 2 {
@@ -145,5 +146,44 @@ func TestSharedWithMeListsLiveGrantsNewestFirstWithTheirOwners(t *testing.T) {
 	}
 	if _, err := w.app.Queries.ListShares.Handle(ctx, query.ListShares{Scope: access.Scope{UserID: reader}, Kind: domain.KindTest, ResourceID: gone}); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("a grantee of a deleted test reading its grants: %v, want not found", err)
+	}
+}
+
+func TestWordListsAndCoursesAreSharedAsTestsAre(t *testing.T) {
+	w := newWorld(t)
+	owner, reader, stranger := w.user("Chủ", "teacher"), w.user("Người nhận", "teacher"), w.user("Người lạ", "teacher")
+	list, course := w.list(owner, "Từ vựng Đường phố"), w.course(owner, "Khoá giao tiếp")
+	ctx := context.Background()
+	for kind, resource := range map[domain.Kind]string{domain.KindWordList: list, domain.KindCourse: course} {
+		granted := w.share(by(owner), kind, resource, domain.AccessUse, reader)
+		if len(granted.Grants) != 1 || granted.Grants[0].Kind != kind || granted.Grants[0].ResourceID != resource {
+			t.Fatalf("sharing a %s made %+v", kind, granted)
+		}
+		if again := w.share(by(owner), kind, resource, domain.AccessEdit, reader); len(again.Grants) != 0 || again.Skipped[0].Code != domain.SkipAlreadyShared {
+			t.Errorf("sharing a %s again made %+v", kind, again)
+		}
+		if _, err := w.app.Commands.UpdateShare.Handle(ctx, command.UpdateShare{Actor: by(owner), ShareID: granted.Grants[0].ID, Access: domain.AccessEdit}); err != nil {
+			t.Errorf("changing a %s's grant: %v", kind, err)
+		}
+		for _, who := range []struct {
+			id   string
+			want error
+		}{{reader, domain.ErrOwnerOnly}, {stranger, domain.ErrNotFound}} {
+			if _, err := w.app.Queries.ListShares.Handle(ctx, query.ListShares{Scope: access.Scope{UserID: who.id}, Kind: kind, ResourceID: resource}); !errors.Is(err, who.want) {
+				t.Errorf("the grants of a %s read by another answer %v, want %v", kind, err, who.want)
+			}
+		}
+		if got := w.audits(resource); len(got) != 2 || got[0].Action != "share.granted" || got[1].Action != "share.changed" || got[1].Entity != string(kind) {
+			t.Errorf("the audit of a %s is %+v", kind, got)
+		}
+	}
+	page, err := w.app.Queries.SharedWithMe.Handle(ctx, query.SharedWithMe{Filter: domain.SharedFilter{UserID: reader, Kind: domain.KindWordList, Query: "duong pho"}})
+	if err != nil || len(page.Items) != 1 || page.Items[0].ResourceID != list || page.Items[0].Name != "Từ vựng Đường phố" || page.Items[0].QuestionCount != nil ||
+		page.Counts != (domain.Counts{All: 1, WordList: 1}) {
+		t.Errorf("the word lists shared read %+v (%v)", page, err)
+	}
+	all, err := w.app.Queries.SharedWithMe.Handle(ctx, query.SharedWithMe{Filter: domain.SharedFilter{UserID: reader}})
+	if err != nil || all.Counts != (domain.Counts{All: 2, WordList: 1, Course: 1}) {
+		t.Errorf("everything shared counts %+v (%v)", all.Counts, err)
 	}
 }

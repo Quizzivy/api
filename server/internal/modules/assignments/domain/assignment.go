@@ -11,30 +11,32 @@ import (
 )
 
 type Assignment struct {
-	ID                  string
-	TestID              string
-	TestVersionID       string
-	TestVersion         int
-	TestTitle           string
-	Classes             []ClassRef
-	Students            []StudentRef
-	OpensAt             time.Time
-	ClosesAt            time.Time
-	ClosedAt            *time.Time
-	PublishedAt         *time.Time
-	UpdatedAt           time.Time
-	Mode                Mode
-	Gradebook           Gradebook
-	DurationMin         int
-	MaxAttempts         int
-	ShuffleQ            bool
-	ShuffleO            bool
-	Review              Review
-	Integrity           Integrity
-	StudentNote         *string
-	SubmittedCount      int
-	TargetCount         int
-	QuestionCount       int
+	ID             string
+	TestID         string
+	TestVersionID  string
+	TestVersion    int
+	TestTitle      string
+	Classes        []ClassRef
+	Students       []StudentRef
+	OpensAt        time.Time
+	ClosesAt       time.Time
+	ClosedAt       *time.Time
+	PublishedAt    *time.Time
+	UpdatedAt      time.Time
+	Mode           Mode
+	Gradebook      Gradebook
+	DurationMin    int
+	MaxAttempts    int
+	ShuffleQ       bool
+	ShuffleO       bool
+	Review         Review
+	Integrity      Integrity
+	StudentNote    *string
+	SubmittedCount int
+	TargetCount    int
+	QuestionCount  int
+	// CourseLesson is nil for an assignment a teacher made by hand.
+	CourseLesson        *CourseLesson
 	FlaggedCount        int
 	PendingGradingCount int
 	PendingManualCount  int
@@ -133,6 +135,14 @@ type Integrity struct {
 	MaxFocusLoss      int
 	OnLimitExceeded   string
 	MinAwayMs         int
+}
+
+// CourseLesson is the course lesson an assignment delivers. LessonNo is its
+// place in the course, counted from 1 over every unit.
+type CourseLesson struct {
+	CourseID    string `json:"courseId"`
+	CourseTitle string `json:"courseTitle"`
+	LessonNo    int    `json:"lessonNo"`
 }
 
 // ClassRef is a targeted class, its name and its live member count.

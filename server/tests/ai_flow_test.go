@@ -5,6 +5,7 @@ package e2e
 import (
 	"context"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -106,6 +107,17 @@ func (w *world) assistedSitting(teacher *client) sitting {
 	return s
 }
 
+func wantPickedWords(t *testing.T, items []any) {
+	t.Helper()
+	want := []any{
+		map[string]any{"term": "breathe", "partOfSpeech": "verb", "level": "b1", "meaning": "hít thở", "example": "Open the window and breathe."},
+		map[string]any{"term": "make room for", "partOfSpeech": nil, "level": "b2", "meaning": "nhường chỗ cho", "example": "Make room for one more."},
+	}
+	if !reflect.DeepEqual(items, want) {
+		t.Errorf("picked %v, want %v", items, want)
+	}
+}
+
 func usageOf(t *testing.T, result map[string]any) (credits, left float64) {
 	t.Helper()
 	usage, ok := result["usage"].(map[string]any)
@@ -144,6 +156,9 @@ func TestEveryAssistantOperationRunsThroughTheWholeStackMetersWhatItSpendsAndSen
 		{"gap distractors", http.MethodPost, "/teacher/ai/gaps/distractors", map[string]any{
 			"before": "Parks give a town room to ", "after": ", to play and to meet.", "answers": []string{"breathe"}, "options": []string{"sleep"},
 		}, "items"},
+		{"words", http.MethodPost, "/teacher/ai/words/generate", map[string]any{
+			"text": passage, "count": 8, "level": "b1", "meaningLanguage": "vi",
+		}, "items"},
 	}
 
 	before := teacher.must(http.StatusOK, http.MethodGet, "/teacher/ai/usage", nil)
@@ -163,6 +178,9 @@ func TestEveryAssistantOperationRunsThroughTheWholeStackMetersWhatItSpendsAndSen
 		}
 		charged += credits
 		lastLeft = left
+		if call.name == "words" {
+			wantPickedWords(t, got["items"].([]any))
+		}
 	}
 	if sent := provider.sent(); len(sent) != len(calls) {
 		t.Fatalf("the provider was asked %d times for %d operations", len(sent), len(calls))
@@ -374,6 +392,7 @@ func TestEveryAssistantOperationAnswersNotImplementedWhileNoProviderIsConfigured
 		"usage":          {teacher, http.MethodGet, "/teacher/ai/usage", nil},
 		"cleanup":        {teacher, http.MethodPost, "/teacher/ai/bank/cleanup", cleanupBody},
 		"gapDistractors": {teacher, http.MethodPost, "/teacher/ai/gaps/distractors", map[string]any{"before": "Parks give a town room to ", "after": ".", "answers": []string{"breathe"}}},
+		"words":          {teacher, http.MethodPost, "/teacher/ai/words/generate", map[string]any{"text": strings.Repeat("Parks give a town room to breathe. ", 3), "count": 8, "level": "b1", "meaningLanguage": "vi"}},
 		"request":        {teacher, http.MethodPost, "/teacher/ai/credit-requests", map[string]any{"amount": 5000, "reason": "Cần thêm"}},
 		"console":        {admin, http.MethodGet, "/admin/ai/credits", nil},
 		"allowance":      {admin, http.MethodPut, "/admin/ai/teachers/" + teacherID + "/allowance", map[string]any{"paused": true}},

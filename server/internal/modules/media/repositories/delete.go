@@ -18,8 +18,8 @@ const scopedAsset = `($2::boolean OR owner_id = $3::uuid)`
 // SoftDelete marks an unreferenced asset in the actor's scope deleted and
 // audits it. The scope is checked before the references, so an asset outside
 // it answers ErrNotFound and never the tests and groups that use it. The
-// asset's owner's own published versions and groups refuse it as
-// ReferencedError, naming them, as before; then any content of another owner
+// asset's owner's own published versions, groups, words and lessons refuse it as
+// ReferencedError, naming them; then any content of another owner
 // that uses it (a copy or a share's, T-R7.7) refuses it as InUseElsewhereError,
 // counted and never named. Both are read under the asset's row lock, which a
 // copy takes before it names the asset, so neither can start using it before
@@ -80,8 +80,8 @@ func (s *Postgres) SoftDelete(ctx context.Context, in domain.DeleteInput) (domai
 }
 
 // deleteBlockers is what refuses the deletion of the asset assetID, owned by
-// owner: ReferencedError naming owner's published versions and groups that
-// use it, then InUseElsewhereError counting what of other owners' uses it.
+// owner: ReferencedError naming owner's published versions, groups, words and
+// lessons that use it, then InUseElsewhereError counting what of other owners' uses it.
 // It answers owner's versions, none when nothing refuses.
 func deleteBlockers(ctx context.Context, tx pgx.Tx, assetID, owner string) ([]domain.TestRef, error) {
 	byAsset, err := referencesFor(ctx, tx, []string{assetID}, &owner)
@@ -93,13 +93,19 @@ func deleteBlockers(ctx context.Context, tx pgx.Tx, assetID, owner string) ([]do
 	if err != nil {
 		return nil, err
 	}
-	if len(refs) > 0 || len(groups) > 0 {
-		return nil, &domain.ReferencedError{Tests: refs, Groups: groups}
+	byAssetUses, err := CourseUses(ctx, tx, []string{assetID})
+	if err != nil {
+		return nil, err
+	}
+	uses := byAssetUses[strings.ToLower(assetID)]
+	if len(refs) > 0 || len(groups) > 0 || len(uses.Words) > 0 || len(uses.Lessons) > 0 {
+		return nil, &domain.ReferencedError{Tests: refs, Groups: groups, Words: uses.Words, Lessons: uses.Lessons}
 	}
 	elsewhere, err := usesElsewhere(ctx, tx, assetID, owner)
 	if err != nil {
 		return nil, err
 	}
+	elsewhere += uses.WordCount + uses.LessonCount
 	if elsewhere > 0 {
 		return nil, &domain.InUseElsewhereError{Count: elsewhere}
 	}

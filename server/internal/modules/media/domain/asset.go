@@ -28,6 +28,7 @@ type Asset struct {
 	QuestionCount    int
 	UsageCount       int
 	UsedIn           []TestRef
+	CourseUses       CourseUses
 	URL              string
 }
 
@@ -36,6 +37,7 @@ type Kind string
 const (
 	KindAudio Kind = "audio"
 	KindImage Kind = "image"
+	KindVideo Kind = "video"
 )
 
 // §11.1's limits. They are also CHECKs on media_assets -- these produce the
@@ -45,6 +47,11 @@ const (
 	MaxAudioBytes int64 = 50 << 20
 	MaxImageBytes int64 = 10 << 20
 	MaxDurationMs       = 5 * 60 * 1000
+
+	// A video's limits (DG-94, O-R10.1). With the multipart framing the size
+	// stays under the 100 MB request body the edge lets through.
+	MaxVideoBytes      int64 = 95 << 20
+	MaxVideoDurationMs       = 30 * 60 * 1000
 )
 
 // MaxDisplayNameLength is the longest name the library stores, in characters.
@@ -62,6 +69,7 @@ type Facets struct {
 	All    int
 	Audio  int
 	Image  int
+	Video  int
 	Unused int
 }
 
@@ -74,6 +82,7 @@ type Facets struct {
 type Usage struct {
 	AudioBytes      int64
 	ImageBytes      int64
+	VideoBytes      int64
 	QuotaBytes      int64
 	HeldBytes       int64
 	PendingBytes    int64
@@ -81,4 +90,6 @@ type Usage struct {
 }
 
 // CountedBytes is what the quota measures: the library and the files still held.
-func (u Usage) CountedBytes() int64 { return u.AudioBytes + u.ImageBytes + u.HeldBytes }
+func (u Usage) CountedBytes() int64 {
+	return u.AudioBytes + u.ImageBytes + u.VideoBytes + u.HeldBytes
+}

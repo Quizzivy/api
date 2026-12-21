@@ -1,5 +1,5 @@
-// Package ports is what the sharing context needs from outside it: the test
-// or question set a grant names, the signed URL of a profile photo, and the
+// Package ports is what the sharing context needs from outside it: the
+// content a grant names, the signed URL of a profile photo, and the
 // notifications module's Notify.
 package ports
 
@@ -12,7 +12,7 @@ import (
 	"quizzivy/internal/shared/cqrs"
 )
 
-// Content resolves the live test or question set kind and id name, as scope
+// Content resolves the live content kind and id name, as scope
 // reads it under its own module's rules: its name and owner, or
 // domain.ErrNotFound when it is missing, deleted or not readable by scope.
 type Content interface {

@@ -100,8 +100,10 @@ func atom(name string, body []byte) []byte {
 }
 
 // mp4 builds ftyp + moov/mvhd. `wide` selects the 64-bit mvhd (version 1).
-func mp4(timescale, duration uint64, wide bool) []byte {
-	ftyp := atom("ftyp", append([]byte("M4A "), append(
+// `handlers` adds one track for each handler type: "vide" is a picture, "soun"
+// a sound.
+func mp4(brand string, timescale, duration uint64, wide bool, handlers ...string) []byte {
+	ftyp := atom("ftyp", append([]byte(brand), append(
 		[]byte{0, 0, 0, 0}, []byte("M4A mp42isom")...)...))
 
 	var mvhd []byte
@@ -118,8 +120,15 @@ func mp4(timescale, duration uint64, wide bool) []byte {
 		binary.BigEndian.PutUint32(body[16:20], uint32(duration))
 		mvhd = atom("mvhd", body)
 	}
+	moov := mvhd
+	for _, handler := range handlers {
+		hdlr := make([]byte, 25)
+		copy(hdlr[8:12], handler)
+		moov = append(moov, atom("trak", append(atom("tkhd", make([]byte, 84)), atom("mdia",
+			append(atom("mdhd", make([]byte, 24)), atom("hdlr", hdlr)...))...))...)
+	}
 	mdat := atom("mdat", make([]byte, 2048))
-	return append(append(ftyp, mdat...), atom("moov", mvhd)...)
+	return append(append(ftyp, mdat...), atom("moov", moov)...)
 }
 
 // wav is a RIFF file, for the "renamed to .mp3" case.
@@ -150,8 +159,13 @@ func main() {
 	write("id3v2-large.mp3", id3v2(32*1024, cbr(9, 383)))
 
 	// 10.000 s at two common timescales.
-	write("mvhd-v0.m4a", mp4(1000, 10_000, false))
-	write("mvhd-v1.m4a", mp4(44100, 441_000, true))
+	write("mvhd-v0.m4a", mp4("M4A ", 1000, 10_000, false))
+	write("mvhd-v1.m4a", mp4("M4A ", 44100, 441_000, true))
+
+	// 12.500 s with sound and then a picture, and a phone's voice memo, which
+	// carries a video's brand and no picture.
+	write("lesson.mp4", mp4("isom", 1000, 12_500, false, "soun", "vide"))
+	write("voice-memo.m4a", mp4("mp42", 1000, 10_000, false, "soun"))
 
 	write("wav-renamed.mp3", wav())
 

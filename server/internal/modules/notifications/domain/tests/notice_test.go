@@ -110,6 +110,7 @@ func TestEachKindIsGovernedByTheSwitchTheSettingsDraw(t *testing.T) {
 		domain.ResultReady:        domain.EventResultReady,
 		domain.MessageReceived:    domain.EventMessageReceived,
 		domain.MessageFromTeacher: domain.EventMessageReceived,
+		domain.PracticeReminder:   domain.EventPracticeReminder,
 	} {
 		if got, governed := kind.Event(); !governed || got != want {
 			t.Errorf("%s is governed by %q (%v), want %s", kind, got, governed, want)
@@ -127,7 +128,7 @@ func TestTheContractsRoutesAreTheDomains(t *testing.T) {
 		string(domain.RouteAssignment), string(domain.RouteAttempt), string(domain.RouteGrading),
 		string(domain.RouteClasses), string(domain.RouteResult), string(domain.RouteStudentAssignment),
 		string(domain.RouteSharedWithMe), string(domain.RouteTest), string(domain.RouteMessages),
-		string(domain.RouteStudentMessages), string(domain.RouteDashboard),
+		string(domain.RouteStudentMessages), string(domain.RouteDashboard), string(domain.RouteFlashcards),
 	}
 	slices.Sort(routes)
 	target := schema(t, "NotificationTarget")

@@ -45,6 +45,7 @@ var everyKind = []struct {
 	{domain.TeacherMessageNotice{SenderName: "Cô Thương", Count: 1, Excerpt: "bai-tap.pdf"}, domain.MessageFromTeacher, []string{"count", "excerpt", "senderName"}},
 	{domain.TeacherMessageNotice{SenderName: "Cô Thương", Count: 3, Excerpt: "Lớp nghỉ thứ Sáu", ClassName: &announcedIn}, domain.MessageFromTeacher, []string{"className", "count", "excerpt", "senderName"}},
 	{domain.Weekly{Count: 1, ToGrade: 1, Flagged: 0, ClassNames: []string{"Lớp A", "Lớp B"}}, domain.SummaryWeekly, []string{"classNames", "count", "flagged", "toGrade"}},
+	{domain.Practice{Count: 12}, domain.PracticeReminder, []string{"count"}},
 }
 
 var announcedIn = "IELTS Foundation A"
@@ -260,7 +261,7 @@ func TestParamsOutsideTheContractsBoundsAreRefused(t *testing.T) {
 		"an overlong name in a list":   {domain.CodesRotated{Count: 1, ClassNames: []string{text(name + 1)}}, false},
 		"an empty name in a list":      {domain.CodesRotated{Count: 1, ClassNames: []string{""}}, false},
 		"no closing time":              {domain.Opened{Title: "Đề"}, false},
-		"a share of an unknown kind":   {domain.Shared{SharerName: "Lan", ContentKind: "course", Name: "Đề", Access: domain.ShareUse}, false},
+		"a share of an unknown kind":   {domain.Shared{SharerName: "Lan", ContentKind: "folder", Name: "Đề", Access: domain.ShareUse}, false},
 		"a share with no access":       {domain.Shared{SharerName: "Lan", ContentKind: domain.ShareTest, Name: "Đề", Access: "own"}, false},
 		"an empty share message":       {domain.Shared{SharerName: "Lan", ContentKind: domain.ShareTest, Name: "Đề", Access: domain.ShareUse, Message: new("")}, false},
 		"a share message at the limit": {domain.Shared{SharerName: "Lan", ContentKind: domain.ShareTest, Name: "Đề", Access: domain.ShareUse, Message: new(text(500))}, true},
