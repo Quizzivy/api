@@ -333,7 +333,7 @@ BEGIN
     RAISE EXCEPTION 'seed: no audit entry written by the system';
   END IF;
 
-  SELECT count(DISTINCT day) INTO found FROM app.user_activity_days WHERE day > current_date - 14;
+  SELECT count(DISTINCT day) INTO found FROM app.user_activity_days WHERE day > (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 14;
   IF found <> 14 THEN
     RAISE EXCEPTION 'seed: expected fourteen days of activity, found %', found;
   END IF;
@@ -1138,8 +1138,8 @@ BEGIN
   SELECT string_agg(u.email, ', ') INTO bad
     FROM app.users u
    WHERE u.email IN ('hocvien.kids.51@quizzivy.com', 'hocvien.foundation.25@quizzivy.com', 'hocvien.toeic600.41@quizzivy.com')
-     AND (EXISTS (SELECT 1 FROM app.user_activity_days d WHERE d.user_id = u.id AND d.day > current_date - 9)
-          OR NOT EXISTS (SELECT 1 FROM app.user_activity_days d WHERE d.user_id = u.id AND d.day = current_date - 9));
+     AND (EXISTS (SELECT 1 FROM app.user_activity_days d WHERE d.user_id = u.id AND d.day > today - 9)
+          OR NOT EXISTS (SELECT 1 FROM app.user_activity_days d WHERE d.user_id = u.id AND d.day = today - 9));
   IF bad IS NOT NULL THEN
     RAISE EXCEPTION 'seed: % active this week or not last week', bad;
   END IF;
