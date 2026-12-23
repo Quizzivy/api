@@ -410,7 +410,7 @@ func (h Media) DeleteMedia(ctx context.Context, request openapi.DeleteMediaReque
 
 func referenced(ctx context.Context, err error) openapi.ErrorResponse {
 	resp := httpapi.Error(ctx, openapi.MEDIAREFERENCED,
-		httpx.Text(ctx, "Tệp đang được dùng trong một đề đã xuất bản nên không thể xoá.",
+		httpx.Text(ctx, "Tệp đang được dùng trong một đề đã phát hành nên không thể xoá.",
 			"The file is used in a published test, so it cannot be deleted."))
 	var blocked *domain.ReferencedError
 	if !errors.As(err, &blocked) {
@@ -418,7 +418,7 @@ func referenced(ctx context.Context, err error) openapi.ErrorResponse {
 	}
 	details := map[string]interface{}{"tests": ToAPIReferencingTests(blocked.Tests)}
 	if len(blocked.Groups) > 0 {
-		resp.Error.Message = httpx.Text(ctx, "Tệp đang được dùng trong nhóm câu hỏi hoặc đề đã xuất bản nên không thể xoá.",
+		resp.Error.Message = httpx.Text(ctx, "Tệp đang được dùng trong nhóm câu hỏi hoặc đề đã phát hành nên không thể xoá.",
 			"The file is used in a question group or a published test, so it cannot be deleted.")
 		details["groups"] = groupReferences(blocked.Groups)
 	}

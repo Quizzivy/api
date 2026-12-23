@@ -204,7 +204,7 @@ func (h Assignments) CreateAssignment(ctx context.Context, request openapi.Creat
 			assignmentValidationError(ctx, invalid))}, nil
 	case errors.Is(err, domain.ErrTestNotPublished):
 		return openapi.CreateAssignment409JSONResponse(httpapi.Error(ctx, openapi.TESTNOTPUBLISHED,
-			httpx.Text(ctx, "Chỉ có thể giao một phiên bản đề đã xuất bản.", "Only a published version of a test can be assigned."))), nil
+			httpx.Text(ctx, "Chỉ có thể giao một phiên bản đề đã phát hành.", "Only a published version of a test can be assigned."))), nil
 	default:
 		return nil, err
 	}
@@ -240,7 +240,7 @@ func (h Assignments) UpdateAssignment(ctx context.Context, request openapi.Updat
 			httpapi.NotFound(ctx, msgAssignmentNotFound(ctx)))}, nil
 	case errors.Is(err, domain.ErrTestNotPublished):
 		return openapi.UpdateAssignment409JSONResponse(httpapi.Error(ctx, openapi.TESTNOTPUBLISHED,
-			httpx.Text(ctx, "Chỉ có thể giao một phiên bản đề đã xuất bản.", "Only a published version of a test can be assigned."))), nil
+			httpx.Text(ctx, "Chỉ có thể giao một phiên bản đề đã phát hành.", "Only a published version of a test can be assigned."))), nil
 	case errors.Is(err, domain.ErrManagedByCourse):
 		return openapi.UpdateAssignment409JSONResponse(httpapi.Error(ctx, openapi.ASSIGNMENTMANAGEDBYCOURSE,
 			httpx.Text(ctx, "Bài giao này thuộc một khoá học. Đề, thời gian, lớp và cách làm bài do khoá học quyết định.",
