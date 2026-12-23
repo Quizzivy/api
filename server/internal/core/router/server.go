@@ -2,6 +2,7 @@ package router
 
 import (
 	"log/slog"
+	"time"
 
 	"quizzivy/gen/openapi"
 	accesshttp "quizzivy/internal/modules/access/http"
@@ -30,6 +31,7 @@ import (
 	vocabularyhttp "quizzivy/internal/modules/vocabulary/http"
 	"quizzivy/internal/platform/email"
 	"quizzivy/internal/platform/httpx"
+	"quizzivy/internal/platform/ratelimit"
 )
 
 // Server implements the generated StrictServerInterface by embedding each module's handlers.
@@ -81,6 +83,19 @@ type Deps struct {
 	// EmailWebhook receives Resend's delivery events; nil without
 	// RESEND_WEBHOOK_SECRET, when receiveEmailEvents answers 501.
 	EmailWebhook *email.Webhook
+	// RateLimitClock is the time source of the contract's rate limits; nil
+	// means the wall clock. Tests only: a suite cannot wait out an hour.
+	RateLimitClock func() time.Time
+}
+
+// rateLimits is the contract's two registries, on RateLimitClock where one is set.
+func (d Deps) rateLimits() (byAddress, byPrincipal *ratelimit.Registry) {
+	byAddress, byPrincipal = RateLimits(), PrincipalRateLimits()
+	if d.RateLimitClock != nil {
+		byAddress.SetClock(d.RateLimitClock)
+		byPrincipal.SetClock(d.RateLimitClock)
+	}
+	return byAddress, byPrincipal
 }
 
 var _ openapi.StrictServerInterface = (*Server)(nil)

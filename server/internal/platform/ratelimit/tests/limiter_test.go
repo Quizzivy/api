@@ -122,6 +122,28 @@ func TestMemoryIsBounded(t *testing.T) {
 	}
 }
 
+// Fifty thousand addresses, five for every key the registry's limiters may
+// track, at a thousand requests a second: the store fills, and never holds
+// more than its capacity while they arrive.
+func TestFiftyThousandAddressesLeaveTheStoreAtItsCapacity(t *testing.T) {
+	const capacity = 10_000
+	l := ratelimit.New(capacity, ratelimit.PerMinute(120), ratelimit.PerHour(600))
+	now := time.Now()
+	l.SetClock(func() time.Time { return now })
+
+	most := 0
+	for i := range 50_000 {
+		if ok, _ := l.Allow(fmt.Sprintf("10.%d.%d.%d", i>>16, i>>8&255, i&255)); !ok {
+			t.Fatalf("address %d was refused its first request", i)
+		}
+		now = now.Add(time.Millisecond)
+		most = max(most, l.Len())
+	}
+	if most != capacity {
+		t.Errorf("tracked %d addresses at most, want the store filled to its capacity of %d and no further", most, capacity)
+	}
+}
+
 // A flood of new keys must not forget a key that has spent its budget: that
 // would hand whoever sends the flood a fresh budget for someone else's account.
 func TestAFloodOfNewKeysCannotResetASpentOne(t *testing.T) {

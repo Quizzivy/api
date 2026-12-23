@@ -176,14 +176,30 @@ func requiredQuery(op *openapi3.Operation) string {
 		if p.In != "query" || !p.Required {
 			continue
 		}
-		value := "x"
-		if p.Schema != nil && len(p.Schema.Value.Enum) > 0 {
-			value = fmt.Sprint(p.Schema.Value.Enum[0])
-		}
-		query.Set(p.Name, value)
+		query.Set(p.Name, wellFormed(p.Schema))
 	}
 	if len(query) == 0 {
 		return ""
 	}
 	return "?" + query.Encode()
+}
+
+// wellFormed is a value the parameter's schema reads: a request whose
+// parameter does not parse is refused before any limit is asked.
+func wellFormed(ref *openapi3.SchemaRef) string {
+	if ref == nil {
+		return "x"
+	}
+	schema := ref.Value
+	if schema.Items != nil {
+		schema = schema.Items.Value
+	}
+	switch {
+	case len(schema.Enum) > 0:
+		return fmt.Sprint(schema.Enum[0])
+	case schema.Format == "uuid":
+		return "01935000-0000-7000-8000-00000000f00d"
+	default:
+		return "x"
+	}
 }

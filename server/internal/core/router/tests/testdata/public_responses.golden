@@ -1,0 +1,277 @@
+the error envelope
+  error.code: string
+  error.details{}: anything
+  error.message: string
+  error.requestId: string (uuid)
+
+GET /public/organization
+  200 application/json address: string or null
+  200 application/json contactEmail: string or null
+  200 application/json frontDeskHours: string or null
+  200 application/json frontDeskPhone: string or null
+  200 application/json joinCodes: boolean
+  200 application/json logo.darkUrl: string or null
+  200 application/json logo.lightUrl: string or null
+  200 application/json name: string
+  200 application/json shortName: string or null
+  200 application/json signIn.google: boolean
+  200 application/json signIn.password: boolean
+  200 application/json website: string or null
+  200 header Cache-Control
+  429 header Retry-After
+  429 the error envelope
+
+GET /public/organization/logo
+  200 header Cache-Control
+  200 header Content-Disposition
+  200 header X-Content-Type-Options
+  200 image/png string (binary)
+  400 the error envelope
+  404 the error envelope
+  429 header Retry-After
+  429 the error envelope
+
+GET /public/status
+  200 application/json ai: boolean
+  200 application/json maintenance.active: boolean
+  200 application/json maintenance.endsAt: string (date-time)
+  200 application/json maintenance.startsAt: string (date-time)
+  200 application/json maintenance: null
+  200 header Cache-Control
+  429 header Retry-After
+  429 the error envelope
+
+POST /app/attempts/{id}/events
+  202 (no body)
+  400 the error envelope
+  403 the error envelope
+  429 header Retry-After
+  429 the error envelope
+
+POST /auth/google
+  200 application/json accessToken: string
+  200 application/json enrolledClass.archivedAt: null
+  200 application/json enrolledClass.archivedAt: string (date-time)
+  200 application/json enrolledClass.averageScore.band: number (double)
+  200 application/json enrolledClass.averageScore.earned: number (double)
+  200 application/json enrolledClass.averageScore.gradedBy.name: string
+  200 application/json enrolledClass.averageScore.pendingManual: integer
+  200 application/json enrolledClass.averageScore.total: number (double)
+  200 application/json enrolledClass.averageScore: null
+  200 application/json enrolledClass.createdAt: string (date-time)
+  200 application/json enrolledClass.description: string or null
+  200 application/json enrolledClass.id: string (uuid)
+  200 application/json enrolledClass.joinCode.expiresAt: string (date-time)
+  200 application/json enrolledClass.joinCode.hint: string
+  200 application/json enrolledClass.joinCode.maxUses: integer or null
+  200 application/json enrolledClass.joinCode.usesCount: integer
+  200 application/json enrolledClass.joinCode: null
+  200 application/json enrolledClass.name: string
+  200 application/json enrolledClass.openAssignmentCount: integer
+  200 application/json enrolledClass.ownRoom: string or null
+  200 application/json enrolledClass.room: string or null
+  200 application/json enrolledClass.schedule.label: string or null
+  200 application/json enrolledClass.schedule.slots[].durationMinutes: integer
+  200 application/json enrolledClass.schedule.slots[].startTime: string
+  200 application/json enrolledClass.schedule.slots[].weekday: integer
+  200 application/json enrolledClass.scheduleLabel: string or null
+  200 application/json enrolledClass.selfJoinEnabled: boolean
+  200 application/json enrolledClass.studentCount: integer
+  200 application/json enrolledClass: null
+  200 application/json expiresIn: integer
+  200 application/json user.avatarUrl: string (uri)
+  200 application/json user.createdAt: string (date-time)
+  200 application/json user.displayName: string
+  200 application/json user.email: string (email)
+  200 application/json user.fullName: string
+  200 application/json user.hasPassword: boolean
+  200 application/json user.id: string (uuid)
+  200 application/json user.linkedProviders[]: string
+  200 application/json user.locale: string
+  200 application/json user.mustChangePassword: boolean
+  200 application/json user.passwordChangedAt: string (date-time)
+  200 application/json user.permissions[]: string
+  200 application/json user.phone: string
+  200 application/json user.preferences.ai.language: string
+  200 application/json user.preferences.ai.readImports: boolean
+  200 application/json user.preferences.ai.readStudentAnswers: boolean
+  200 application/json user.preferences.ai.tagDrafts: boolean
+  200 application/json user.preferences.assignmentDefaults.blockCopyPaste: boolean
+  200 application/json user.preferences.assignmentDefaults.durationMinutes: integer
+  200 application/json user.preferences.assignmentDefaults.mode: string
+  200 application/json user.preferences.assignmentDefaults.requireFullscreen: boolean
+  200 application/json user.preferences.assignmentDefaults.showScore: boolean
+  200 application/json user.preferences.assignmentDefaults.shuffleQuestions: boolean
+  200 application/json user.preferences.compactTables: boolean
+  200 application/json user.preferences.largerTestText: boolean
+  200 application/json user.preferences.theme: string
+  200 application/json user.preferences.workspace: string
+  200 application/json user.role.builtinKey: null
+  200 application/json user.role.builtinKey: string
+  200 application/json user.role.id: string (uuid)
+  200 application/json user.role.name: string
+  200 application/json user.timeZone: string
+  200 application/json user.workspaces[]: string
+  200 header Set-Cookie
+  400 the error envelope
+  401 the error envelope
+  403 the error envelope
+  404 the error envelope
+  413 the error envelope
+  429 header Retry-After
+  429 the error envelope
+
+POST /auth/login
+  200 application/json accessToken: string
+  200 application/json expiresIn: integer
+  200 application/json user.avatarUrl: string (uri)
+  200 application/json user.createdAt: string (date-time)
+  200 application/json user.displayName: string
+  200 application/json user.email: string (email)
+  200 application/json user.fullName: string
+  200 application/json user.hasPassword: boolean
+  200 application/json user.id: string (uuid)
+  200 application/json user.linkedProviders[]: string
+  200 application/json user.locale: string
+  200 application/json user.mustChangePassword: boolean
+  200 application/json user.passwordChangedAt: string (date-time)
+  200 application/json user.permissions[]: string
+  200 application/json user.phone: string
+  200 application/json user.preferences.ai.language: string
+  200 application/json user.preferences.ai.readImports: boolean
+  200 application/json user.preferences.ai.readStudentAnswers: boolean
+  200 application/json user.preferences.ai.tagDrafts: boolean
+  200 application/json user.preferences.assignmentDefaults.blockCopyPaste: boolean
+  200 application/json user.preferences.assignmentDefaults.durationMinutes: integer
+  200 application/json user.preferences.assignmentDefaults.mode: string
+  200 application/json user.preferences.assignmentDefaults.requireFullscreen: boolean
+  200 application/json user.preferences.assignmentDefaults.showScore: boolean
+  200 application/json user.preferences.assignmentDefaults.shuffleQuestions: boolean
+  200 application/json user.preferences.compactTables: boolean
+  200 application/json user.preferences.largerTestText: boolean
+  200 application/json user.preferences.theme: string
+  200 application/json user.preferences.workspace: string
+  200 application/json user.role.builtinKey: null
+  200 application/json user.role.builtinKey: string
+  200 application/json user.role.id: string (uuid)
+  200 application/json user.role.name: string
+  200 application/json user.timeZone: string
+  200 application/json user.workspaces[]: string
+  200 header Set-Cookie
+  400 the error envelope
+  401 the error envelope
+  403 the error envelope
+  413 the error envelope
+  429 header Retry-After
+  429 the error envelope
+  503 header Retry-After
+  503 the error envelope
+
+POST /auth/logout
+  204 (no body)
+  204 header Set-Cookie
+  401 the error envelope
+  429 header Retry-After
+  429 the error envelope
+
+POST /auth/refresh
+  200 application/json accessToken: string
+  200 application/json expiresIn: integer
+  200 header Set-Cookie
+  401 the error envelope
+  429 header Retry-After
+  429 the error envelope
+  503 header Retry-After
+  503 the error envelope
+
+POST /auth/set-password
+  200 application/json accessToken: string
+  200 application/json expiresIn: integer
+  200 application/json user.avatarUrl: string (uri)
+  200 application/json user.createdAt: string (date-time)
+  200 application/json user.displayName: string
+  200 application/json user.email: string (email)
+  200 application/json user.fullName: string
+  200 application/json user.hasPassword: boolean
+  200 application/json user.id: string (uuid)
+  200 application/json user.linkedProviders[]: string
+  200 application/json user.locale: string
+  200 application/json user.mustChangePassword: boolean
+  200 application/json user.passwordChangedAt: string (date-time)
+  200 application/json user.permissions[]: string
+  200 application/json user.phone: string
+  200 application/json user.preferences.ai.language: string
+  200 application/json user.preferences.ai.readImports: boolean
+  200 application/json user.preferences.ai.readStudentAnswers: boolean
+  200 application/json user.preferences.ai.tagDrafts: boolean
+  200 application/json user.preferences.assignmentDefaults.blockCopyPaste: boolean
+  200 application/json user.preferences.assignmentDefaults.durationMinutes: integer
+  200 application/json user.preferences.assignmentDefaults.mode: string
+  200 application/json user.preferences.assignmentDefaults.requireFullscreen: boolean
+  200 application/json user.preferences.assignmentDefaults.showScore: boolean
+  200 application/json user.preferences.assignmentDefaults.shuffleQuestions: boolean
+  200 application/json user.preferences.compactTables: boolean
+  200 application/json user.preferences.largerTestText: boolean
+  200 application/json user.preferences.theme: string
+  200 application/json user.preferences.workspace: string
+  200 application/json user.role.builtinKey: null
+  200 application/json user.role.builtinKey: string
+  200 application/json user.role.id: string (uuid)
+  200 application/json user.role.name: string
+  200 application/json user.timeZone: string
+  200 application/json user.workspaces[]: string
+  200 header Set-Cookie
+  400 the error envelope
+  403 the error envelope
+  410 the error envelope
+  413 the error envelope
+  422 the error envelope
+  429 header Retry-After
+  429 the error envelope
+  503 header Retry-After
+  503 the error envelope
+
+POST /auth/set-password/check
+  200 application/json email: string (email)
+  200 application/json expiresAt: string (date-time)
+  200 application/json fullName: string
+  200 application/json purpose: string
+  400 the error envelope
+  410 the error envelope
+  413 the error envelope
+  429 header Retry-After
+  429 the error envelope
+  503 header Retry-After
+  503 the error envelope
+
+POST /join/preview
+  200 application/json classId: string (uuid)
+  200 application/json className: string
+  200 application/json room: string or null
+  200 application/json schedule.label: string or null
+  200 application/json schedule.slots[].durationMinutes: integer
+  200 application/json schedule.slots[].startTime: string
+  200 application/json schedule.slots[].weekday: integer
+  200 application/json schedule: null
+  200 application/json teacherName: string
+  400 the error envelope
+  404 the error envelope
+  413 the error envelope
+  429 header Retry-After
+  429 the error envelope
+
+POST /public/email-events
+  204 (no body)
+  400 the error envelope
+  401 (no body)
+  413 the error envelope
+  429 header Retry-After
+  429 the error envelope
+  501 the error envelope
+
+POST /public/leads
+  202 application/json received: boolean
+  400 the error envelope
+  413 the error envelope
+  429 header Retry-After
+  429 the error envelope

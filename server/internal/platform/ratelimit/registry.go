@@ -117,6 +117,18 @@ func (reg *Registry) Lookup(pattern string) (*Route, bool) {
 	return route, ok
 }
 
+// SetClock replaces the time source of every bucket registered. Tests only.
+func (reg *Registry) SetClock(now func() time.Time) {
+	for _, route := range reg.routes {
+		if route.PerIP != nil {
+			route.PerIP.SetClock(now)
+		}
+		for _, bucket := range route.Keyed {
+			bucket.Limiter.SetClock(now)
+		}
+	}
+}
+
 // Patterns lists everything registered. Used by the startup assertion.
 func (reg *Registry) Patterns() []string {
 	out := make([]string, 0, len(reg.routes))
