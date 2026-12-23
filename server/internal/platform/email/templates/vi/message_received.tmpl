@@ -1,4 +1,4 @@
-{{define "subject"}}{{.Org}}: {{if .Params.ClassName}}Thông báo lớp mới ở {{.Params.ClassName}}{{else}}Tin nhắn mới từ {{.Params.SenderName}}{{end}}{{end}}
+{{define "subject"}}{{.Org}}: {{if .Params.ClassName}}Thông báo mới của lớp {{.Params.ClassName}}{{else}}Tin nhắn mới từ {{.Params.SenderName}}{{end}}{{end}}
 
 {{define "text"}}{{.Org}}
 

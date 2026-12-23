@@ -20,7 +20,7 @@ func (h Identity) UpdatePreferences(ctx context.Context, request openapi.UpdateP
 		return openapi.UpdatePreferences401JSONResponse{UnauthorizedJSONResponse: openapi.UnauthorizedJSONResponse(sessionInvalid(ctx))}, nil
 	}
 	if request.Body == nil {
-		return openapi.UpdatePreferences400JSONResponse(httpapi.Error(ctx, openapi.VALIDATIONFAILED, httpx.Text(ctx, "Thiếu tùy chọn.", "Supply preferences."))), nil
+		return openapi.UpdatePreferences400JSONResponse(httpapi.Error(ctx, openapi.VALIDATIONFAILED, httpx.Text(ctx, "Thiếu tuỳ chọn.", "Supply preferences."))), nil
 	}
 	body := request.Body
 	patch := domain.Preferences{Theme: (*string)(body.Theme), CompactTables: body.CompactTables, LargerTestText: body.LargerTestText, Workspace: (*string)(body.Workspace), AssignmentDefaults: assignmentDefaults(body), AI: aiPreferences(body)}

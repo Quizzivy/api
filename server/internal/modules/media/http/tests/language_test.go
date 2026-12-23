@@ -160,7 +160,7 @@ func TestMediaRefusalsSpeakTheCallersLanguage(t *testing.T) {
 			serve:  deleting(inATest),
 			status: http.StatusConflict,
 			code:   openapi.MEDIAREFERENCED,
-			vi:     "Tệp đang được dùng trong một đề đã xuất bản nên không thể xoá.",
+			vi:     "Tệp đang được dùng trong một đề đã phát hành nên không thể xoá.",
 			en:     "The file is used in a published test, so it cannot be deleted.",
 		},
 		{
@@ -168,7 +168,7 @@ func TestMediaRefusalsSpeakTheCallersLanguage(t *testing.T) {
 			serve:  deleting(inAGroup),
 			status: http.StatusConflict,
 			code:   openapi.MEDIAREFERENCED,
-			vi:     "Tệp đang được dùng trong nhóm câu hỏi hoặc đề đã xuất bản nên không thể xoá.",
+			vi:     "Tệp đang được dùng trong nhóm câu hỏi hoặc đề đã phát hành nên không thể xoá.",
 			en:     "The file is used in a question group or a published test, so it cannot be deleted.",
 		},
 		{
