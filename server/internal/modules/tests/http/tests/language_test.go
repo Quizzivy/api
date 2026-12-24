@@ -175,7 +175,7 @@ func deletingVersion(failure error) refusing {
 
 func TestTestRefusalsSpeakTheCallersLanguage(t *testing.T) {
 	const (
-		notPublishableVI = "Đề chưa thể xuất bản. Vui lòng sửa các vấn đề được đánh dấu."
+		notPublishableVI = "Đề chưa thể phát hành. Vui lòng sửa các vấn đề được đánh dấu."
 		notPublishableEN = "The test cannot be published yet. Please fix the marked problems."
 	)
 	blank := " "
@@ -265,7 +265,7 @@ func TestTestRefusalsSpeakTheCallersLanguage(t *testing.T) {
 			code:        openapi.PUBLISHVALIDATIONFAILED,
 			vi:          notPublishableVI,
 			en:          notPublishableEN,
-			violationVI: "Đề chưa có phần nào để xuất bản.",
+			violationVI: "Đề chưa có phần nào để phát hành.",
 			violationEN: "The test has no sections to publish.",
 		},
 		{

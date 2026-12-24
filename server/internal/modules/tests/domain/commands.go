@@ -102,7 +102,7 @@ func (in UpdateInput) Validate() error {
 		errs.AddIn("status", "Trạng thái không hợp lệ.", "The status is not valid.")
 	}
 	if in.Status != nil && *in.Status == Published {
-		errs.AddIn("status", "Dùng thao tác xuất bản để chuyển đề sang trạng thái published.", "Use the publish operation to move the test to published.")
+		errs.AddIn("status", "Dùng thao tác phát hành để chuyển đề sang trạng thái published.", "Use the publish operation to move the test to published.")
 	}
 
 	for i, s := range in.Sections {

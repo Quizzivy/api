@@ -28,7 +28,7 @@ func (h Tests) GetTestVersionDiff(ctx context.Context, request openapi.GetTestVe
 	case err == nil:
 	case errors.Is(err, domain.ErrVersionUnreadable):
 		return openapi.GetTestVersionDiff422JSONResponse(httpapi.Error(ctx, openapi.VALIDATIONFAILED,
-			httpx.Text(ctx, "Không đọc lại được một nhóm câu hỏi của phiên bản đã xuất bản nên chưa thể so sánh.",
+			httpx.Text(ctx, "Không đọc lại được một nhóm câu hỏi của phiên bản đã phát hành nên chưa thể so sánh.",
 				"A question group of a published version cannot be read back, so it cannot be compared."))), nil
 	case errors.Is(err, domain.ErrDraftUnreadable):
 		return openapi.GetTestVersionDiff422JSONResponse(httpapi.Error(ctx, openapi.VALIDATIONFAILED,

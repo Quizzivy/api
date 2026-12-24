@@ -333,7 +333,7 @@ BEGIN
     RAISE EXCEPTION 'seed: no audit entry written by the system';
   END IF;
 
-  SELECT count(DISTINCT day) INTO found FROM app.user_activity_days WHERE day > current_date - 14;
+  SELECT count(DISTINCT day) INTO found FROM app.user_activity_days WHERE day > (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - 14;
   IF found <> 14 THEN
     RAISE EXCEPTION 'seed: expected fourteen days of activity, found %', found;
   END IF;
@@ -1138,8 +1138,8 @@ BEGIN
   SELECT string_agg(u.email, ', ') INTO bad
     FROM app.users u
    WHERE u.email IN ('hocvien.kids.51@quizzivy.com', 'hocvien.foundation.25@quizzivy.com', 'hocvien.toeic600.41@quizzivy.com')
-     AND (EXISTS (SELECT 1 FROM app.user_activity_days d WHERE d.user_id = u.id AND d.day > current_date - 9)
-          OR NOT EXISTS (SELECT 1 FROM app.user_activity_days d WHERE d.user_id = u.id AND d.day = current_date - 9));
+     AND (EXISTS (SELECT 1 FROM app.user_activity_days d WHERE d.user_id = u.id AND d.day > today - 9)
+          OR NOT EXISTS (SELECT 1 FROM app.user_activity_days d WHERE d.user_id = u.id AND d.day = today - 9));
   IF bad IS NOT NULL THEN
     RAISE EXCEPTION 'seed: % active this week or not last week', bad;
   END IF;
@@ -1293,4 +1293,41 @@ BEGIN
   END IF;
 
   RAISE NOTICE 'seed: Learn holds';
+END $$;
+
+-- Consultation requests (17): more than two pages of the list, and every value its filters and
+-- cells draw.
+DO $$
+DECLARE
+  found integer;
+  bad text;
+BEGIN
+  SELECT count(*) INTO found FROM app.leads WHERE id::text LIKE '01935000-0000-7000-8000-00000170%';
+  IF found <= 20 THEN
+    RAISE EXCEPTION 'seed: expected more than two pages of consultation requests, found %', found;
+  END IF;
+
+  SELECT string_agg(x.kind || ' ' || x.value, ', ') INTO bad
+    FROM (VALUES ('status', 'new'), ('status', 'contacted'), ('status', 'closed'),
+                 ('course_for', 'self'), ('course_for', 'child'), ('course_for', 'company'),
+                 ('call_time', 'any'), ('call_time', 'morning'), ('call_time', 'afternoon'), ('call_time', 'evening'),
+                 ('interest', 'ielts'), ('interest', 'toeic'), ('interest', 'communication'), ('interest', 'kids'), ('interest', 'business')
+         ) AS x(kind, value)
+   WHERE NOT EXISTS (
+     SELECT 1 FROM app.leads l
+      WHERE CASE x.kind WHEN 'status' THEN l.status = x.value
+                        WHEN 'course_for' THEN l.course_for = x.value
+                        WHEN 'call_time' THEN l.call_time = x.value
+                        ELSE x.value = ANY (l.interests) END);
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'seed: no consultation request with %', bad;
+  END IF;
+
+  SELECT string_agg(l.id::text, ', ') INTO bad FROM app.leads l
+   WHERE l.id::text LIKE '01935000-0000-7000-8000-00000170%' AND (l.status = 'new') <> (l.handled_by IS NULL AND l.handled_at IS NULL);
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'seed: consultation request(s) handled while new, or not new and handled by no one: %', bad;
+  END IF;
+
+  RAISE NOTICE 'seed: consultation requests hold';
 END $$;

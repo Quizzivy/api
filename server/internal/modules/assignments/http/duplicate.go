@@ -43,7 +43,7 @@ func (h Assignments) DuplicateAssignment(ctx context.Context, request openapi.Du
 			httpapi.NotFound(ctx, msgAssignmentNotFound(ctx)))}, nil
 	case errors.Is(err, domain.ErrTestNotPublished):
 		return openapi.DuplicateAssignment409JSONResponse(httpapi.Error(ctx, openapi.TESTNOTPUBLISHED,
-			httpx.Text(ctx, "Chỉ có thể giao một phiên bản đề đã xuất bản.", "Only a published version of a test can be assigned."))), nil
+			httpx.Text(ctx, "Chỉ có thể giao một phiên bản đề đã phát hành.", "Only a published version of a test can be assigned."))), nil
 	default:
 		return nil, err
 	}

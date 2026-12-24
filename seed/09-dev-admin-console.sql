@@ -146,11 +146,14 @@ SELECT e.actor::uuid, e.action, e.entity, e.entity_id::uuid, now() - e.ago::inte
 
 -- ------------------------------------------------------------------ activity
 
+-- Days are the centre's (Asia/Ho_Chi_Minh), as the API records them, not the database's
+-- UTC current_date: from 17:00 UTC the two differ by a day (Quizzivy/api#183).
 INSERT INTO app.user_activity_days (user_id, day)
-SELECT u.id, current_date - d
+SELECT u.id, t.today - d
   FROM generate_series(0, 13) AS d
+ CROSS JOIN (SELECT (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS today) AS t
   JOIN app.users u ON u.disabled_at IS NULL AND u.last_sign_in_at IS NOT NULL
- WHERE abs(hashtext(u.id::text || d::text)) % 10 < CASE WHEN extract(isodow FROM current_date - d) > 5 THEN 4 ELSE 7 END
+ WHERE abs(hashtext(u.id::text || d::text)) % 10 < CASE WHEN extract(isodow FROM t.today - d) > 5 THEN 4 ELSE 7 END
 ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------- AI credits

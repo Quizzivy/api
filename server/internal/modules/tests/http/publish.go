@@ -44,7 +44,7 @@ func (h Tests) PublishTest(ctx context.Context, request openapi.PublishTestReque
 	case errors.Is(err, domain.ErrNoContent):
 		return publishViolations(ctx, []domain.Violation{{
 			Rule:    domain.SectionNotEmpty,
-			Message: httpx.Text(ctx, "Đề chưa có phần nào để xuất bản.", "The test has no sections to publish."),
+			Message: httpx.Text(ctx, "Đề chưa có phần nào để phát hành.", "The test has no sections to publish."),
 		}}), nil
 	default:
 		var violations *domain.PublishValidationError
@@ -68,7 +68,7 @@ func (h Tests) PublishTest(ctx context.Context, request openapi.PublishTestReque
 
 func publishViolations(ctx context.Context, violations []domain.Violation) openapi.PublishTest409JSONResponse {
 	body := httpapi.Error(ctx, openapi.PUBLISHVALIDATIONFAILED,
-		httpx.Text(ctx, "Đề chưa thể xuất bản. Vui lòng sửa các vấn đề được đánh dấu.",
+		httpx.Text(ctx, "Đề chưa thể phát hành. Vui lòng sửa các vấn đề được đánh dấu.",
 			"The test cannot be published yet. Please fix the marked problems."))
 
 	out := make([]openapi.PublishValidationError, len(violations))
