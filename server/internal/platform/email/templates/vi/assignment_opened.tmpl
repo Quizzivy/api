@@ -2,11 +2,13 @@
 
 {{define "closesAt"}}{{(.Params.ClosesAt.In .Zone).Format "15:04 02/01/2006 (GMT-07:00)"}}{{end}}
 
+{{define "line"}}{{.Params.Title}} đã mở. Bạn cần nộp bài trước {{template "closesAt" .}}.{{end}}
+
 {{define "text"}}{{.Org}}
 
 {{if .Params.FullName}}Chào {{.Params.FullName}},{{else}}Chào bạn,{{end}}
 
-{{.Params.Title}} đã mở. Bạn cần nộp bài trước {{template "closesAt" .}}.
+{{template "line" .}}
 
 Bắt đầu làm bài tại đây:
 
@@ -22,7 +24,7 @@ Chọn loại email bạn muốn nhận:
 <body style="margin:0;padding:24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5">
 <p style="margin:0 0 24px;font-size:18px;font-weight:bold">{{.Org}}</p>
 <p>{{if .Params.FullName}}Chào {{.Params.FullName}},{{else}}Chào bạn,{{end}}</p>
-<p>{{.Params.Title}} đã mở. Bạn cần nộp bài trước {{template "closesAt" .}}.</p>
+<p>{{template "line" .}}</p>
 <p>Bắt đầu làm bài tại đây:</p>
 <p><a href="{{.Link}}">Mở bài</a></p>
 <p style="font-size:14px;word-break:break-all">{{.Link}}</p>

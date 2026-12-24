@@ -319,8 +319,8 @@ func TestAPaperVoidedBeforeALateFlagIsNotAnnounced(t *testing.T) {
 	if _, err := svc.Commands.Flush.Handle(t.Context(), command.Flush{Input: flushEvents(w, session, away(1, 4000), away(2, 4000))}); err != nil {
 		t.Fatal(err)
 	}
-	if tell.count() != 0 {
-		t.Errorf("a voided paper was announced: %+v", tell.sent)
+	if tell.count() != 1 || len(tell.of(notificationsdomain.AttemptVoided)) != 1 {
+		t.Errorf("told %+v, want the student of the void alone", tell.sent)
 	}
 }
 

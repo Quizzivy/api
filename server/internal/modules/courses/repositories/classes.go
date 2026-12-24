@@ -8,6 +8,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"quizzivy/internal/modules/courses/domain"
+	"quizzivy/internal/platform/db"
+	"quizzivy/internal/shared/actor"
 	"quizzivy/internal/shared/opt"
 	"quizzivy/internal/shared/visibility"
 )
@@ -191,4 +193,32 @@ func (p *Postgres) RemoveClass(ctx context.Context, w domain.Write, courseID, cl
 		}
 		return record(ctx, tx, w, "course.class_removed", "course", courseID, map[string]any{classField: classID})
 	})
+}
+
+var givenQuery = `SELECT k.title, ` + actor.NameSQL(2) + `, s.id::text, min(c.name)
+	  FROM app.course_classes cc
+	  JOIN app.courses k ON k.id = cc.course_id
+	  JOIN app.classes c ON c.id = cc.class_id
+	  JOIN app.class_members m ON m.class_id = c.id
+	  JOIN app.users s ON s.id = m.user_id AND s.disabled_at IS NULL AND ` + visibility.StudentLike("s") + `
+	 WHERE cc.course_id = $1::uuid AND cc.class_id = ANY($3::uuid[]) AND cc.assigned_by = $2::uuid AND cc.assigned_at = $4
+	   AND NOT EXISTS (SELECT 1 FROM app.class_members held
+	                     JOIN app.classes other ON other.id = held.class_id AND other.archived_at IS NULL
+	                     JOIN app.course_classes before ON before.class_id = other.id
+	                    WHERE held.user_id = s.id AND before.course_id = cc.course_id AND before.assigned_at < $4)
+	 GROUP BY k.title, s.id ORDER BY s.id`
+
+// Given implements domain.Repository.
+func (p *Postgres) Given(ctx context.Context, w domain.Write, courseID string, classIDs []string) (domain.Given, error) {
+	var given domain.Given
+	students, err := db.QueryMany(ctx, p, givenQuery, []any{courseID, w.ID, classIDs, w.Now}, func(rows pgx.Rows) (domain.GivenTo, error) {
+		var to domain.GivenTo
+		err := rows.Scan(&given.Title, &given.TeacherName, &to.StudentID, &to.ClassName)
+		return to, err
+	})
+	if err != nil {
+		return domain.Given{}, fmt.Errorf("courses: read whom a course reached: %w", err)
+	}
+	given.Students = students
+	return given, nil
 }

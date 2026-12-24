@@ -78,6 +78,22 @@ func (t Taken) Current(now time.Time) Ref {
 	return Ref{}
 }
 
+// OpenedToday is the title of each unit with lessons left that the day now falls
+// on, in the student's zone, opened by coming: its own date, its week or the
+// class's start. A unit that opened because the student finished the one before,
+// or as the course was given, is left out: they were there.
+func (t Taken) OpenedToday(now time.Time) []string {
+	year, month, day := now.In(t.Taking.Zone).Date()
+	midnight := Date{year, month, day}.in(t.Taking.Zone)
+	var opened []string
+	for i, unit := range Release(t.Units, *t.Taking, now) {
+		if unit.State == UnitOpen && len(unit.Lessons) > 0 && unit.OpenedAt.Equal(midnight) {
+			opened = append(opened, t.Units[i].Title)
+		}
+	}
+	return opened
+}
+
 // Refusal is the error for a lesson that lock keeps closed.
 func (c StudentCourse) Refusal(lock Lock) *LockedError {
 	refused := &LockedError{CourseID: c.ID, Lock: lock}

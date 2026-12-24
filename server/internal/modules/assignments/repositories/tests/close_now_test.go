@@ -75,13 +75,13 @@ func TestCloseNowIsAllowedOnceTheWindowHasOpened(t *testing.T) {
 	if err != nil {
 		t.Fatalf("closing now at the instant the window opens: %v", err)
 	}
-	if saved.ClosedAt == nil || statusOf(saved) != domain.Closed {
-		t.Errorf("closedAt %v, status %s, want it closed", saved.ClosedAt, statusOf(saved))
+	if saved.ClosedAt == nil || statusOf(saved.Assignment) != domain.Closed {
+		t.Errorf("closedAt %v, status %s, want it closed", saved.ClosedAt, statusOf(saved.Assignment))
 	}
 
 	another := createFor(t, store, w, windowed(w, -time.Hour, time.Hour))
-	if saved, err = store.Update(ctx, updating(w, another.ID), closedNow(windowed(w, -time.Hour, time.Hour))); err != nil || statusOf(saved) != domain.Closed {
-		t.Errorf("closing an open assignment now: %v, status %s", err, statusOf(saved))
+	if saved, err = store.Update(ctx, updating(w, another.ID), closedNow(windowed(w, -time.Hour, time.Hour))); err != nil || statusOf(saved.Assignment) != domain.Closed {
+		t.Errorf("closing an open assignment now: %v, status %s", err, statusOf(saved.Assignment))
 	}
 }
 

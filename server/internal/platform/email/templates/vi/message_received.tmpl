@@ -1,10 +1,12 @@
 {{define "subject"}}{{.Org}}: {{if .Params.ClassName}}Thông báo mới của lớp {{.Params.ClassName}}{{else}}Tin nhắn mới từ {{.Params.SenderName}}{{end}}{{end}}
 
+{{define "line"}}{{if .Params.ClassName}}{{.Params.SenderName}} đã đăng thông báo mới trong lớp {{.Params.ClassName}}.{{else}}{{.Params.SenderName}} đã gửi tin nhắn cho bạn.{{end}}{{if gt .Params.Count 1}} Bạn có {{.Params.Count}} tin nhắn chưa đọc trong cuộc trò chuyện này.{{end}}{{end}}
+
 {{define "text"}}{{.Org}}
 
 {{if .Params.FullName}}Chào {{.Params.FullName}},{{else}}Chào bạn,{{end}}
 
-{{if .Params.ClassName}}{{.Params.SenderName}} đã đăng thông báo mới trong lớp {{.Params.ClassName}}.{{else}}{{.Params.SenderName}} đã gửi tin nhắn cho bạn.{{end}}{{if gt .Params.Count 1}} Bạn có {{.Params.Count}} tin nhắn chưa đọc trong cuộc trò chuyện này.{{end}}
+{{template "line" .}}
 
 Tin nhắn chỉ đọc được trong Quizzivy. Hãy mở cuộc trò chuyện:
 
@@ -20,7 +22,7 @@ Chọn loại email bạn muốn nhận:
 <body style="margin:0;padding:24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5">
 <p style="margin:0 0 24px;font-size:18px;font-weight:bold">{{.Org}}</p>
 <p>{{if .Params.FullName}}Chào {{.Params.FullName}},{{else}}Chào bạn,{{end}}</p>
-<p>{{if .Params.ClassName}}{{.Params.SenderName}} đã đăng thông báo mới trong lớp {{.Params.ClassName}}.{{else}}{{.Params.SenderName}} đã gửi tin nhắn cho bạn.{{end}}{{if gt .Params.Count 1}} Bạn có {{.Params.Count}} tin nhắn chưa đọc trong cuộc trò chuyện này.{{end}}</p>
+<p>{{template "line" .}}</p>
 <p>Tin nhắn chỉ đọc được trong Quizzivy. Hãy mở cuộc trò chuyện:</p>
 <p><a href="{{.Link}}">Mở cuộc trò chuyện</a></p>
 <p style="font-size:14px;word-break:break-all">{{.Link}}</p>

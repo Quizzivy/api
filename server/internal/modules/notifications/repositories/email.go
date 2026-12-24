@@ -116,6 +116,11 @@ func (m *Mail) write(ctx context.Context, tx pgx.Tx, e domain.Email, msg email.M
 			return false, err
 		}
 	}
+	if e.Again {
+		if free, err := again(ctx, tx, &msg); err != nil || !free {
+			return false, err
+		}
+	}
 	id, wrote, err := m.outbox.Enqueue(ctx, tx, msg)
 	if err != nil || wrote || e.Template != domain.EmailSubmissionsDigest {
 		return wrote, err
@@ -160,6 +165,22 @@ func paramsOf(e domain.Email) (email.Params, error) {
 		return email.AICreditRequestParams{RequestID: ids.RequestID}, nil
 	case domain.EmailAICreditRequestDecided:
 		return email.AICreditRequestDecidedParams{RequestID: ids.RequestID}, nil
+	case domain.EmailAssignmentRescheduled:
+		return email.AssignmentRescheduledParams{AssignmentID: ids.AssignmentID}, nil
+	case domain.EmailAssignmentReopened:
+		return email.AssignmentReopenedParams{AssignmentID: ids.AssignmentID}, nil
+	case domain.EmailAssignmentDeleted:
+		return email.AssignmentDeletedParams{AssignmentID: ids.AssignmentID}, nil
+	case domain.EmailAssignmentMissed:
+		return email.AssignmentMissedParams{AssignmentID: ids.AssignmentID}, nil
+	case domain.EmailAttemptExtended:
+		return email.AttemptExtendedParams{AttemptID: ids.AttemptID, Minutes: ids.Minutes}, nil
+	case domain.EmailAttemptReset:
+		return email.AttemptResetParams{AttemptID: ids.AttemptID}, nil
+	case domain.EmailAttemptVoided:
+		return email.AttemptVoidedParams{AttemptID: ids.AttemptID}, nil
+	case domain.EmailResultChanged:
+		return email.ResultChangedParams{AttemptID: ids.AttemptID}, nil
 	case domain.EmailWeeklySummary:
 		if s := e.Summary; s != nil {
 			out := email.WeeklySummaryParams{WeekOf: s.Week.Monday(), Count: s.Count, ToGrade: s.ToGrade, Flagged: s.Flagged, ClassNames: s.ClassNames}
@@ -240,6 +261,43 @@ func spaced(ctx context.Context, tx pgx.Tx, userID, thread string, msg *email.Ma
 	return true, nil
 }
 
+// again reads the last email written under msg's key to its reader, waiting for
+// a dispatcher that holds it, and answers false while that one waits: it says
+// how things stand when it is sent. One held for the next morning's digest falls
+// due with msg instead, since what changed may not wait until then. Otherwise it
+// keys msg by that email.
+func again(ctx context.Context, tx pgx.Tx, msg *email.Mail) (bool, error) {
+	var last string
+	var waiting, digest bool
+	err := tx.QueryRow(ctx, `
+		SELECT o.id::text, o.sent_at IS NULL AND o.failed_at IS NULL, o.held_by IS NOT DISTINCT FROM 'digest'
+		  FROM app.email_outbox o
+		 WHERE o.to_user_id = $1::uuid AND o.template = $2 AND (o.dedupe_key = $3 OR starts_with(o.dedupe_key, $3 || ':'))
+		 ORDER BY o.created_at DESC, o.id DESC
+		 LIMIT 1
+		   FOR UPDATE`, msg.ToUserID, string(msg.Params.Template()), msg.DedupeKey).Scan(&last, &waiting, &digest)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return true, nil
+	case err != nil:
+		return false, fmt.Errorf("notifications: the last email about a change: %w", err)
+	case waiting && digest:
+		due := &msg.DeliverAfter
+		if due.IsZero() {
+			due = nil
+		}
+		if _, err := tx.Exec(ctx, `UPDATE app.email_outbox SET held_by = NULL, deliver_after = coalesce($2::timestamptz, now()) WHERE id = $1::uuid`,
+			last, due); err != nil {
+			return false, fmt.Errorf("notifications: tell a change before the digest: %w", err)
+		}
+		return false, nil
+	case waiting:
+		return false, nil
+	}
+	msg.DedupeKey += ":" + last
+	return true, nil
+}
+
 // one runs a read that fills one email and answers false, not an error, when
 // it finds no row.
 func one(err error, what string) (bool, error) {
@@ -279,10 +337,11 @@ var ownClose = `
 	   AND $1::uuid IN ` + visibility.Roster("a.id") + `
 	   AND ` + schedule.CloseOf("o") + ` > $3::timestamptz`
 
-// Extended reads the test's title and userID's own close, while the
-// assignment is published, addressed to them and still open.
+// Extended reads the test's title, userID's own close and who moved it, while
+// the assignment is published, addressed to them and still open.
 func (m *Mail) Extended(ctx context.Context, userID string, p email.AssignmentExtendedParams, now time.Time) (email.AssignmentExtendedParams, bool, error) {
-	ok, err := one(m.QueryRow(ctx, ownClose, userID, p.AssignmentID, now).Scan(&p.Title, &p.ClosesAt), "extension")
+	w, ok, err := m.window(ctx, userID, p.AssignmentID, domain.ExtendedKey(p.AssignmentID), now, "extension")
+	p.Title, p.ClosesAt, p.TeacherName = w.title, w.closes, w.teacher
 	return p, ok, err
 }
 

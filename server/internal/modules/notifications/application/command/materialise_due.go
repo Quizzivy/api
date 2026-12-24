@@ -11,8 +11,9 @@ import (
 
 // MaterialiseDue writes the notifications UserID has earned by the passing of
 // time up to Now: an assignment that opened, a close a day or an hour away, a
-// close an hour away that students have not met, a result that a close
-// released, an evening with flashcards due and none graded. The scheduler
+// close they did not meet, a close an hour away that students have not met, a
+// result that a close released, an evening with flashcards due and none graded,
+// or on which a unit of a course opened. The scheduler
 // writes all but the last for everyone when their moment comes (SendDue); this
 // runs when the user reads their notifications, at most once in every five
 // minutes for one user in this process, and writes what the scheduler missed
@@ -61,13 +62,17 @@ func (s MaterialiseDueHandler) practiceReminder(ctx context.Context, cmd Materia
 	if s.Practice == nil {
 		return nil, nil
 	}
-	day, due, err := s.Practice.Waiting(ctx, cmd.UserID, cmd.Now)
-	if err != nil || due == 0 {
+	evening, err := s.Practice.Waiting(ctx, cmd.UserID, cmd.Now)
+	if err != nil || (evening.Due == 0 && evening.Units == nil) {
 		return nil, err
 	}
+	target := &domain.Target{Route: domain.RouteFlashcards}
+	if evening.Due == 0 {
+		target = &domain.Target{Route: domain.RouteCourse, CourseID: evening.CourseID}
+	}
 	return []domain.Notice{{
-		UserID: cmd.UserID, Kind: domain.PracticeReminder, Params: domain.Practice{Count: due},
-		Target: &domain.Target{Route: domain.RouteFlashcards}, DedupeKey: domain.PracticeKey(cmd.UserID, day), Merge: domain.Replace,
+		UserID: cmd.UserID, Kind: domain.PracticeReminder, Params: domain.Practice{Count: evening.Due, Units: evening.Units},
+		Target: target, DedupeKey: domain.PracticeKey(cmd.UserID, evening.Day), Merge: domain.Replace,
 	}}, nil
 }
 

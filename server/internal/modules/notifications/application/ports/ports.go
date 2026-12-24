@@ -23,8 +23,18 @@ type Mailer interface {
 // UnreadMessages is the messaging module's own count of a student's unread messages, MySummary.unreadMessages.
 type UnreadMessages = cqrs.QueryHandler[messagingquery.StudentUnread, int]
 
-// Practice answers the flashcards to remind studentID of at now, 0 for no
-// reminder, and the student's own day that reminder is for, a date.
+// Practice answers what to remind studentID of at now, the zero Evening for
+// nothing.
 type Practice interface {
-	Waiting(ctx context.Context, studentID string, now time.Time) (day time.Time, due int, err error)
+	Waiting(ctx context.Context, studentID string, now time.Time) (Evening, error)
+}
+
+// Evening is what a student is reminded of on the evening of Day, a date and
+// their own: the flashcards due, and the units of their courses that opened that
+// day, the first of them in the course CourseID.
+type Evening struct {
+	Day      time.Time
+	Due      int
+	Units    *domain.OpenedUnits
+	CourseID string
 }

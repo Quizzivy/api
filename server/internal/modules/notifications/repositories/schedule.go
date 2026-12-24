@@ -66,17 +66,21 @@ SELECT (SELECT min(greatest(a.opens_at, a.published_at)) FROM app.assignments a
 
 // Upcoming reads the earliest moment after now of each kind the scheduler
 // writes, over every published assignment and every override that moves a
-// close later, and the zones of the teachers WeeklyTeachers would answer.
+// close later, the next morning after a close (nextMissed), and the zones of the teachers WeeklyTeachers would answer.
 func (s *Schedule) Upcoming(ctx context.Context, now time.Time, weekly domain.WeeklyOn) (domain.Upcoming, error) {
 	var opened, due, closing, release *time.Time
 	if err := s.QueryRow(ctx, upcomingQuery, now).Scan(&opened, &due, &closing, &release); err != nil {
 		return domain.Upcoming{}, fmt.Errorf("notifications: the scheduler's next moments: %w", err)
 	}
+	missed, err := nextMissed(ctx, s, now)
+	if err != nil {
+		return domain.Upcoming{}, err
+	}
 	teachers, err := weeklyTeachers(ctx, s, weekly)
 	if err != nil {
 		return domain.Upcoming{}, err
 	}
-	u := domain.Upcoming{Opened: deref(opened), DueSoon: deref(due), Closing: deref(closing), Release: deref(release)}
+	u := domain.Upcoming{Opened: deref(opened), DueSoon: deref(due), Closing: deref(closing), Release: deref(release), Missed: missed}
 	seen := map[string]bool{}
 	for _, teacher := range teachers {
 		if seen[teacher.Zone] {

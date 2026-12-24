@@ -70,6 +70,9 @@ type Repository interface {
 	// them or none, and answers them by name. A class that has it keeps its own
 	// settings.
 	AddClasses(ctx context.Context, w Write, courseID string, classIDs []string, settings ClassSettings) ([]CourseClass, error)
+	// Given is the enabled students of those of classIDs that w gave the course
+	// to, without the ones another class of theirs had brought it before.
+	Given(ctx context.Context, w Write, courseID string, classIDs []string) (Given, error)
 	// UpdateClass never takes back a unit the class had been let into.
 	UpdateClass(ctx context.Context, w Write, courseID, classID string, settings ClassSettings) (CourseClass, error)
 	RemoveClass(ctx context.Context, w Write, courseID, classID string) error

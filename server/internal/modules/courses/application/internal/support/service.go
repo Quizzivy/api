@@ -4,11 +4,15 @@ package support
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"quizzivy/internal/modules/courses/application/ports"
 	"quizzivy/internal/modules/courses/domain"
+	notificationscommand "quizzivy/internal/modules/notifications/application/command"
+	notificationsdomain "quizzivy/internal/modules/notifications/domain"
 	"quizzivy/internal/shared/actor"
+	"quizzivy/internal/shared/cqrs"
 	"quizzivy/internal/shared/opt"
 )
 
@@ -18,11 +22,34 @@ type Service struct {
 	Files ports.Files
 	// Sittings is nil where no test can be sat, and a test lesson then shows none.
 	Sittings ports.Sittings
+	// Notifier is nil where nobody is told that their class got a course.
+	Notifier ports.Notifier
+	Logger   *slog.Logger
 	Now      func() time.Time
 }
 
 // Write is by's change, now.
 func (s *Service) Write(by actor.Actor) domain.Write { return domain.Write{Actor: by, Now: s.Now()} }
+
+// TellGiven tells the students of those of classIDs that w gave the course to,
+// once it has committed. A failure is logged and never returned.
+func (s *Service) TellGiven(ctx context.Context, w domain.Write, courseID string, classIDs []string) {
+	cqrs.Announce(ctx, s.Notifier, s.Logger, "course given", func(ctx context.Context) ([]notificationscommand.Notify, error) {
+		given, err := s.Repo.Given(ctx, w, courseID, classIDs)
+		out := make([]notificationscommand.Notify, len(given.Students))
+		for i, student := range given.Students {
+			out[i] = notificationscommand.Notify{
+				UserID:    student.StudentID,
+				Kind:      notificationsdomain.CourseAssigned,
+				Params:    notificationsdomain.CourseGiven{Name: given.Title, ClassName: student.ClassName, TeacherName: given.TeacherName},
+				Target:    &notificationsdomain.Target{Route: notificationsdomain.RouteCourse, CourseID: courseID},
+				DedupeKey: notificationsdomain.CourseGivenKey(courseID),
+				Merge:     notificationsdomain.Renew,
+			}
+		}
+		return out, err
+	})
+}
 
 // CheckFiles refuses a change that names a file by may not read.
 func (s *Service) CheckFiles(ctx context.Context, by actor.Actor, change domain.LessonChange) error {

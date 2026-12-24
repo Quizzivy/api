@@ -24,7 +24,8 @@ type Milestones struct {
 	// updates it and marks it unread again. The flag email goes to each
 	// teacher at most once per bucket.
 	AbsentAgain bool
-	// Graded is set when a teacher declared the paper graded.
+	// Graded is set when a teacher declared the paper graded, and not when it
+	// already was: a mark that changes on such a paper is told on its own.
 	Graded bool
 }
 
@@ -52,8 +53,25 @@ type Briefing struct {
 	Readers []string
 }
 
+// StudentBriefing is what a notice to a student about what a teacher did to one
+// of their attempts says that the attempt does not: whose it is, which test,
+// and who did it.
+type StudentBriefing struct {
+	AssignmentID string
+	StudentID    string
+	Title        string
+	TeacherName  string
+	// Open is set while the assignment takes attempts of the student's.
+	Open bool
+	// ShowsResult is Briefing.ShowsResult.
+	ShowsResult bool
+}
+
 // Briefings reads the briefing of an attempt as of now. It answers
-// ErrNotFound for an attempt that does not exist or was voided.
+// ErrNotFound for an attempt that does not exist or was voided, and
+// StudentBriefing, which reads what actorID did to an attempt, voided or not,
+// for one that does not exist or whose student's account is disabled.
 type Briefings interface {
 	Briefing(ctx context.Context, attemptID string, now time.Time) (Briefing, error)
+	StudentBriefing(ctx context.Context, attemptID, actorID string, now time.Time) (StudentBriefing, error)
 }

@@ -84,7 +84,8 @@ type ScheduledRun interface {
 	// day and an hour before their own close, under T-R4.10b's rule (still
 	// open to them, not handed in, an attempt left; the day's only while the
 	// hour's is not yet due, and neither at or before the moment the assignment
-	// opened); each teacher's warning an hour before an assignment's own
+	// opened); each test that closed without the student's paper, the morning
+	// after; each teacher's warning an hour before an assignment's own
 	// close, while a student they reach whose close it is has not handed in;
 	// and each graded paper's result that an after-close release showed at
 	// the student's close.

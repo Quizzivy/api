@@ -95,6 +95,12 @@ func TestAnEmailFollowsTheSwitchThatSaysItDoes(t *testing.T) {
 		{email.AssignmentOpenedParams{AssignmentID: thing}, notificationsdomain.EventAssignmentOpened},
 		{email.AssignmentExtendedParams{AssignmentID: thing}, notificationsdomain.EventAssignmentOpened},
 		{email.AssignmentDueSoonParams{AssignmentID: thing}, notificationsdomain.EventAssignmentDueSoon},
+		{email.AssignmentRescheduledParams{AssignmentID: thing}, notificationsdomain.EventAssignmentOpened},
+		{email.AssignmentReopenedParams{AssignmentID: thing}, notificationsdomain.EventAssignmentOpened},
+		{email.AssignmentDeletedParams{AssignmentID: thing}, notificationsdomain.EventAssignmentOpened},
+		{email.AttemptExtendedParams{AttemptID: thing}, notificationsdomain.EventAssignmentOpened},
+		{email.AssignmentMissedParams{AssignmentID: thing}, notificationsdomain.EventAssignmentDueSoon},
+		{email.ResultChangedParams{AttemptID: thing}, notificationsdomain.EventResultReady},
 	} {
 		f := &facts{on: false}
 		_, send, err := adapters.NotificationPreparers(f, nil)[c.params.Template()].Prepare(context.Background(), email.Draft{ToUserID: someone, Params: c.params})
@@ -104,6 +110,32 @@ func TestAnEmailFollowsTheSwitchThatSaysItDoes(t *testing.T) {
 		if f.asked == nil || *f.asked != c.want {
 			t.Errorf("%s asks about the switch %v, want %s", c.params.Template(), f.asked, c.want)
 		}
+	}
+}
+
+// TestAnAttemptThatNoLongerCountsAndTheDigestAskNoSwitch fails when a student
+// can turn off being told that an attempt of theirs was voided or reset, or
+// when a switch or NOTIFY_EMAIL_EVENTS stops the digest itself, whose lines
+// each answer to their own.
+func TestAnAttemptThatNoLongerCountsAndTheDigestAskNoSwitch(t *testing.T) {
+	for _, tmpl := range []email.Template{email.AttemptReset, email.AttemptVoided, email.StudentDigest} {
+		params, err := email.DecodeParams(tmpl, []byte(`{}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := &facts{on: false}
+		off := func(string) bool { return tmpl != email.StudentDigest }
+		if _, _, err := adapters.NotificationPreparers(f, off)[tmpl].Prepare(context.Background(), email.Draft{ToUserID: "0192a7c0-0000-7000-8000-0000000000a1", Params: params}); err != nil {
+			t.Fatal(err)
+		}
+		if f.asked != nil {
+			t.Errorf("%s asked about the switch %v, want none", tmpl, *f.asked)
+		}
+	}
+	digest, send, err := adapters.NotificationPreparers(&facts{on: true}, func(string) bool { return false })[email.StudentDigest].
+		Prepare(context.Background(), email.Draft{ToUserID: "0192a7c0-0000-7000-8000-0000000000a1", Params: email.StudentDigestParams{}})
+	if err != nil || !send || digest.(email.StudentDigestParams).FullName != "Cô Lan" {
+		t.Errorf("with every email turned off the digest prepares as %+v (send %v, err %v)", digest, send, err)
 	}
 }
 
@@ -132,6 +164,9 @@ func TestEveryNotificationEmailHasAPreparerAndTheModulesName(t *testing.T) {
 		string(notificationsdomain.EmailClassTeacherChanged), string(notificationsdomain.EmailSessionChanged), string(notificationsdomain.EmailSessionByColleague), string(notificationsdomain.EmailSubmissionsDigest), string(notificationsdomain.EmailMessageReceived),
 		string(notificationsdomain.EmailWeeklySummary), string(notificationsdomain.EmailAIAllowanceWarning),
 		string(notificationsdomain.EmailAICreditRequest), string(notificationsdomain.EmailAICreditRequestDecided),
+		string(notificationsdomain.EmailAssignmentRescheduled), string(notificationsdomain.EmailAssignmentReopened), string(notificationsdomain.EmailAssignmentDeleted),
+		string(notificationsdomain.EmailAssignmentMissed), string(notificationsdomain.EmailAttemptExtended), string(notificationsdomain.EmailAttemptReset),
+		string(notificationsdomain.EmailAttemptVoided), string(notificationsdomain.EmailResultChanged), string(email.StudentDigest),
 	}
 	if !slices.Equal(prepared, module) {
 		t.Errorf("the platform's notification emails are %v, the module's %v", prepared, module)

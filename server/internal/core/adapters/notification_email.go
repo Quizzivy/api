@@ -2,6 +2,7 @@ package adapters
 
 import (
 	"context"
+	"maps"
 	"time"
 
 	notificationsdomain "quizzivy/internal/modules/notifications/domain"
@@ -18,7 +19,8 @@ import (
 // assignment closed, was begun or was handed in, the reminder waited past its
 // place, the result is no longer shown, the
 // grant was revoked, the class changed hands again, its sessions are as they
-// were or are over, no paper came in, the
+// were or are over, no paper came in, an attempt a teacher reset was begun
+// again, a mark is back where it was, the
 // thread was read, the teacher is no longer past the warning share, the
 // request was decided or its manager lost ai.credits.manage, or the
 // recipient no longer reaches what it names.
@@ -39,19 +41,31 @@ type NotificationFacts interface {
 	AllowanceWarning(ctx context.Context, userID string, p email.AIAllowanceWarningParams, now time.Time) (email.AIAllowanceWarningParams, bool, error)
 	CreditRequest(ctx context.Context, userID string, p email.AICreditRequestParams, now time.Time) (email.AICreditRequestParams, bool, error)
 	CreditDecision(ctx context.Context, userID string, p email.AICreditRequestDecidedParams, now time.Time) (email.AICreditRequestDecidedParams, bool, error)
+	Rescheduled(ctx context.Context, userID string, p email.AssignmentRescheduledParams, now time.Time) (email.AssignmentRescheduledParams, bool, error)
+	Reopened(ctx context.Context, userID string, p email.AssignmentReopenedParams, now time.Time) (email.AssignmentReopenedParams, bool, error)
+	Deleted(ctx context.Context, userID string, p email.AssignmentDeletedParams, now time.Time) (email.AssignmentDeletedParams, bool, error)
+	Missed(ctx context.Context, userID string, p email.AssignmentMissedParams, now time.Time) (email.AssignmentMissedParams, bool, error)
+	MoreTime(ctx context.Context, userID string, p email.AttemptExtendedParams, now time.Time) (email.AttemptExtendedParams, bool, error)
+	Reset(ctx context.Context, userID string, p email.AttemptResetParams, now time.Time) (email.AttemptResetParams, bool, error)
+	Voided(ctx context.Context, userID string, p email.AttemptVoidedParams, now time.Time) (email.AttemptVoidedParams, bool, error)
+	MarkChanged(ctx context.Context, userID string, p email.ResultChangedParams, now time.Time) (email.ResultChangedParams, bool, error)
 }
 
 type notificationRead[P email.Params] func(ctx context.Context, userID string, p P, now time.Time) (P, bool, error)
 
 // NotificationPreparers are the Preparer of every notification email (T-R7.13,
-// and the AI assistant's three of T-R7.23) for R5's dispatcher. Each drops the row when NOTIFY_EMAIL_EVENTS (sends)
+// the AI assistant's three of T-R7.23 and the nine of T-V11.14) for R5's
+// dispatcher. Each drops the row when NOTIFY_EMAIL_EVENTS (sends)
 // turned its email off, when the recipient turned its switch off or was
 // disabled since it was written, or when facts finds it no longer true, and
 // otherwise fills it with the recipient's name and what it says. The weekly
-// summary carries its figures, so its Preparer checks the switches alone.
+// summary carries its figures, so its Preparer checks the switches alone, and a
+// student's digest carries none: the dispatcher prepares each email it lists by
+// that email's own Preparer.
 func NotificationPreparers(facts NotificationFacts, sends func(event string) bool) email.Preparers {
 	sw := func(e notificationsdomain.Event) *notificationsdomain.Event { return &e }
-	return email.Preparers{
+	preparers := workPreparers(facts, sends)
+	maps.Copy(preparers, email.Preparers{
 		email.AttemptFlagged: notificationPreparer(facts, sends, sw(notificationsdomain.EventAttemptFlagged), facts.Flagged,
 			func(p email.AttemptFlaggedParams, name string) email.AttemptFlaggedParams {
 				p.FullName = name
@@ -123,6 +137,48 @@ func NotificationPreparers(facts NotificationFacts, sends func(event string) boo
 				p.FullName = name
 				return p
 			}),
+	})
+	return preparers
+}
+
+// workPreparers are the Preparers of the emails about one student's own work,
+// and of the digest of the ones a day had no room for (T-V11.14).
+func workPreparers(facts NotificationFacts, sends func(event string) bool) email.Preparers {
+	opened, due, ready := notificationsdomain.EventAssignmentOpened, notificationsdomain.EventAssignmentDueSoon, notificationsdomain.EventResultReady
+	return email.Preparers{
+		email.AssignmentRescheduled: notificationPreparer(facts, sends, &opened, facts.Rescheduled,
+			func(p email.AssignmentRescheduledParams, name string) email.AssignmentRescheduledParams {
+				p.FullName = name
+				return p
+			}),
+		email.AssignmentReopened: notificationPreparer(facts, sends, &opened, facts.Reopened,
+			func(p email.AssignmentReopenedParams, name string) email.AssignmentReopenedParams {
+				p.FullName = name
+				return p
+			}),
+		email.AssignmentDeleted: notificationPreparer(facts, sends, &opened, facts.Deleted,
+			func(p email.AssignmentDeletedParams, name string) email.AssignmentDeletedParams {
+				p.FullName = name
+				return p
+			}),
+		email.AssignmentMissed: notificationPreparer(facts, sends, &due, facts.Missed,
+			func(p email.AssignmentMissedParams, name string) email.AssignmentMissedParams {
+				p.FullName = name
+				return p
+			}),
+		email.AttemptExtended: notificationPreparer(facts, sends, &opened, facts.MoreTime,
+			func(p email.AttemptExtendedParams, name string) email.AttemptExtendedParams {
+				p.FullName = name
+				return p
+			}),
+		email.AttemptReset: notificationPreparer(facts, sends, nil, facts.Reset,
+			func(p email.AttemptResetParams, name string) email.AttemptResetParams { p.FullName = name; return p }),
+		email.AttemptVoided: notificationPreparer(facts, sends, nil, facts.Voided,
+			func(p email.AttemptVoidedParams, name string) email.AttemptVoidedParams { p.FullName = name; return p }),
+		email.ResultChanged: notificationPreparer(facts, sends, &ready, facts.MarkChanged,
+			func(p email.ResultChangedParams, name string) email.ResultChangedParams { p.FullName = name; return p }),
+		email.StudentDigest: notificationPreparer(facts, nil, nil, nil,
+			func(p email.StudentDigestParams, name string) email.StudentDigestParams { p.FullName = name; return p }),
 	}
 }
 

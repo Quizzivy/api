@@ -311,7 +311,7 @@ func TestAnotherTeachersAssignmentAnswersAsAMissingOne(t *testing.T) {
 		if _, err := w.store.Reopen(ctx, b, time.Now().Add(time.Hour), "Gia hạn", time.Now()); !errors.Is(err, domain.ErrNotFound) {
 			t.Errorf("B reopening %s assignment: %v", label, err)
 		}
-		if err := w.store.Delete(ctx, b, time.Now()); !errors.Is(err, domain.ErrNotFound) {
+		if _, err := w.store.Delete(ctx, b, time.Now()); !errors.Is(err, domain.ErrNotFound) {
 			t.Errorf("B deleting %s assignment: %v", label, err)
 		}
 	}
@@ -482,7 +482,7 @@ func TestScopeAllWritesAnotherTeachersAssignment(t *testing.T) {
 		t.Errorf("scope.all reopening B's open assignment: %v, want the not-closed answer", err)
 	}
 	w.id(t, `UPDATE app.assignments SET closed_at = now() - interval '1 minute' WHERE id = $1 RETURNING id::text`, w.mineB)
-	if err := w.store.Delete(ctx, admin, time.Now()); err != nil {
+	if _, err := w.store.Delete(ctx, admin, time.Now()); err != nil {
 		t.Fatalf("scope.all deleting B's closed assignment: %v", err)
 	}
 	if _, err := w.store.Get(ctx, access.Scope{All: true}, w.mineB); !errors.Is(err, domain.ErrNotFound) {

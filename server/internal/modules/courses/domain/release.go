@@ -103,13 +103,15 @@ const (
 )
 
 // UnitRelease is where a student stands with one unit. Reason is set only when
-// it is locked, and OpensOn only when a day alone will open it. Lessons answers
-// for each lesson of the outline, in its order.
+// it is locked, and OpensOn only when a day alone will open it. OpenedAt is when
+// it opened, and zero while it is locked. Lessons answers for each lesson of the
+// outline, in its order.
 type UnitRelease struct {
-	State   UnitState
-	Reason  LockReason
-	OpensOn Date
-	Lessons []LessonRelease
+	State    UnitState
+	Reason   LockReason
+	OpensOn  Date
+	OpenedAt time.Time
+	Lessons  []LessonRelease
 }
 
 // LessonRelease is where a student stands with one lesson. OpenedAt is when it
@@ -198,7 +200,7 @@ func lock(units []UnitOutline, finished map[string]time.Time, i int, previous op
 func unitRelease(unit UnitOutline, finished map[string]time.Time, opened opening, now time.Time, current *bool) UnitRelease {
 	released := UnitRelease{State: UnitLocked, Lessons: make([]LessonRelease, len(unit.Lessons))}
 	if opened.ok {
-		released.State = UnitOpen
+		released.State, released.OpenedAt = UnitOpen, opened.at
 		if len(unit.Lessons) > 0 && allDone(unit.Lessons, finished) {
 			released.State = UnitDone
 		}

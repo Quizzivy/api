@@ -23,13 +23,13 @@ func TestAssignmentDeletionRequiresDraftOrClosedWithoutAttempts(t *testing.T) {
 	}
 	req := request(w)
 	req.ID = created.ID
-	if err := repo.Delete(ctx, req, time.Now()); !errors.Is(err, domain.ErrNotArchived) {
+	if _, err := repo.Delete(ctx, req, time.Now()); !errors.Is(err, domain.ErrNotArchived) {
 		t.Fatalf("live deletion = %v", err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE app.assignments SET closed_at = greatest(opens_at, now()) WHERE id = $1`, created.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Delete(ctx, req, time.Now()); err != nil {
+	if _, err := repo.Delete(ctx, req, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := repo.Get(ctx, everyone, created.ID); !errors.Is(err, domain.ErrNotFound) {

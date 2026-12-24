@@ -1439,3 +1439,58 @@ func TestTheClassSessionNoticesRollBack(t *testing.T) {
 		}
 	}
 }
+
+// TestTheDigestHoldRollsBack runs 00209 up and down twice: an email may be held
+// by the digest and by nothing unknown, and Down frees the ones it held, since
+// the checks before it do not know the word.
+func TestTheDigestHoldRollsBack(t *testing.T) {
+	if os.Getenv("TEST_DESTRUCTIVE") != "1" {
+		t.Skip("TEST_DESTRUCTIVE=1 required for an isolated migration database")
+	}
+	const before, digest int64 = 208, 209
+	conn, err := sql.Open("pgx", scratchDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if err := goose.SetDialect("postgres"); err != nil {
+		t.Fatal(err)
+	}
+	goose.SetLogger(goose.NopLogger())
+	dir := db.MigrationsDir(t)
+	if err := goose.UpTo(conn, dir, before); err != nil {
+		t.Fatal(err)
+	}
+	add := func(address, held string) error {
+		_, err := conn.Exec(`INSERT INTO app.email_outbox (to_address, template, locale, held_by) VALUES ($1, 'assignment_opened', 'vi', $2)`, address, held)
+		return err
+	}
+	if err := add("month@example.com", "month"); err != nil {
+		t.Fatal(err)
+	}
+	for round := range 2 {
+		if err := add("early@example.com", "digest"); !db.IsCheckViolation(err, "email_outbox_held_by_check") {
+			t.Errorf("before 00209 a digest hold is %v, want the check to refuse it", err)
+		}
+		if err := goose.UpTo(conn, dir, digest); err != nil {
+			t.Fatalf("up %d: %v", round, err)
+		}
+		if err := add("held@example.com", "digest"); err != nil {
+			t.Errorf("a digest hold: %v", err)
+		}
+		if err := add("other@example.com", "week"); !db.IsCheckViolation(err, "email_outbox_held_by_check") {
+			t.Errorf("an unknown hold is %v, want the check to refuse it", err)
+		}
+		if err := goose.DownTo(conn, dir, before); err != nil {
+			t.Fatalf("down %d with an email held: %v", round, err)
+		}
+		var freed, held int
+		if err := conn.QueryRow(`SELECT count(*) FILTER (WHERE to_address = 'held@example.com' AND held_by IS NULL),
+			count(*) FILTER (WHERE to_address = 'month@example.com' AND held_by = 'month') FROM app.email_outbox`).Scan(&freed, &held); err != nil {
+			t.Fatal(err)
+		}
+		if freed != round+1 || held != 1 {
+			t.Errorf("after down %d: %d freed, %d still held by the month", round, freed, held)
+		}
+	}
+}

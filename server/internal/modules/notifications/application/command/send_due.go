@@ -20,8 +20,8 @@ type Scheduled struct {
 
 // SendDue writes, under the scheduler's lock, what the passing of time has
 // earned everyone at once: a student's test that opened, their reminders a day
-// and an hour before their close, and the result an after-close release showed,
-// and a teacher's warning an hour before an assignment's close, whose moment
+// and an hour before their close, the morning after a test they did not hand
+// in, and the result an after-close release showed, and a teacher's warning an hour before an assignment's close, whose moment
 // lies in (Now - domain.ScheduleLookback, Now]. Each is an in-app item
 // (domain.ScheduledRun.DueItems), written whether or not its reader opens the
 // app, and an email (DueEmails). An item goes while its reader's in-app switch

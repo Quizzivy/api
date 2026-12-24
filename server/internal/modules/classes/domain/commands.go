@@ -93,6 +93,19 @@ type AddMemberInput struct {
 	UserAgent   *string
 }
 
+// Added is a member of a class, and whether they were not one before.
+type Added struct {
+	Member
+	New bool
+}
+
+// MemberNotice is the class a student was put in or taken out of, and the name
+// of who did it.
+type MemberNotice struct {
+	ClassName   string
+	TeacherName string
+}
+
 type RemoveMemberInput struct {
 	ClassID     string
 	UserID      string

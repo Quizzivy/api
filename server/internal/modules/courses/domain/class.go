@@ -37,3 +37,18 @@ func Started(startsOn Date, pace Pace, units int, today Date) int {
 		return units
 	}
 }
+
+// Given is a course as the students of the classes it was just given to are told
+// of it: its title and who gave it.
+type Given struct {
+	Title       string
+	TeacherName string
+	Students    []GivenTo
+}
+
+// GivenTo is a student a course reached, and the first by name of their classes
+// that got it.
+type GivenTo struct {
+	StudentID string
+	ClassName string
+}

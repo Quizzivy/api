@@ -10,7 +10,7 @@ import (
 )
 
 // AddClasses gives a course to classes the actor teaches, starting on the same
-// day at the same pace.
+// day at the same pace, and tells the students it reaches.
 type AddClasses struct {
 	By       actor.Actor
 	CourseID string
@@ -21,7 +21,13 @@ type AddClasses struct {
 type AddClassesHandler struct{ *support.Service }
 
 func (h AddClassesHandler) Handle(ctx context.Context, cmd AddClasses) ([]domain.CourseClass, error) {
-	return h.Repo.AddClasses(ctx, h.Write(cmd.By), cmd.CourseID, cmd.ClassIDs, cmd.Settings)
+	w := h.Write(cmd.By)
+	classes, err := h.Repo.AddClasses(ctx, w, cmd.CourseID, cmd.ClassIDs, cmd.Settings)
+	if err != nil {
+		return nil, err
+	}
+	h.TellGiven(ctx, w, cmd.CourseID, cmd.ClassIDs)
+	return classes, nil
 }
 
 // UpdateClass changes when one class starts a course, or its pace.

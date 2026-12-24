@@ -16,6 +16,9 @@ const (
 	// WeeklySummaryHour is the hour of Monday, in the teacher's own zone, at
 	// which their summary of the week before falls due.
 	WeeklySummaryHour = 7
+	// MissedHour is the hour of the student's own morning after a close at
+	// which they are told that they did not hand in (T-V11.14).
+	MissedHour = 7
 	// DefaultZone is the calendar zone of an account that has not chosen
 	// one, as identity's EffectiveZone answers it.
 	DefaultZone = "Asia/Ho_Chi_Minh"
@@ -26,14 +29,16 @@ const (
 // begins, or when it was published if that is later), the earliest due-soon
 // moment of any student (a close, overrides included, less a day or an hour),
 // the earliest closing warning
-// (an assignment's own close less an hour), and the earliest after-close
-// release of results (a close, overrides included), each zero when there is
+// (an assignment's own close less an hour), the earliest after-close
+// release of results (a close, overrides included), and the earliest morning
+// after a close (MissedMoment, overrides included), each zero when there is
 // none; and the zones of the teachers whose weekly summary is on.
 type Upcoming struct {
 	Opened  time.Time
 	DueSoon time.Time
 	Closing time.Time
 	Release time.Time
+	Missed  time.Time
 	Zones   []*time.Location
 }
 
@@ -47,7 +52,7 @@ func (u Upcoming) Next(now time.Time) (time.Time, bool) {
 			next = at
 		}
 	}
-	for _, at := range []time.Time{u.Opened, u.DueSoon, u.Closing, u.Release} {
+	for _, at := range []time.Time{u.Opened, u.DueSoon, u.Closing, u.Release, u.Missed} {
 		if !at.IsZero() {
 			consider(at)
 		}
@@ -66,6 +71,17 @@ func Zone(name string) (*time.Location, bool) {
 	}
 	zone, err := time.LoadLocation(name)
 	return zone, err == nil
+}
+
+// MissedMoment is the first MissedHour in zone after closes: that same morning
+// for a test that closed in the night.
+func MissedMoment(closes time.Time, zone *time.Location) time.Time {
+	local := closes.In(zone)
+	at := time.Date(local.Year(), local.Month(), local.Day(), MissedHour, 0, 0, 0, zone)
+	if !at.After(closes) {
+		at = time.Date(local.Year(), local.Month(), local.Day()+1, MissedHour, 0, 0, 0, zone)
+	}
+	return at
 }
 
 // WeeklyMoment is Monday 07:00, in zone, of the ISO week now falls in there.
@@ -128,6 +144,12 @@ func OpenedEmailKey(assignmentID, studentID string) string {
 // its reminders again.
 func DueEmailKey(assignmentID, studentID string, lead Lead, closes time.Time) string {
 	return "email:due:" + assignmentID + ":" + studentID + ":" + string(lead) + ":" + unix(closes)
+}
+
+// MissedEmailKey is the outbox key of a student being told that a test closed
+// without their paper, naming the close as MissedKey does.
+func MissedEmailKey(assignmentID, studentID string, closes time.Time) string {
+	return "email:missed:" + assignmentID + ":" + studentID + ":" + unix(closes)
 }
 
 // ClosingEmailKey is the outbox key of a teacher's warning that an
@@ -217,6 +239,14 @@ func DueEmail(assignmentID, studentID string, lead Lead, closes time.Time) Email
 	event := EventAssignmentDueSoon
 	return Email{UserID: studentID, Template: EmailAssignmentDueSoon, Switch: &event,
 		IDs: EmailIDs{AssignmentID: assignmentID, Lead: lead}, DedupeKey: DueEmailKey(assignmentID, studentID, lead, closes)}
+}
+
+// MissedEmail tells a student that a test closed without their paper, as an
+// email.
+func MissedEmail(assignmentID, studentID string, closes time.Time) Email {
+	event, _ := AssignmentMissed.Event()
+	return Email{UserID: studentID, Template: EmailAssignmentMissed, Switch: &event,
+		IDs: EmailIDs{AssignmentID: assignmentID}, DedupeKey: MissedEmailKey(assignmentID, studentID, closes)}
 }
 
 // ClosingEmail is a teacher's warning that an assignment closes within the

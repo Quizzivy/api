@@ -136,8 +136,9 @@ type dueRow struct {
 
 // Due reads, for userID as a student, the assignments that opened, the closes
 // a day and an hour away (the day's reminder only while the hour's is not yet
-// due, so a first read inside the last hour yields the hour's alone), and the
-// results an after-close release has made ready; and, for userID as a teacher, the assignments that close within the
+// due, so a first read inside the last hour yields the hour's alone), the
+// results an after-close release has made ready, and the tests that closed
+// without their paper, from the morning after (missedQuery); and, for userID as a teacher, the assignments that close within the
 // hour with a student they reach still to hand in. Every moment lies in
 // (now - DueLookback, now]. A student's close is the one their override and an
 // early close make it (schedule.CloseOf), and a teacher is counted only the
@@ -150,11 +151,22 @@ func (p *Postgres) Due(ctx context.Context, userID string, now time.Time) ([]dom
 	if err != nil {
 		return nil, fmt.Errorf("notifications: read due items: %w", err)
 	}
-	notices := make([]domain.Notice, len(rows))
-	for i, row := range rows {
-		notices[i] = row.notice()
+	unmet, err := missed(ctx, p, ownMissed, now.Add(-domain.DueLookback), now, userID)
+	if err != nil {
+		return nil, err
 	}
-	return notices, nil
+	return noticesOf(rows, unmet), nil
+}
+
+func noticesOf(rows []dueRow, unmet []missedRow) []domain.Notice {
+	notices := make([]domain.Notice, 0, len(rows)+len(unmet))
+	for _, row := range rows {
+		notices = append(notices, row.notice())
+	}
+	for _, row := range unmet {
+		notices = append(notices, row.notice())
+	}
+	return notices
 }
 
 // DueItems reads what Due reads, for every enabled account at once and from
@@ -170,11 +182,11 @@ func (r *scheduledRun) DueItems(ctx context.Context, now time.Time) ([]domain.No
 	if err != nil {
 		return nil, err
 	}
-	notices := make([]domain.Notice, 0, len(rows)+len(warnings))
-	for _, row := range append(rows, warnings...) {
-		notices = append(notices, row.notice())
+	unmet, err := missed(ctx, r.tx, everyonesMissed, since, now)
+	if err != nil {
+		return nil, err
 	}
-	return notices, nil
+	return noticesOf(append(rows, warnings...), unmet), nil
 }
 
 // closings reads the warnings of an assignment that closes within the hour,
@@ -394,8 +406,8 @@ type scheduledRow struct {
 	closes time.Time
 }
 
-// DueEmails reads the openings, reminders, closing warnings and released
-// results whose moment lies in (now - domain.ScheduleLookback, now]: the reads
+// DueEmails reads the openings, reminders, missed tests, closing warnings and
+// released results whose moment lies in (now - domain.ScheduleLookback, now]: the reads
 // of Due's student and teacher items, over every account at once. A student who
 // has begun a test is not emailed that it opened. A teacher is
 // warned only while a student they reach, whose close the assignment's is,
@@ -428,6 +440,14 @@ func (r *scheduledRun) DueEmails(ctx context.Context, now time.Time) ([]domain.E
 		case scheduledRelease:
 			e = domain.ReleasedEmail(row.about, row.userID)
 		}
+		emails, keys = append(emails, e), append(keys, e.DedupeKey)
+	}
+	unmet, err := missed(ctx, r.tx, everyonesMissed, now.Add(-domain.ScheduleLookback), now)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range unmet {
+		e := domain.MissedEmail(row.assignmentID, row.userID, row.closes)
 		emails, keys = append(emails, e), append(keys, e.DedupeKey)
 	}
 	queued, err := held(ctx, r.tx, keys)

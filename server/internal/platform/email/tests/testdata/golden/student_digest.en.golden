@@ -1,0 +1,40 @@
+Subject: Trung tâm Ánh Dương: 2 notifications for you
+
+Trung tâm Ánh Dương
+
+Hello Nguyễn Văn An,
+
+You had many notifications in one day, so the rest are together in this email:
+
+- Đề giữa kỳ đã mở.
+  https://my.quizzivy.com/assignments/0192a7c0-0000-7000-8000-000000000012
+
+- Cô Thương đã gửi tin nhắn cho bạn.
+  https://my.quizzivy.com/messages/teacher/0192a7c0-0000-7000-8000-000000000015
+
+See them all in Quizzivy:
+
+https://my.quizzivy.com/
+
+--
+Change which emails you get:
+https://my.quizzivy.com/settings/notifications
+
+----- html -----
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Trung tâm Ánh Dương: 2 notifications for you</title></head>
+<body style="margin:0;padding:24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5">
+<p style="margin:0 0 24px;font-size:18px;font-weight:bold">Trung tâm Ánh Dương</p>
+<p>Hello Nguyễn Văn An,</p>
+<p>You had many notifications in one day, so the rest are together in this email:</p>
+<ul style="margin:0 0 16px;padding:0 0 0 20px">
+<li style="margin:0 0 8px">Đề giữa kỳ đã mở. <a href="https://my.quizzivy.com/assignments/0192a7c0-0000-7000-8000-000000000012">Open</a></li>
+<li style="margin:0 0 8px">Cô Thương đã gửi tin nhắn cho bạn. <a href="https://my.quizzivy.com/messages/teacher/0192a7c0-0000-7000-8000-000000000015">Open</a></li>
+</ul>
+<p>See them all in Quizzivy:</p>
+<p><a href="https://my.quizzivy.com/">Open Quizzivy</a></p>
+<p style="font-size:14px;word-break:break-all">https://my.quizzivy.com/</p>
+<p style="margin:32px 0 0;font-size:14px"><a href="https://my.quizzivy.com/settings/notifications">Change which emails you get</a></p>
+</body>
+</html>

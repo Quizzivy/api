@@ -27,10 +27,10 @@ func (r *composingRepository) Create(_ context.Context, _ domain.Request, in dom
 	return domain.Assignment{}, nil
 }
 
-func (r *composingRepository) Update(_ context.Context, _ domain.Request, in domain.WriteInput) (domain.Assignment, error) {
+func (r *composingRepository) Update(_ context.Context, _ domain.Request, in domain.WriteInput) (domain.Updated, error) {
 	r.writes++
 	r.updated = in
-	return domain.Assignment{}, nil
+	return domain.Updated{}, nil
 }
 
 func (r *composingRepository) SetOverrides(_ context.Context, _ domain.Request, in domain.OverrideInput) ([]domain.StudentOverride, error) {

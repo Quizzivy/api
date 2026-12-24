@@ -1,6 +1,9 @@
 package domain
 
-import "unicode/utf8"
+import (
+	"time"
+	"unicode/utf8"
+)
 
 // MaxDedupeKey is the longest dedupe key a notice may carry, in characters.
 const MaxDedupeKey = 200
@@ -20,11 +23,21 @@ const (
 	Add
 	// Renew writes the notice in place of the stored row as a new
 	// notification: a new id, so it lists first, and created now, so
-	// domain.Retention counts from its latest write. Its count is added to the
-	// stored one while that row is unread, and starts again from the notice's
-	// once the row was read.
+	// domain.Retention counts from its latest write. The count of a notice
+	// that carries one is added to the stored one while that row is unread, and
+	// starts again from the notice's once the row was read.
 	Renew
+	// Since joins the notice to a row written less than ChangeWindow ago, and
+	// is Renew otherwise. A joined row keeps its id, its place and its
+	// previousScore, so that several changes of a mark read as one, from the
+	// mark before the first to the mark after the last; it is removed when that
+	// leaves the mark as it was.
+	Since
 )
+
+// ChangeWindow is how long the changes a teacher makes one after another are
+// told as one: the email about them waits as long.
+const ChangeWindow = 10 * time.Minute
 
 // Notice is one notification as a producer hands it in. DedupeKey names the
 // thing it is about for its user: a second notice with the same user and key
@@ -36,9 +49,10 @@ type Notice struct {
 	Target    *Target
 	DedupeKey string
 	Merge     Merge
-	// AttemptID is the paper a submission notice is about. The in-app item
-	// does not store it; the submissions digest it emails counts the papers
-	// its bucket's notices named (T-R7.13).
+	// AttemptID is the paper a submission notice is about, or the attempt a
+	// teacher extended, reset or voided. The in-app item does not store it;
+	// the submissions digest it emails counts the papers its bucket's notices
+	// named (T-R7.13), and the email about an attempt reads it.
 	AttemptID string
 }
 
@@ -69,7 +83,7 @@ func (n Notice) Validate() error {
 	if !idOrNone(n.AttemptID) {
 		return ErrInvalidTarget
 	}
-	if n.Merge != Replace && n.Merge != Add && n.Merge != Renew {
+	if n.Merge < Replace || n.Merge > Since {
 		return ErrUnknownMerge
 	}
 	return nil

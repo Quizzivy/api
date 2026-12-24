@@ -1,5 +1,7 @@
 {{define "subject"}}{{.Org}}: {{if and (eq .Params.Count 1) (eq (index .Params.Changes 0).Change "cancelled")}}{{.Params.ClassName}} is cancelled on {{template "sessionAt" ((index .Params.Changes 0).In .Zone).StartsAt}}{{else}}Changes to the sessions of {{.Params.ClassName}}{{end}}{{end}}
 
+{{define "line"}}{{.Params.TeacherName}} changed the sessions of {{.Params.ClassName}} (times in {{((index .Params.Changes 0).In .Zone).StartsAt.Format "GMT-07:00"}}): {{template "sessionLine" ((index .Params.Changes 0).In .Zone)}}{{with .Params.Others}} {{.}} more {{if eq . 1}}change{{else}}changes{{end}}.{{end}}{{end}}
+
 {{define "text"}}{{.Org}}
 
 {{if .Params.FullName}}Hello {{.Params.FullName}},{{else}}Hello,{{end}}

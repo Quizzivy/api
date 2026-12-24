@@ -220,8 +220,15 @@ type Renderer struct {
 	pairs map[string]pair
 }
 
+// digestible reports whether t's email can reach a student, and so be one line
+// of their digest.
+func digestible(t Template) bool {
+	return definitions[t].prepared && !definitions[t].staff && t != StudentDigest
+}
+
 // NewRenderer parses every template in every locale and refuses a missing
-// file or a file that does not define all three parts.
+// file or a file that does not define all three parts, or the "line" of an
+// email a digest can list.
 func NewRenderer() (*Renderer, error) {
 	r := &Renderer{pairs: map[string]pair{}}
 	for _, locale := range Locales {
@@ -255,7 +262,11 @@ func parseTemplate(locale string, t Template) (pair, error) {
 	if err != nil {
 		return pair{}, fmt.Errorf("email template %s: %w", name, err)
 	}
-	for _, part := range []string{"subject", "text", "html"} {
+	parts := []string{"subject", "text", "html"}
+	if digestible(t) {
+		parts = append(parts, "line")
+	}
+	for _, part := range parts {
 		if text.Lookup(part) == nil {
 			return pair{}, fmt.Errorf("email template %s defines no %q", name, part)
 		}
@@ -263,20 +274,20 @@ func parseTemplate(locale string, t Template) (pair, error) {
 	return pair{text: text, html: html}, nil
 }
 
-// Render renders l. It refuses an unknown locale or template, a template that
-// needs a secret without one, and any part that renders empty.
-func (r *Renderer) Render(l Letter) (Rendered, error) {
+// prepare is l's templates and what they execute over. It refuses an unknown
+// locale or template, and one that needs a secret without it.
+func (r *Renderer) prepare(l Letter) (pair, view, error) {
 	if l.Params == nil {
-		return Rendered{}, ErrUnknownTemplate
+		return pair{}, view{}, ErrUnknownTemplate
 	}
 	t := l.Params.Template()
 	def, ok := definitions[t]
 	p, found := r.pairs[l.Locale+"/"+string(t)]
 	if !ok || !found {
-		return Rendered{}, fmt.Errorf("email: no %s template in %q", t, l.Locale)
+		return pair{}, view{}, fmt.Errorf("email: no %s template in %q", t, l.Locale)
 	}
 	if def.secret && l.Secret == "" {
-		return Rendered{}, fmt.Errorf("email: %s needs a secret", t)
+		return pair{}, view{}, fmt.Errorf("email: %s needs a secret", t)
 	}
 	zone := l.Zone
 	if zone == nil {
@@ -287,7 +298,34 @@ func (r *Renderer) Render(l Letter) (Rendered, error) {
 	if l.Staff {
 		settings = appURL + staffSettingsPath
 	}
-	v := view{Org: l.Org, Link: def.link(appURL, l.Params, l.Secret), Settings: settings, Params: l.Params, Zone: zone}
+	return p, view{Org: l.Org, Link: def.link(appURL, l.Params, l.Secret), Settings: settings, Params: l.Params, Zone: zone}, nil
+}
+
+// Line renders l as one line of a digest: what its email would say, on one
+// line, and the page it would link to.
+func (r *Renderer) Line(l Letter) (DigestLine, error) {
+	p, v, err := r.prepare(l)
+	if err != nil {
+		return DigestLine{}, err
+	}
+	var line bytes.Buffer
+	if err := p.text.ExecuteTemplate(&line, "line", v); err != nil {
+		return DigestLine{}, err
+	}
+	out := DigestLine{Text: strings.Join(strings.Fields(line.String()), " "), Link: v.Link}
+	if out.Text == "" {
+		return DigestLine{}, fmt.Errorf("email: %s in %q renders an empty line", l.Params.Template(), l.Locale)
+	}
+	return out, nil
+}
+
+// Render renders l. It refuses an unknown locale or template, a template that
+// needs a secret without one, and any part that renders empty.
+func (r *Renderer) Render(l Letter) (Rendered, error) {
+	p, v, err := r.prepare(l)
+	if err != nil {
+		return Rendered{}, err
+	}
 	var subject, text, html bytes.Buffer
 	if err := p.text.ExecuteTemplate(&subject, "subject", v); err != nil {
 		return Rendered{}, err
@@ -300,7 +338,7 @@ func (r *Renderer) Render(l Letter) (Rendered, error) {
 	}
 	out := Rendered{Subject: strings.Join(strings.Fields(subject.String()), " "), Text: strings.TrimSpace(text.String()) + "\n", HTML: strings.TrimSpace(html.String()) + "\n"}
 	if out.Subject == "" || strings.TrimSpace(out.Text) == "" || strings.TrimSpace(out.HTML) == "" {
-		return Rendered{}, fmt.Errorf("email: %s in %q renders an empty part", t, l.Locale)
+		return Rendered{}, fmt.Errorf("email: %s in %q renders an empty part", l.Params.Template(), l.Locale)
 	}
 	return out, nil
 }
