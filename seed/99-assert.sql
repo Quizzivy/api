@@ -1294,3 +1294,40 @@ BEGIN
 
   RAISE NOTICE 'seed: Learn holds';
 END $$;
+
+-- Consultation requests (17): more than two pages of the list, and every value its filters and
+-- cells draw.
+DO $$
+DECLARE
+  found integer;
+  bad text;
+BEGIN
+  SELECT count(*) INTO found FROM app.leads WHERE id::text LIKE '01935000-0000-7000-8000-00000170%';
+  IF found <= 20 THEN
+    RAISE EXCEPTION 'seed: expected more than two pages of consultation requests, found %', found;
+  END IF;
+
+  SELECT string_agg(x.kind || ' ' || x.value, ', ') INTO bad
+    FROM (VALUES ('status', 'new'), ('status', 'contacted'), ('status', 'closed'),
+                 ('course_for', 'self'), ('course_for', 'child'), ('course_for', 'company'),
+                 ('call_time', 'any'), ('call_time', 'morning'), ('call_time', 'afternoon'), ('call_time', 'evening'),
+                 ('interest', 'ielts'), ('interest', 'toeic'), ('interest', 'communication'), ('interest', 'kids'), ('interest', 'business')
+         ) AS x(kind, value)
+   WHERE NOT EXISTS (
+     SELECT 1 FROM app.leads l
+      WHERE CASE x.kind WHEN 'status' THEN l.status = x.value
+                        WHEN 'course_for' THEN l.course_for = x.value
+                        WHEN 'call_time' THEN l.call_time = x.value
+                        ELSE x.value = ANY (l.interests) END);
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'seed: no consultation request with %', bad;
+  END IF;
+
+  SELECT string_agg(l.id::text, ', ') INTO bad FROM app.leads l
+   WHERE l.id::text LIKE '01935000-0000-7000-8000-00000170%' AND (l.status = 'new') <> (l.handled_by IS NULL AND l.handled_at IS NULL);
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'seed: consultation request(s) handled while new, or not new and handled by no one: %', bad;
+  END IF;
+
+  RAISE NOTICE 'seed: consultation requests hold';
+END $$;
