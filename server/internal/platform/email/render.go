@@ -194,8 +194,8 @@ type Rendered struct {
 }
 
 // view is what a template executes over. Settings is the recipient's
-// notification settings on their own host, which every notification email's
-// footer links to.
+// notification settings on their own host, which the footer of a notification
+// email links to when one of the switches there turns it off.
 type view struct {
 	Org      string
 	Link     string

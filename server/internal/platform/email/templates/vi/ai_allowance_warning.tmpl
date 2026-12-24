@@ -8,11 +8,7 @@ Bạn đã dùng {{.Params.Used.Grouped "."}} trên {{.Params.Allowance.Grouped 
 
 Bạn xem số dư trong Cài đặt › Trợ lý AI:
 
-{{.Link}}
-
---
-Chọn loại email bạn muốn nhận:
-{{.Settings}}{{end}}
+{{.Link}}{{end}}
 
 {{define "html"}}<!doctype html>
 <html lang="vi">
@@ -24,6 +20,5 @@ Chọn loại email bạn muốn nhận:
 <p>Bạn xem số dư trong Cài đặt › Trợ lý AI:</p>
 <p><a href="{{.Link}}">Mở cài đặt Trợ lý AI</a></p>
 <p style="font-size:14px;word-break:break-all">{{.Link}}</p>
-<p style="margin:32px 0 0;font-size:14px"><a href="{{.Settings}}">Chọn loại email bạn muốn nhận</a></p>
 </body>
 </html>{{end}}

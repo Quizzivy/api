@@ -14,6 +14,7 @@ type EmailTemplate string
 const (
 	EmailAttemptFlagged      EmailTemplate = "attempt_flagged"
 	EmailAssignmentExtended  EmailTemplate = "assignment_extended"
+	EmailAssignmentOpened    EmailTemplate = "assignment_opened"
 	EmailAssignmentDueSoon   EmailTemplate = "assignment_due_soon"
 	EmailAssignmentClosing   EmailTemplate = "assignment_closing"
 	EmailResultReady         EmailTemplate = "result_ready"
@@ -33,7 +34,7 @@ const (
 
 var killSwitch = map[EmailTemplate]string{
 	EmailAttemptFlagged: "attempt.flagged", EmailAssignmentExtended: "assignment.extended",
-	EmailAssignmentDueSoon: "assignment.due_soon", EmailAssignmentClosing: "assignment.closing",
+	EmailAssignmentOpened: "assignment.opened", EmailAssignmentDueSoon: "assignment.due_soon", EmailAssignmentClosing: "assignment.closing",
 	EmailResultReady: "result.ready", EmailContentShared: "content.shared",
 	EmailClassTeacherChanged: "class.teacher_changed", EmailSubmissionsDigest: "attempt.submitted",
 	EmailMessageReceived: "message.received", EmailWeeklySummary: "summary.weekly",
@@ -105,8 +106,8 @@ type Email struct {
 // submitted_at names: a paper whose time ran out is closed, and announced,
 // when someone next touches it, with submitted_at its deadline. The digest
 // counts the papers its bucket's notices named (EmailIDs.AttemptID), so the
-// bell and the email agree. The due-time items written when a user reads their
-// notifications never come through Notify and send nothing here.
+// bell and the email agree. The items of a moment that came never go through
+// Notify and send nothing here: the scheduler writes their emails.
 func PlanEmail(n Notice, now time.Time) (Email, bool) {
 	e := Email{UserID: n.UserID}
 	if event, ok := n.Kind.Event(); ok {

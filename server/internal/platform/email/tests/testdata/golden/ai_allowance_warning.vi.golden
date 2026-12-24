@@ -10,10 +10,6 @@ Bạn xem số dư trong Cài đặt › Trợ lý AI:
 
 https://portal.quizzivy.com/teacher/settings/ai
 
---
-Chọn loại email bạn muốn nhận:
-https://portal.quizzivy.com/teacher/settings/notifications
-
 ----- html -----
 <!doctype html>
 <html lang="vi">
@@ -25,6 +21,5 @@ https://portal.quizzivy.com/teacher/settings/notifications
 <p>Bạn xem số dư trong Cài đặt › Trợ lý AI:</p>
 <p><a href="https://portal.quizzivy.com/teacher/settings/ai">Mở cài đặt Trợ lý AI</a></p>
 <p style="font-size:14px;word-break:break-all">https://portal.quizzivy.com/teacher/settings/ai</p>
-<p style="margin:32px 0 0;font-size:14px"><a href="https://portal.quizzivy.com/teacher/settings/notifications">Chọn loại email bạn muốn nhận</a></p>
 </body>
 </html>

@@ -72,35 +72,36 @@ func TestAZoneThatNamesNoneOrCannotLoadIsRefused(t *testing.T) {
 	}
 }
 
-func TestTheNextMomentIsTheEarliestAfterNowOfTheEmailsLeftOn(t *testing.T) {
+func TestTheNextMomentIsTheEarliestAfterNow(t *testing.T) {
 	now := time.Date(2026, 11, 17, 3, 0, 0, 0, time.UTC)
 	u := domain.Upcoming{
 		DueSoon: now.Add(5 * time.Hour), Closing: now.Add(2 * time.Hour), Release: now.Add(3 * time.Hour),
 	}
-	if got, ok := u.Next(now, nil); !ok || !got.Equal(now.Add(2*time.Hour)) {
+	if got, ok := u.Next(now); !ok || !got.Equal(now.Add(2*time.Hour)) {
 		t.Errorf("next %s %v, want the closing warning in two hours", got, ok)
 	}
-	noClosing := func(event string) bool { return event != "assignment.closing" }
-	if got, _ := u.Next(now, noClosing); !got.Equal(now.Add(3 * time.Hour)) {
-		t.Errorf("with the closing email off, next %s, want the release in three hours", got)
+	u.Opened = now.Add(time.Hour)
+	if got, _ := u.Next(now); !got.Equal(now.Add(time.Hour)) {
+		t.Errorf("with a test that opens in an hour, next %s, want its opening", got)
 	}
-	none := func(string) bool { return false }
-	if got, ok := u.Next(now, none); ok {
-		t.Errorf("with every email off something is due at %s", got)
-	}
-	u.Zones = []*time.Location{time.UTC}
-	if got, ok := u.Next(now, none); !ok || !got.Equal(time.Date(2026, 11, 23, 7, 0, 0, 0, time.UTC)) {
+	summary := domain.Upcoming{Zones: []*time.Location{time.UTC}}
+	if got, ok := summary.Next(now); !ok || !got.Equal(time.Date(2026, 11, 23, 7, 0, 0, 0, time.UTC)) {
 		t.Errorf("a teacher's weekly summary is due at %s %v, want next Monday 07:00 UTC", got, ok)
 	}
-	if _, ok := (domain.Upcoming{}).Next(now, nil); ok {
+	if _, ok := (domain.Upcoming{}).Next(now); ok {
 		t.Error("with nothing open and no summary on, something is due")
 	}
-	if _, ok := (domain.Upcoming{DueSoon: now}).Next(now, nil); ok {
+	if _, ok := (domain.Upcoming{DueSoon: now}).Next(now); ok {
 		t.Error("a moment that is now is due next, but the run at now has handled it")
 	}
 }
 
 func TestTheScheduledEmailsAreKeyedAsThePlanNamesThemAndByTheClose(t *testing.T) {
+	opened := domain.OpenedEmail(mailAssignment, mailStudent)
+	if event, _ := domain.AssignmentOpened.Event(); opened.DedupeKey != "email:opened:"+mailAssignment+":"+mailStudent ||
+		opened.Template != domain.EmailAssignmentOpened || opened.IDs.AssignmentID != mailAssignment || *opened.Switch != event {
+		t.Errorf("opened email %+v, want one per student and assignment under the item's own switch", opened)
+	}
 	closes := time.Date(2026, 11, 20, 14, 30, 0, 0, time.UTC)
 	due := domain.DueEmail(mailAssignment, mailStudent, domain.LeadHour, closes)
 	if due.DedupeKey != "email:due:"+mailAssignment+":"+mailStudent+":1h:"+unixOf(closes) || due.IDs.Lead != domain.LeadHour ||

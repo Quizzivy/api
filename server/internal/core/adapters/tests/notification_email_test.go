@@ -97,7 +97,7 @@ func TestEveryNotificationEmailHasAPreparerAndTheModulesName(t *testing.T) {
 		}
 	}
 	module := []string{
-		string(notificationsdomain.EmailAttemptFlagged), string(notificationsdomain.EmailAssignmentExtended), string(notificationsdomain.EmailAssignmentDueSoon),
+		string(notificationsdomain.EmailAttemptFlagged), string(notificationsdomain.EmailAssignmentExtended), string(notificationsdomain.EmailAssignmentOpened), string(notificationsdomain.EmailAssignmentDueSoon),
 		string(notificationsdomain.EmailAssignmentClosing), string(notificationsdomain.EmailResultReady), string(notificationsdomain.EmailContentShared),
 		string(notificationsdomain.EmailClassTeacherChanged), string(notificationsdomain.EmailSubmissionsDigest), string(notificationsdomain.EmailMessageReceived),
 		string(notificationsdomain.EmailWeeklySummary), string(notificationsdomain.EmailAIAllowanceWarning),

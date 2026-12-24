@@ -8,7 +8,7 @@ import (
 	"quizzivy/internal/modules/notifications/domain"
 )
 
-// NextDue asks when the notification scheduler next has an email or a
+// NextDue asks when the notification scheduler next has an item, an email or a
 // weekly summary to write after Now.
 type NextDue struct {
 	Now time.Time
@@ -25,9 +25,10 @@ type NextDueHandler struct {
 	*support.Service
 }
 
-// Handle reads the store's next moments (domain.Upcoming) and keeps those of
-// the emails NOTIFY_EMAIL_EVENTS leaves on; the weekly summary counts while
-// its email or anyone's in-app item can be on. Without the scheduler's store
+// Handle reads the store's next moments (domain.Upcoming). Each counts whatever
+// NOTIFY_EMAIL_EVENTS turned off, since its in-app item is written at that
+// moment too; the weekly summary counts while its email or anyone's in-app item
+// can be on. Without the scheduler's store
 // nothing is due.
 func (s NextDueHandler) Handle(ctx context.Context, q NextDue) (Due, error) {
 	if s.Schedule == nil {
@@ -37,6 +38,6 @@ func (s NextDueHandler) Handle(ctx context.Context, q NextDue) (Due, error) {
 	if err != nil {
 		return Due{}, err
 	}
-	at, ok := upcoming.Next(q.Now, s.Sends)
+	at, ok := upcoming.Next(q.Now)
 	return Due{At: at, Any: ok}, nil
 }

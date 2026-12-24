@@ -15,7 +15,8 @@ import (
 // them and they are enabled. Each other read takes a row's params, which hold
 // ids, and answers them filled as the database stands at now, and false when
 // the email is no longer true: the paper was voided or unflagged, the
-// assignment closed or was handed in, the result is no longer shown, the
+// assignment closed, was begun or was handed in, the reminder waited past its
+// place, the result is no longer shown, the
 // grant was revoked, the class changed hands again, no paper came in, the
 // thread was read, the teacher is no longer past the warning share, the
 // request was decided or its manager lost ai.credits.manage, or the
@@ -24,6 +25,7 @@ type NotificationFacts interface {
 	Recipient(ctx context.Context, userID string, sw *notificationsdomain.Event) (string, bool, error)
 	Flagged(ctx context.Context, userID string, p email.AttemptFlaggedParams, now time.Time) (email.AttemptFlaggedParams, bool, error)
 	Extended(ctx context.Context, userID string, p email.AssignmentExtendedParams, now time.Time) (email.AssignmentExtendedParams, bool, error)
+	Opened(ctx context.Context, userID string, p email.AssignmentOpenedParams, now time.Time) (email.AssignmentOpenedParams, bool, error)
 	DueSoon(ctx context.Context, userID string, p email.AssignmentDueSoonParams, now time.Time) (email.AssignmentDueSoonParams, bool, error)
 	Closing(ctx context.Context, userID string, p email.AssignmentClosingParams, now time.Time) (email.AssignmentClosingParams, bool, error)
 	Ready(ctx context.Context, userID string, p email.ResultReadyParams, now time.Time) (email.ResultReadyParams, bool, error)
@@ -54,6 +56,11 @@ func NotificationPreparers(facts NotificationFacts, sends func(event string) boo
 			}),
 		email.AssignmentExtended: notificationPreparer(facts, sends, sw(notificationsdomain.EventAssignmentDueSoon), facts.Extended,
 			func(p email.AssignmentExtendedParams, name string) email.AssignmentExtendedParams {
+				p.FullName = name
+				return p
+			}),
+		email.AssignmentOpened: notificationPreparer(facts, sends, sw(notificationsdomain.EventAssignmentDueSoon), facts.Opened,
+			func(p email.AssignmentOpenedParams, name string) email.AssignmentOpenedParams {
 				p.FullName = name
 				return p
 			}),

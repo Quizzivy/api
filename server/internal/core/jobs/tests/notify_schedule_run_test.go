@@ -28,15 +28,15 @@ func TestOneScheduledRunIsOneCommandUnderOneLock(t *testing.T) {
 			return notificationscommand.Scheduled{}, nil
 		}
 	}
-	due, weekly := half("SendDueEmails"), half("SendWeeklySummary")
+	due, weekly := half("SendDue"), half("SendWeeklySummary")
 	app := &notificationsapp.Application{Commands: notificationsapp.Commands{
 		RunSchedule: cqrs.HandlerFunc[notificationscommand.RunSchedule, notificationscommand.Scheduled](
 			func(_ context.Context, cmd notificationscommand.RunSchedule) (notificationscommand.Scheduled, error) {
 				runs = append(runs, cmd)
 				return answer, nil
 			}),
-		SendDueEmails: cqrs.HandlerFunc[notificationscommand.SendDueEmails, notificationscommand.Scheduled](
-			func(ctx context.Context, _ notificationscommand.SendDueEmails) (notificationscommand.Scheduled, error) {
+		SendDue: cqrs.HandlerFunc[notificationscommand.SendDue, notificationscommand.Scheduled](
+			func(ctx context.Context, _ notificationscommand.SendDue) (notificationscommand.Scheduled, error) {
 				return due(ctx)
 			}),
 		SendWeeklySummary: cqrs.HandlerFunc[notificationscommand.SendWeeklySummary, notificationscommand.Scheduled](
