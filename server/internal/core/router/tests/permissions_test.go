@@ -6,8 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -24,7 +22,7 @@ import (
 	"quizzivy/internal/shared/access"
 )
 
-var updateGolden = flag.Bool("update", false, "rewrite testdata/permissions.golden from api/openapi.yaml")
+var updateGolden = flag.Bool("update", false, "rewrite testdata/*.golden from api/openapi.yaml")
 
 func freshSpec(t *testing.T) *openapi3.T {
 	t.Helper()
@@ -150,21 +148,7 @@ func TestThePermissionMapIsPinned(t *testing.T) {
 	}
 	sort.Strings(lines)
 	got := strings.Join(lines, "\n") + "\n"
-	golden := filepath.Join("testdata", "permissions.golden")
-	if *updateGolden {
-		if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	want, err := os.ReadFile(golden)
-	if err != nil {
-		t.Fatalf("%v; run go test -run TestThePermissionMapIsPinned -update", err)
-	}
-	if got != string(want) {
-		t.Errorf("the permission map differs from %s; if the change is intended, run go test -run TestThePermissionMapIsPinned -update and review the diff\n%s",
-			golden, lineDiff(string(want), got))
-	}
+	assertGolden(t, "permissions.golden", got)
 }
 
 func lineDiff(want, got string) string {

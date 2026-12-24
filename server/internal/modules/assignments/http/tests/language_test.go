@@ -168,7 +168,7 @@ func TestAssignmentRefusalsSpeakTheCallersLanguage(t *testing.T) {
 			serve:  creating(domain.ErrTestNotPublished),
 			status: http.StatusConflict,
 			code:   openapi.TESTNOTPUBLISHED,
-			vi:     "Chỉ có thể giao một phiên bản đề đã xuất bản.",
+			vi:     "Chỉ có thể giao một phiên bản đề đã phát hành.",
 			en:     "Only a published version of a test can be assigned.",
 		},
 		{

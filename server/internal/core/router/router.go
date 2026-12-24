@@ -29,8 +29,7 @@ func New(deps Deps, logger *slog.Logger, allowedOrigins []string, clientIPHeader
 		return nil, err
 	}
 
-	limits := RateLimits()
-	principalLimits := PrincipalRateLimits()
+	limits, principalLimits := deps.rateLimits()
 
 	if err := httpx.AssertPublicRoutesLimited(spec, limits); err != nil {
 		return nil, err

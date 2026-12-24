@@ -3,6 +3,7 @@ package httpx
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -100,14 +101,12 @@ func exceeded(reg *ratelimit.Registry, r *http.Request) (*http.Request, refusal)
 // WriteRateLimited answers 429 RATE_LIMITED with Retry-After, and records on
 // the request log line which bucket refused and a digest of the key it was
 // spent under: enough to tell one sender or account from another, without
-// writing an email address or a link token to the log.
+// writing an email address or a link token to the log. The wait is rounded up:
+// rounded down, a client that waited exactly as long as it was told to would
+// be refused once more.
 func WriteRateLimited(w http.ResponseWriter, r *http.Request, bucket, key string, retry time.Duration) {
 	AddLogFields(r.Context(), "limited_by", bucket, "limit_key", KeyDigest(key))
-	seconds := int(retry.Seconds())
-	if seconds < 1 {
-		seconds = 1
-	}
-	w.Header().Set("Retry-After", strconv.Itoa(seconds))
+	w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(retry.Seconds())))))
 	WriteError(w, r, http.StatusTooManyRequests, CodeRateLimited,
 		TextFor(r, "Bạn thao tác quá nhanh. Vui lòng thử lại sau.", "You are going too fast. Please try again later."))
 }
