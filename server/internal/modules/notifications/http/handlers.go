@@ -84,6 +84,8 @@ func (h Notifications) ListNotifications(ctx context.Context, request openapi.Li
 	return out, nil
 }
 
+// toAPINotification is n as the contract has it. Only a changed mark carries a
+// score, so one stored on any other kind is not sent.
 func toAPINotification(n domain.Notification) (openapi.Notification, error) {
 	out := openapi.Notification{
 		Id:        httpapi.ParseUUID(n.ID),
@@ -93,6 +95,9 @@ func toAPINotification(n domain.Notification) (openapi.Notification, error) {
 	}
 	if err := json.Unmarshal(n.Params, &out.Params); err != nil {
 		return openapi.Notification{}, fmt.Errorf("notifications: params of %s: %w", n.ID, err)
+	}
+	if n.Kind != domain.ResultChanged {
+		out.Params.PreviousScore, out.Params.Score, out.Params.MaxScore = nil, nil, nil
 	}
 	if n.Target != nil {
 		out.Target = &openapi.NotificationTarget{
@@ -104,6 +109,14 @@ func toAPINotification(n domain.Notification) (openapi.Notification, error) {
 			ColleagueId:  optionalID(n.Target.ColleagueID),
 			TeacherId:    optionalID(n.Target.TeacherID),
 			ClassId:      optionalID(n.Target.ClassID),
+			CourseId:     optionalID(n.Target.CourseID),
+		}
+		if n.Target.Date != "" {
+			day, err := time.Parse(time.DateOnly, n.Target.Date)
+			if err != nil {
+				return openapi.Notification{}, fmt.Errorf("notifications: target of %s: %w", n.ID, err)
+			}
+			out.Target.Date = &openapi.LocalDate{Time: day}
 		}
 	}
 	return out, nil

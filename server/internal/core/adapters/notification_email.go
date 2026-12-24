@@ -54,12 +54,12 @@ func NotificationPreparers(facts NotificationFacts, sends func(event string) boo
 				p.FullName = name
 				return p
 			}),
-		email.AssignmentExtended: notificationPreparer(facts, sends, sw(notificationsdomain.EventAssignmentDueSoon), facts.Extended,
+		email.AssignmentExtended: notificationPreparer(facts, sends, sw(notificationsdomain.EventAssignmentOpened), facts.Extended,
 			func(p email.AssignmentExtendedParams, name string) email.AssignmentExtendedParams {
 				p.FullName = name
 				return p
 			}),
-		email.AssignmentOpened: notificationPreparer(facts, sends, sw(notificationsdomain.EventAssignmentDueSoon), facts.Opened,
+		email.AssignmentOpened: notificationPreparer(facts, sends, sw(notificationsdomain.EventAssignmentOpened), facts.Opened,
 			func(p email.AssignmentOpenedParams, name string) email.AssignmentOpenedParams {
 				p.FullName = name
 				return p
@@ -76,9 +76,9 @@ func NotificationPreparers(facts NotificationFacts, sends func(event string) boo
 			}),
 		email.ResultReady: notificationPreparer(facts, sends, sw(notificationsdomain.EventResultReady), facts.Ready,
 			func(p email.ResultReadyParams, name string) email.ResultReadyParams { p.FullName = name; return p }),
-		email.ContentShared: notificationPreparer(facts, sends, nil, facts.Shared,
+		email.ContentShared: notificationPreparer(facts, sends, sw(notificationsdomain.EventContentShared), facts.Shared,
 			func(p email.ContentSharedParams, name string) email.ContentSharedParams { p.FullName = name; return p }),
-		email.ClassTeacherChanged: notificationPreparer(facts, sends, nil, facts.TeacherChanged,
+		email.ClassTeacherChanged: notificationPreparer(facts, sends, sw(notificationsdomain.EventContentShared), facts.TeacherChanged,
 			func(p email.ClassTeacherChangedParams, name string) email.ClassTeacherChangedParams {
 				p.FullName = name
 				return p

@@ -27,10 +27,22 @@ var everyKind = []struct {
 	{domain.Flagged{StudentName: "Lê Hoàng Nam", Title: "Đề giữa kỳ", FocusLost: 3}, domain.AttemptFlagged, []string{"focusLost", "studentName", "title"}},
 	{domain.Closing{Title: "Đề giữa kỳ", NotSubmitted: 4}, domain.AssignmentClosing, []string{"notSubmitted", "title"}},
 	{domain.Joined{StudentName: "Nguyễn Gia Bảo", ClassName: "IELTS Foundation A"}, domain.ClassJoined, []string{"className", "studentName"}},
-	{domain.CodesRotated{Count: 7, ClassNames: []string{"Lớp A", "Lớp B"}}, domain.JoinCodesRotated, []string{"classNames", "count"}},
 	{domain.Opened{Title: "Đề giữa kỳ", ClosesAt: closes}, domain.AssignmentOpened, []string{"closesAt", "title"}},
 	{domain.DueSoon{Title: "Đề giữa kỳ", ClosesAt: closes}, domain.AssignmentDueSoon, []string{"closesAt", "title"}},
-	{domain.Extended{Title: "Đề giữa kỳ", ClosesAt: closes}, domain.AssignmentExtended, []string{"closesAt", "title"}},
+	{domain.Extended{Title: "Đề giữa kỳ", ClosesAt: closes, TeacherName: "Cô Thương"}, domain.AssignmentExtended, []string{"closesAt", "teacherName", "title"}},
+	{domain.Rescheduled{Title: "Đề giữa kỳ", OpensAt: closes.Add(-48 * time.Hour), ClosesAt: closes, TeacherName: "Cô Thương"}, domain.AssignmentRescheduled, []string{"closesAt", "opensAt", "teacherName", "title"}},
+	{domain.Reopened{Title: "Đề giữa kỳ", ClosesAt: closes, TeacherName: "Cô Thương"}, domain.AssignmentReopened, []string{"closesAt", "teacherName", "title"}},
+	{domain.Deleted{Title: "Đề giữa kỳ", TeacherName: "Cô Thương"}, domain.AssignmentDeleted, []string{"teacherName", "title"}},
+	{domain.Missed{Title: "Đề giữa kỳ", ClosesAt: closes, TeacherName: "Cô Thương"}, domain.AssignmentMissed, []string{"closesAt", "teacherName", "title"}},
+	{domain.MoreTime{Title: "Đề giữa kỳ", Minutes: 15, TeacherName: "Cô Thương"}, domain.AttemptExtended, []string{"minutes", "teacherName", "title"}},
+	{domain.Reset{Title: "Đề giữa kỳ", TeacherName: "Cô Thương"}, domain.AttemptReset, []string{"teacherName", "title"}},
+	{domain.Voided{Title: "Đề giữa kỳ", TeacherName: "Cô Thương"}, domain.AttemptVoided, []string{"teacherName", "title"}},
+	{domain.MarkChanged{Title: "Đề giữa kỳ", PreviousScore: 0, Score: 7.25, MaxScore: 10, TeacherName: "Cô Thương"}, domain.ResultChanged, []string{"maxScore", "previousScore", "score", "teacherName", "title"}},
+	{domain.CourseGiven{Name: "IELTS 5.0", ClassName: "Lớp A", TeacherName: "Cô Thương"}, domain.CourseAssigned, []string{"className", "name", "teacherName"}},
+	{domain.Enrolled{ClassName: "Lớp A", TeacherName: "Cô Thương"}, domain.ClassEnrolled, []string{"className", "teacherName"}},
+	{domain.Removed{ClassName: "Lớp A", TeacherName: "Cô Thương"}, domain.ClassRemoved, []string{"className", "teacherName"}},
+	{domain.SessionsChanged{ClassName: "Lớp A", TeacherName: "Cô Thương", Changes: sessionChanges}, domain.SessionChanged, []string{"changes", "className", "count", "teacherName"}},
+	{domain.SessionsChanged{ClassName: "Lớp A", TeacherName: "Quản trị viên", Changes: sessionChanges, ByColleague: true}, domain.SessionChangedByColleague, []string{"changes", "className", "count", "teacherName"}},
 	{domain.Ready{Title: "Đề giữa kỳ"}, domain.ResultReady, []string{"title"}},
 	{domain.AllowanceWarning{Used: 16_500, Allowance: 20_000}, domain.AIAllowanceWarning, []string{"allowance", "used"}},
 	{domain.CreditRequest{TeacherName: "Nguyễn Thị Lan", Credits: 20_000}, domain.AICreditRequest, []string{"credits", "teacherName"}},
@@ -46,6 +58,18 @@ var everyKind = []struct {
 	{domain.TeacherMessageNotice{SenderName: "Cô Thương", Count: 3, Excerpt: "Lớp nghỉ thứ Sáu", ClassName: &announcedIn}, domain.MessageFromTeacher, []string{"className", "count", "excerpt", "senderName"}},
 	{domain.Weekly{Count: 1, ToGrade: 1, Flagged: 0, ClassNames: []string{"Lớp A", "Lớp B"}}, domain.SummaryWeekly, []string{"classNames", "count", "flagged", "toGrade"}},
 	{domain.Practice{Count: 12}, domain.PracticeReminder, []string{"count"}},
+	{domain.Practice{Units: &domain.OpenedUnits{Count: 2, Name: "Unit 3: Travel"}}, domain.PracticeReminder, []string{"count", "unitCount", "unitName"}},
+}
+
+// sessionChanges are one change of each sort the contract's SessionChange has.
+var sessionChanges = []domain.SessionChange{
+	{Change: domain.SessionCancelled, StartsAt: closes, DurationMinutes: 90, Room: new("Phòng 3"), Note: new("Cô ốm, lớp học bù sau.")},
+	{Change: domain.SessionEdited, StartsAt: closes, DurationMinutes: 90, PreviousStartsAt: new(closes.Add(-24 * time.Hour)), PreviousRoom: new("Phòng 3"), Fields: []string{domain.SessionTime, domain.SessionRoom}},
+	{Change: domain.SessionAdded, StartsAt: closes, DurationMinutes: 45},
+	{Change: domain.SessionRestored, StartsAt: closes, DurationMinutes: 90},
+	{Change: domain.WeeklyAdded, StartsAt: closes, DurationMinutes: 90},
+	{Change: domain.WeeklyChanged, StartsAt: closes, DurationMinutes: 120, PreviousStartsAt: new(closes), Fields: []string{domain.SessionLength}},
+	{Change: domain.WeeklyEnded, StartsAt: closes, DurationMinutes: 90, LastDate: new("2026-10-17")},
 }
 
 var announcedIn = "IELTS Foundation A"
@@ -137,7 +161,9 @@ func TestTheEncodedParamsAreTheContracts(t *testing.T) {
 
 var kindRow = regexp.MustCompile("^\\| `([a-z_.]+)` \\| [^|]+ \\| (.+) \\|$")
 
-var optionalName = regexp.MustCompile("^`([a-zA-Z]+)` (?:for|when) ")
+// optionalName is the param or params after ", and " in a kind's row, which it
+// carries only sometimes: one, or two that come together ("`a` with `b`").
+var optionalName = regexp.MustCompile("^`([a-zA-Z]+)`(?: with `([a-zA-Z]+)`)? (?:for|when) ")
 
 // kindRemark is a remark in parentheses after a kind's params, such as
 // attempt.flagged's on its repeats under a flexible assignment (F1).
@@ -168,7 +194,7 @@ func TestTheContractsKindTableIsWhatEachKindEncodes(t *testing.T) {
 		slices.Sort(names)
 		required[row[1]] = names
 		if len(cells) == 2 {
-			optional[row[1]] = optionalName.FindStringSubmatch(cells[1])[1:]
+			optional[row[1]] = slices.DeleteFunc(optionalName.FindStringSubmatch(cells[1])[1:], func(name string) bool { return name == "" })
 		}
 	}
 	var known []string
@@ -253,13 +279,22 @@ func TestParamsOutsideTheContractsBoundsAreRefused(t *testing.T) {
 		"a negative to-grade":          {domain.Submitted{Title: "Đề", ToGrade: -1}, false},
 		"a negative focus count":       {domain.Flagged{StudentName: "Nam", Title: "Đề", FocusLost: -1}, false},
 		"a negative not-submitted":     {domain.Closing{Title: "Đề", NotSubmitted: -1}, false},
-		"the most class names":         {domain.CodesRotated{Count: names, ClassNames: classes(names)}, true},
-		"one class name too many":      {domain.CodesRotated{Count: names + 1, ClassNames: classes(names + 1)}, false},
-		"no class name":                {domain.CodesRotated{Count: 1}, false},
-		"fewer classes than names":     {domain.CodesRotated{Count: 1, ClassNames: classes(2)}, false},
-		"more classes than names":      {domain.CodesRotated{Count: 9, ClassNames: classes(2)}, true},
-		"an overlong name in a list":   {domain.CodesRotated{Count: 1, ClassNames: []string{text(name + 1)}}, false},
-		"an empty name in a list":      {domain.CodesRotated{Count: 1, ClassNames: []string{""}}, false},
+		"the most class names":         {domain.Weekly{Count: 1, ClassNames: classes(names)}, true},
+		"one class name too many":      {domain.Weekly{Count: 9, ClassNames: classes(names + 1)}, false},
+		"no class name":                {domain.Weekly{Count: 1}, false},
+		"an overlong name in a list":   {domain.Weekly{Count: 1, ClassNames: []string{text(name + 1)}}, false},
+		"an empty name in a list":      {domain.Weekly{Count: 1, ClassNames: []string{""}}, false},
+		"no opening time":              {domain.Rescheduled{Title: "Đề", ClosesAt: closes, TeacherName: "Thương"}, false},
+		"no teacher":                   {domain.Reset{Title: "Đề"}, false},
+		"no minutes":                   {domain.MoreTime{Title: "Đề", TeacherName: "Thương"}, false},
+		"the most minutes":             {domain.MoreTime{Title: "Đề", TeacherName: "Thương", Minutes: 600}, true},
+		"too many minutes":             {domain.MoreTime{Title: "Đề", TeacherName: "Thương", Minutes: 601}, false},
+		"a negative mark":              {domain.MarkChanged{Title: "Đề", TeacherName: "Thương", Score: -0.25, MaxScore: 10}, false},
+		"a mark over the most":         {domain.MarkChanged{Title: "Đề", TeacherName: "Thương", Score: 1_000_000, MaxScore: 10}, false},
+		"a unit with no name":          {domain.Practice{Units: &domain.OpenedUnits{Count: 1}}, false},
+		"a named unit but none":        {domain.Practice{Units: &domain.OpenedUnits{Name: "Unit 1"}}, false},
+		"no session change":            {domain.SessionsChanged{ClassName: "Lớp", TeacherName: "Thương"}, false},
+		"more changes than are listed": {domain.SessionsChanged{ClassName: "Lớp", TeacherName: "Thương", Changes: slices.Repeat(sessionChanges[2:3], 12)}, true},
 		"no closing time":              {domain.Opened{Title: "Đề"}, false},
 		"a share of an unknown kind":   {domain.Shared{SharerName: "Lan", ContentKind: "folder", Name: "Đề", Access: domain.ShareUse}, false},
 		"a share with no access":       {domain.Shared{SharerName: "Lan", ContentKind: domain.ShareTest, Name: "Đề", Access: "own"}, false},
@@ -290,5 +325,62 @@ func TestParamsOutsideTheContractsBoundsAreRefused(t *testing.T) {
 		if err := params.VisitJSON(object); err != nil {
 			t.Errorf("%s: the domain accepts what the contract refuses: %v", label, err)
 		}
+	}
+}
+
+// TestASessionChangeIsWhatTheContractSays fails when the domain stores a change
+// the contract's SessionChange refuses, or one that says two things at once: an
+// old time on a session that was added, an edit that altered nothing.
+func TestASessionChangeIsWhatTheContractSays(t *testing.T) {
+	change := schema(t, "SessionChange")
+	edited, cancelled, ended := sessionChanges[1], sessionChanges[0], sessionChanges[6]
+	with := func(c domain.SessionChange, alter func(*domain.SessionChange)) domain.SessionChange {
+		alter(&c)
+		return c
+	}
+	for label, c := range map[string]struct {
+		change domain.SessionChange
+		ok     bool
+	}{
+		"as each kind is":             {edited, true},
+		"an unknown change":           {with(cancelled, func(c *domain.SessionChange) { c.Change = "moved" }), false},
+		"no start":                    {with(cancelled, func(c *domain.SessionChange) { c.StartsAt = time.Time{} }), false},
+		"too short":                   {with(cancelled, func(c *domain.SessionChange) { c.DurationMinutes = 14 }), false},
+		"too long":                    {with(cancelled, func(c *domain.SessionChange) { c.DurationMinutes = 481 }), false},
+		"the longest room":            {with(cancelled, func(c *domain.SessionChange) { c.Room = new(strings.Repeat("ộ", 60)) }), true},
+		"a room too long":             {with(cancelled, func(c *domain.SessionChange) { c.Room = new(strings.Repeat("ộ", 61)) }), false},
+		"the longest note":            {with(cancelled, func(c *domain.SessionChange) { c.Note = new(strings.Repeat("ộ", 200)) }), true},
+		"a note too long":             {with(cancelled, func(c *domain.SessionChange) { c.Note = new(strings.Repeat("ộ", 201)) }), false},
+		"an edit with no old time":    {with(edited, func(c *domain.SessionChange) { c.PreviousStartsAt = nil }), false},
+		"an edit of nothing":          {with(edited, func(c *domain.SessionChange) { c.Fields = nil }), false},
+		"an edit of the same twice":   {with(edited, func(c *domain.SessionChange) { c.Fields = []string{"room", "room"} }), false},
+		"an edit of an unknown field": {with(edited, func(c *domain.SessionChange) { c.Fields = []string{"teacher"} }), false},
+		"an old time on a cancelled":  {with(cancelled, func(c *domain.SessionChange) { c.PreviousStartsAt = &closes }), false},
+		"an old room on a cancelled":  {with(cancelled, func(c *domain.SessionChange) { c.PreviousRoom = new("Phòng 1") }), false},
+		"a weekly one that never met": {with(ended, func(c *domain.SessionChange) { c.LastDate = nil }), true},
+		"a last date that is no day":  {with(ended, func(c *domain.SessionChange) { c.LastDate = new("17/10/2026") }), false},
+		"a last date on a cancelled":  {with(cancelled, func(c *domain.SessionChange) { c.LastDate = new("2026-10-17") }), false},
+	} {
+		raw, err := domain.Encode(domain.SessionsChanged{ClassName: "Lớp A", TeacherName: "Thương", Changes: []domain.SessionChange{c.change}})
+		if (err == nil) != c.ok || err != nil && !errors.Is(err, domain.ErrInvalidParams) {
+			t.Errorf("%s: err = %v, want accepted %v", label, err, c.ok)
+		}
+		if err != nil {
+			continue
+		}
+		var object struct{ Changes []map[string]any }
+		if err := json.Unmarshal(raw, &object); err != nil {
+			t.Fatal(err)
+		}
+		if err := change.VisitJSON(object.Changes[0]); err != nil {
+			t.Errorf("%s: the contract refuses %v: %v", label, object.Changes[0], err)
+		}
+	}
+	many := encoded(t, domain.SessionsChanged{ClassName: "Lớp A", TeacherName: "Thương", Changes: slices.Repeat(sessionChanges[2:3], 12)})
+	if listed := many["changes"].([]any); len(listed) != domain.MaxSessionChanges || many["count"] != 12.0 {
+		t.Errorf("twelve changes list %d and count %v, want %d and 12", len(listed), many["count"], domain.MaxSessionChanges)
+	}
+	if most := schema(t, "NotificationParams").Properties["changes"].Value.MaxItems; most == nil || *most != domain.MaxSessionChanges {
+		t.Errorf("the contract lists at most %v changes, the domain %d", most, domain.MaxSessionChanges)
 	}
 }

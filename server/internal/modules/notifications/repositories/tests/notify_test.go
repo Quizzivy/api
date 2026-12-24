@@ -6,6 +6,7 @@ import (
 	"context"
 	"maps"
 	"os"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -55,11 +56,11 @@ func TestANoticeIsStoredAsTheContractsParamsAndTarget(t *testing.T) {
 	}
 
 	send(t, app, command.Notify{
-		UserID: userID, Kind: domain.JoinCodesRotated, Params: domain.CodesRotated{Count: 2, ClassNames: []string{"Lớp A", "Lớp B"}},
-		DedupeKey: "join_codes.rotated", Merge: domain.Replace,
+		UserID: userID, Kind: domain.AssignmentDeleted, Params: domain.Deleted{Title: "Đề giữa kỳ", TeacherName: "Cô Thương"},
+		DedupeKey: "deleted:1", Merge: domain.Replace,
 	})
 	for _, n := range page(t, app, userID, "", 20).Items {
-		if n.Kind == domain.JoinCodesRotated && n.Target != nil {
+		if n.Kind == domain.AssignmentDeleted && n.Target != nil {
 			t.Errorf("a notice without a target is listed with %+v", n.Target)
 		}
 	}
@@ -167,15 +168,18 @@ func TestASwitchedOffEventWritesNothing(t *testing.T) {
 	off := domain.WithDefaults(nil, domain.Staff)
 	off[3].InApp = false
 	save(t, app, userID, off)
+	if off[3].Event != domain.EventAssignmentOpened {
+		t.Fatalf("the fourth switch is %s", off[3].Event)
+	}
 
 	closes := time.Now().Add(24 * time.Hour)
 	notify(t, app, userID, "opened:1", domain.Opened{Title: "Đề giữa kỳ", ClosesAt: closes}, domain.Replace)
-	notify(t, app, userID, "due_soon:1", domain.DueSoon{Title: "Đề giữa kỳ", ClosesAt: closes}, domain.Replace)
-	notify(t, app, userID, "extended:1", domain.Extended{Title: "Đề giữa kỳ", ClosesAt: closes}, domain.Replace)
+	notify(t, app, userID, "extended:1", domain.Extended{Title: "Đề giữa kỳ", ClosesAt: closes, TeacherName: "Cô Thương"}, domain.Replace)
+	notify(t, app, userID, "course:1", domain.CourseGiven{Name: "IELTS 5.0", ClassName: "Lớp A", TeacherName: "Cô Thương"}, domain.Replace)
 	if rows := rowsOf(t, pool, userID); len(rows) != 0 {
-		t.Errorf("with Test due soon off %d rows were written, want none: %+v", len(rows), rows)
+		t.Errorf("with a new or moved test off %d rows were written, want none: %+v", len(rows), rows)
 	}
-	notify(t, app, other, "due_soon:1", domain.DueSoon{Title: "Đề giữa kỳ", ClosesAt: closes}, domain.Replace)
+	notify(t, app, other, "opened:1", domain.Opened{Title: "Đề giữa kỳ", ClosesAt: closes}, domain.Replace)
 	if rows := rowsOf(t, pool, other); len(rows) != 1 {
 		t.Errorf("one user's switch stopped another user's notice: %d rows", len(rows))
 	}
@@ -192,10 +196,11 @@ func TestASwitchedOffEventWritesNothing(t *testing.T) {
 	}
 	save(t, app, userID, everything)
 	notify(t, app, userID, "result:1", domain.Ready{Title: "Đề đã đổi tên"}, domain.Replace)
-	notify(t, app, userID, "rotated", domain.CodesRotated{Count: 1, ClassNames: []string{"Lớp A"}}, domain.Replace)
+	notify(t, app, userID, "sessions", domain.SessionsChanged{ClassName: "Lớp A", TeacherName: "Cô Thương",
+		Changes: []domain.SessionChange{{Change: domain.SessionCancelled, StartsAt: closes, DurationMinutes: 90}}}, domain.Replace)
 	rows := rowsOf(t, pool, userID)
 	if len(rows) != 3 {
-		t.Fatalf("with every switch off the user holds %d rows, want the two from before and the one kind without a switch", len(rows))
+		t.Fatalf("with every switch off the user holds %d rows, want the two from before and the class's cancelled session, which no switch keeps out", len(rows))
 	}
 	for _, r := range rows {
 		if r.kind == "result.ready" && r.params["title"] != "Đề giữa kỳ" {
@@ -225,7 +230,8 @@ func TestAWeeklySummaryIsWrittenInTheAppOnlyOnceTheTeacherTurnsItOn(t *testing.T
 		t.Fatalf("a teacher who never turned the weekly summary on in the app holds %+v", rows)
 	}
 	on := domain.WithDefaults(nil, domain.Staff)
-	on[6].InApp = true
+	weeklySwitch := slices.IndexFunc(on, func(p domain.Preference) bool { return p.Event == domain.EventSummaryWeekly })
+	on[weeklySwitch].InApp = true
 	save(t, app, userID, on)
 	notify(t, app, userID, "weekly:2026-W46", weekly, domain.Replace)
 	if rows := rowsOf(t, pool, userID); len(rows) != 1 || rows[0].kind != "summary.weekly" {

@@ -16,15 +16,29 @@ import (
 type Kind string
 
 const (
-	AttemptSubmitted   Kind = "attempt.submitted"
-	AttemptFlagged     Kind = "attempt.flagged"
-	AssignmentClosing  Kind = "assignment.closing"
-	ClassJoined        Kind = "class.joined"
-	JoinCodesRotated   Kind = "join_codes.rotated"
-	AssignmentOpened   Kind = "assignment.opened"
-	AssignmentDueSoon  Kind = "assignment.due_soon"
-	AssignmentExtended Kind = "assignment.extended"
-	ResultReady        Kind = "result.ready"
+	AttemptSubmitted  Kind = "attempt.submitted"
+	AttemptFlagged    Kind = "attempt.flagged"
+	AssignmentClosing Kind = "assignment.closing"
+	ClassJoined       Kind = "class.joined"
+
+	AssignmentOpened      Kind = "assignment.opened"
+	AssignmentDueSoon     Kind = "assignment.due_soon"
+	AssignmentExtended    Kind = "assignment.extended"
+	AssignmentRescheduled Kind = "assignment.rescheduled"
+	AssignmentReopened    Kind = "assignment.reopened"
+	AssignmentDeleted     Kind = "assignment.deleted"
+	AssignmentMissed      Kind = "assignment.missed"
+	AttemptExtended       Kind = "attempt.extended"
+	AttemptReset          Kind = "attempt.reset"
+	AttemptVoided         Kind = "attempt.voided"
+	ResultReady           Kind = "result.ready"
+	ResultChanged         Kind = "result.changed"
+	CourseAssigned        Kind = "course.assigned"
+	ClassEnrolled         Kind = "class.enrolled"
+	ClassRemoved          Kind = "class.removed"
+
+	SessionChanged            Kind = "session.changed"
+	SessionChangedByColleague Kind = "session.changed_by_colleague"
 
 	AIAllowanceWarning     Kind = "ai.allowance_warning"
 	AICreditRequest        Kind = "ai.credit_request"
@@ -45,24 +59,40 @@ const (
 )
 
 var governing = map[Kind]Event{
-	AttemptSubmitted:   EventAttemptSubmitted,
-	AttemptFlagged:     EventAttemptFlagged,
-	AssignmentClosing:  EventAssignmentClosing,
-	AssignmentOpened:   EventAssignmentDueSoon,
-	AssignmentDueSoon:  EventAssignmentDueSoon,
-	AssignmentExtended: EventAssignmentDueSoon,
-	ResultReady:        EventResultReady,
+	AttemptSubmitted:  EventAttemptSubmitted,
+	AttemptFlagged:    EventAttemptFlagged,
+	AssignmentClosing: EventAssignmentClosing,
+
+	AssignmentOpened:      EventAssignmentOpened,
+	AssignmentExtended:    EventAssignmentOpened,
+	AssignmentRescheduled: EventAssignmentOpened,
+	AssignmentReopened:    EventAssignmentOpened,
+	AssignmentDeleted:     EventAssignmentOpened,
+	AttemptExtended:       EventAssignmentOpened,
+	CourseAssigned:        EventAssignmentOpened,
+	AssignmentDueSoon:     EventAssignmentDueSoon,
+	AssignmentMissed:      EventAssignmentDueSoon,
+	ResultReady:           EventResultReady,
+	ResultChanged:         EventResultReady,
+
+	ContentShared:               EventContentShared,
+	ContentTransferred:          EventContentShared,
+	TestPublishedByCollaborator: EventContentShared,
+	ClassTeacherChanged:         EventContentShared,
+	SessionChangedByColleague:   EventContentShared,
+
 	MessageReceived:    EventMessageReceived,
 	MessageFromTeacher: EventMessageReceived,
 	SummaryWeekly:      EventSummaryWeekly,
 	PracticeReminder:   EventPracticeReminder,
 }
 
+// switchless are the kinds always written. SessionChanged is one of them: its
+// switch, EventSessionChanged, stops the email and leaves the item.
 var switchless = map[Kind]bool{
-	ClassJoined: true, JoinCodesRotated: true,
+	ClassJoined: true, ClassEnrolled: true, ClassRemoved: true,
+	AttemptReset: true, AttemptVoided: true, SessionChanged: true,
 	AIAllowanceWarning: true, AICreditRequest: true, AICreditRequestDecided: true,
-	ContentTransferred: true, ClassTeacherChanged: true,
-	ContentShared: true, TestPublishedByCollaborator: true,
 }
 
 // Known reports whether k is a kind this binary writes and words.
@@ -71,8 +101,9 @@ func (k Kind) Known() bool {
 	return governed || switchless[k]
 }
 
-// Event is the switch that governs k, and false for a kind that has none and
-// is therefore always written.
+// Event is the switch whose in-app column governs k, and false for a kind that
+// is always written: one no switch governs, and SessionChanged, whose switch
+// stops its email alone.
 func (k Kind) Event() (Event, bool) {
 	event, ok := governing[k]
 	return event, ok

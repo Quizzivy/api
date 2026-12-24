@@ -28,7 +28,7 @@ func (s ExtendHandler) Handle(ctx context.Context, cmd Extend) (domain.Assignmen
 	}
 	s.Nudge()
 	if cmd.Notify {
-		s.TellMoved(ctx, extended.ID)
+		s.TellMoved(ctx, extended.ID, cmd.Request.ActorID)
 	}
 	return extended, nil
 }

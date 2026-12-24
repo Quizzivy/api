@@ -61,10 +61,10 @@ func TestNotificationRefusalsSpeakTheCallersLanguage(t *testing.T) {
 	}{
 		{
 			name:  "saving a switch twice",
-			serve: updating(domain.ErrEventsNotOnceEach),
+			serve: updating(domain.ErrEventRepeated),
 			field: "event",
-			vi:    "Mỗi loại thông báo phải xuất hiện đúng một lần.",
-			en:    "Each notification type must appear exactly once.",
+			vi:    "Mỗi loại thông báo chỉ được xuất hiện một lần.",
+			en:    "Each notification type may appear only once.",
 		},
 		{
 			name:  "saving a switch that does not exist",

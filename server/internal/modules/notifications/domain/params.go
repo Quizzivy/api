@@ -12,11 +12,13 @@ const (
 	maxClassNames = 5
 	maxMessage    = 500
 	maxExcerpt    = 80
+	maxMinutes    = 600
+	maxScore      = 999999.99
 )
 
 // Params is what one kind's sentence is built from: plain values under the
-// contract's NotificationParams names, never markup, never a score, a band or
-// an answer. Only this package's types implement it, one for each Kind, so a
+// contract's NotificationParams names, never markup, a band or an answer, and
+// never a score but in MarkChanged. Only this package's types implement it, one for each Kind, so a
 // producer cannot store a field the contract does not have.
 type Params interface {
 	Kind() Kind
@@ -48,9 +50,20 @@ type fields struct {
 	SenderName   *string    `json:"senderName,omitempty"`
 	Excerpt      *string    `json:"excerpt,omitempty"`
 	Flagged      *int       `json:"flagged,omitempty"`
+
+	OpensAt       *time.Time      `json:"opensAt,omitempty"`
+	Minutes       *int            `json:"minutes,omitempty"`
+	PreviousScore *float64        `json:"previousScore,omitempty"`
+	Score         *float64        `json:"score,omitempty"`
+	MaxScore      *float64        `json:"maxScore,omitempty"`
+	Changes       []SessionChange `json:"changes,omitempty"`
+	UnitCount     *int            `json:"unitCount,omitempty"`
+	UnitName      *string         `json:"unitName,omitempty"`
 	// uncounted says that ClassNames are not Count's classes, as for the
 	// weekly summary, whose Count is papers.
 	uncounted bool
+	// empty says that a list the kind is about has nothing in it.
+	empty bool
 }
 
 // Encode returns p as the object the store keeps and the reader is sent. It
@@ -71,8 +84,29 @@ func (f fields) valid() bool {
 		within(f.TeacherName, maxName) && decided(f.Decision) &&
 		counted(f.Count) && counted(f.ToGrade) && counted(f.FocusLost) && counted(f.NotSubmitted) &&
 		counted(f.Used) && counted(f.Allowance) && counted(f.Credits) && counted(f.Flagged) &&
-		named(f.ClassNames, f.classes()) && (f.ClosesAt == nil || !f.ClosesAt.IsZero()) && f.sharing()
+		named(f.ClassNames, f.classes()) && dated(f.ClosesAt) && dated(f.OpensAt) && f.sharing() && f.marked() && f.scheduled()
 }
+
+func (f fields) marked() bool {
+	return scored(f.PreviousScore) && scored(f.Score) && scored(f.MaxScore) &&
+		(f.Minutes == nil || *f.Minutes >= 1 && *f.Minutes <= maxMinutes)
+}
+
+func (f fields) scheduled() bool {
+	if f.empty || len(f.Changes) > MaxSessionChanges || len(f.Changes) > 0 && (f.Count == nil || *f.Count < len(f.Changes)) {
+		return false
+	}
+	for _, change := range f.Changes {
+		if !change.valid() {
+			return false
+		}
+	}
+	return within(f.UnitName, maxName) && (f.UnitCount == nil || *f.UnitCount >= 1) && (f.UnitCount == nil) == (f.UnitName == nil)
+}
+
+func dated(at *time.Time) bool { return at == nil || !at.IsZero() }
+
+func scored(points *float64) bool { return points == nil || *points >= 0 && *points <= maxScore }
 
 func (f fields) classes() *int {
 	if f.uncounted {
@@ -189,19 +223,6 @@ func (p Joined) fields() fields {
 	return fields{StudentName: &p.StudentName, ClassName: &p.ClassName}
 }
 
-// CodesRotated is JoinCodesRotated's params: how many classes had their join
-// code replaced, and the names of at least one and at most five of them.
-type CodesRotated struct {
-	Count      int
-	ClassNames []string
-}
-
-func (CodesRotated) Kind() Kind { return JoinCodesRotated }
-
-func (p CodesRotated) fields() fields {
-	return fields{Count: &p.Count, ClassNames: &p.ClassNames}
-}
-
 // Opened is AssignmentOpened's params: the test's title and when the
 // assignment closes.
 type Opened struct {
@@ -228,17 +249,171 @@ func (p DueSoon) fields() fields {
 	return fields{Title: &p.Title, ClosesAt: moment(p.ClosesAt)}
 }
 
-// Extended is AssignmentExtended's params: the test's title and the time the
-// assignment now closes.
+// Extended is AssignmentExtended's params: the test's title, the time the
+// assignment now closes for the student and who gave it.
 type Extended struct {
-	Title    string
-	ClosesAt time.Time
+	Title       string
+	ClosesAt    time.Time
+	TeacherName string
 }
 
 func (Extended) Kind() Kind { return AssignmentExtended }
 
 func (p Extended) fields() fields {
-	return fields{Title: &p.Title, ClosesAt: moment(p.ClosesAt)}
+	return fields{Title: &p.Title, ClosesAt: moment(p.ClosesAt), TeacherName: &p.TeacherName}
+}
+
+// Rescheduled is AssignmentRescheduled's params: the test's title, the window
+// the student now has and who moved it.
+type Rescheduled struct {
+	Title       string
+	OpensAt     time.Time
+	ClosesAt    time.Time
+	TeacherName string
+}
+
+func (Rescheduled) Kind() Kind { return AssignmentRescheduled }
+
+func (p Rescheduled) fields() fields {
+	return fields{Title: &p.Title, OpensAt: moment(p.OpensAt), ClosesAt: moment(p.ClosesAt), TeacherName: &p.TeacherName}
+}
+
+// Reopened is AssignmentReopened's params: the test's title, the time it now
+// closes for the student and who opened it again.
+type Reopened struct {
+	Title       string
+	ClosesAt    time.Time
+	TeacherName string
+}
+
+func (Reopened) Kind() Kind { return AssignmentReopened }
+
+func (p Reopened) fields() fields {
+	return fields{Title: &p.Title, ClosesAt: moment(p.ClosesAt), TeacherName: &p.TeacherName}
+}
+
+// Deleted is AssignmentDeleted's params: the title of the test an assignment
+// that had opened gave, and who deleted it.
+type Deleted struct {
+	Title       string
+	TeacherName string
+}
+
+func (Deleted) Kind() Kind { return AssignmentDeleted }
+
+func (p Deleted) fields() fields {
+	return fields{Title: &p.Title, TeacherName: &p.TeacherName}
+}
+
+// Missed is AssignmentMissed's params: the test the student did not hand in,
+// when it closed for them, and whose assignment it is.
+type Missed struct {
+	Title       string
+	ClosesAt    time.Time
+	TeacherName string
+}
+
+func (Missed) Kind() Kind { return AssignmentMissed }
+
+func (p Missed) fields() fields {
+	return fields{Title: &p.Title, ClosesAt: moment(p.ClosesAt), TeacherName: &p.TeacherName}
+}
+
+// MoreTime is AttemptExtended's params: the test's title, the minutes given to
+// the student's own attempt and who gave them.
+type MoreTime struct {
+	Title       string
+	Minutes     int
+	TeacherName string
+}
+
+func (MoreTime) Kind() Kind { return AttemptExtended }
+
+func (p MoreTime) fields() fields {
+	return fields{Title: &p.Title, Minutes: &p.Minutes, TeacherName: &p.TeacherName}
+}
+
+// Reset is AttemptReset's params: the test the student may take again, and who
+// reset their attempt.
+type Reset struct {
+	Title       string
+	TeacherName string
+}
+
+func (Reset) Kind() Kind { return AttemptReset }
+
+func (p Reset) fields() fields {
+	return fields{Title: &p.Title, TeacherName: &p.TeacherName}
+}
+
+// Voided is AttemptVoided's params: the test whose attempt no longer counts,
+// and who voided it.
+type Voided struct {
+	Title       string
+	TeacherName string
+}
+
+func (Voided) Kind() Kind { return AttemptVoided }
+
+func (p Voided) fields() fields {
+	return fields{Title: &p.Title, TeacherName: &p.TeacherName}
+}
+
+// MarkChanged is ResultChanged's params: the test's title, the mark the student
+// had been shown and the one they have now, out of MaxScore, and who changed
+// it. It is written only while the review policy shows them the score.
+type MarkChanged struct {
+	Title         string
+	PreviousScore float64
+	Score         float64
+	MaxScore      float64
+	TeacherName   string
+}
+
+func (MarkChanged) Kind() Kind { return ResultChanged }
+
+func (p MarkChanged) fields() fields {
+	return fields{Title: &p.Title, PreviousScore: &p.PreviousScore, Score: &p.Score, MaxScore: &p.MaxScore, TeacherName: &p.TeacherName}
+}
+
+// CourseGiven is CourseAssigned's params: the course's title, the class it was
+// given to and who gave it.
+type CourseGiven struct {
+	Name        string
+	ClassName   string
+	TeacherName string
+}
+
+func (CourseGiven) Kind() Kind { return CourseAssigned }
+
+func (p CourseGiven) fields() fields {
+	return fields{Name: &p.Name, ClassName: &p.ClassName, TeacherName: &p.TeacherName}
+}
+
+// Enrolled is ClassEnrolled's params: the class a student was added to, and who
+// added them.
+type Enrolled struct {
+	ClassName   string
+	TeacherName string
+}
+
+func (Enrolled) Kind() Kind { return ClassEnrolled }
+
+func (p Enrolled) fields() fields {
+	return fields{ClassName: &p.ClassName, TeacherName: &p.TeacherName}
+}
+
+// Removed is ClassRemoved's params: the class a student was taken out of, and
+// who did it.
+type Removed struct {
+	ClassName   string
+	TeacherName string
+}
+
+func (Removed) Kind() Kind { return ClassRemoved }
+
+func (p Removed) fields() fields {
+	return fields{ClassName: &p.ClassName, TeacherName: &p.TeacherName}
 }
 
 // Ready is ResultReady's params: the test's title and nothing else. The
@@ -412,10 +587,26 @@ func (p Weekly) fields() fields {
 	return fields{Count: &p.Count, ToGrade: &p.ToGrade, Flagged: &p.Flagged, ClassNames: &p.ClassNames, uncounted: true}
 }
 
-// Practice is PracticeReminder's params: the flashcards due today, at least
-// one.
-type Practice struct{ Count int }
+// Practice is PracticeReminder's params: the flashcards due today and, when
+// units of the student's courses opened that day, how many and the first one's
+// title. At least one of the two is there.
+type Practice struct {
+	Count int
+	Units *OpenedUnits
+}
+
+// OpenedUnits are the course units that opened for a student on one day.
+type OpenedUnits struct {
+	Count int
+	Name  string
+}
 
 func (Practice) Kind() Kind { return PracticeReminder }
 
-func (p Practice) fields() fields { return fields{Count: &p.Count} }
+func (p Practice) fields() fields {
+	f := fields{Count: &p.Count}
+	if p.Units != nil {
+		f.UnitCount, f.UnitName = &p.Units.Count, &p.Units.Name
+	}
+	return f
+}

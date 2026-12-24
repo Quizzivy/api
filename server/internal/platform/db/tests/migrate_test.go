@@ -673,6 +673,90 @@ func TestTheSwitchesTakeThePracticeReminderAndRollBack(t *testing.T) {
 	}
 }
 
+// TestTheSwitchesOfOpeningsSessionsAndColleaguesRollBack runs 00206 over saved
+// switches: Up admits the three beside 00198's eight and gives whoever saved
+// Test due soon the same value for the notices it no longer governs. Down
+// deletes the three's rows alone and restores 00198's check.
+func TestTheSwitchesOfOpeningsSessionsAndColleaguesRollBack(t *testing.T) {
+	if os.Getenv("TEST_DESTRUCTIVE") != "1" {
+		t.Skip("TEST_DESTRUCTIVE=1 required for an isolated migration database")
+	}
+	const before, widened int64 = 205, 206
+	conn, err := sql.Open("pgx", scratchDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if err := goose.SetDialect("postgres"); err != nil {
+		t.Fatal(err)
+	}
+	goose.SetLogger(goose.NopLogger())
+	dir := db.MigrationsDir(t)
+	if err := goose.UpTo(conn, dir, before); err != nil {
+		t.Fatal(err)
+	}
+	var teacher, student string
+	withTx(t, conn, func(tx *sql.Tx, f fixture) {
+		teacher, student = f.adminID, f.studentID
+		mustExec(t, tx, `INSERT INTO app.notification_preferences (user_id, event, in_app, email) VALUES
+			($1, 'attempt.flagged', true, false), ($2, 'assignment.due_soon', false, false), ($2, 'result.ready', true, true)`, teacher, student)
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	saved := func() (rows string) {
+		t.Helper()
+		if err := conn.QueryRow(`SELECT string_agg(event || '=' || in_app || '/' || email, ' ' ORDER BY user_id = $1::uuid DESC, event)
+			FROM app.notification_preferences WHERE user_id IN ($1, $2)`, teacher, student).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	definition := func() (check string) {
+		t.Helper()
+		if err := conn.QueryRow(`SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'notification_preferences_event_check'`).Scan(&check); err != nil {
+			t.Fatal(err)
+		}
+		return check
+	}
+	add := func(event string) error {
+		_, err := conn.Exec(`INSERT INTO app.notification_preferences (user_id, event, in_app, email) VALUES ($1, $2, false, false)`, teacher, event)
+		return err
+	}
+	eight, rows := definition(), saved()
+	three := []string{"assignment.opened", "session.changed", "content.shared"}
+	for _, event := range three {
+		if err := add(event); !db.IsCheckViolation(err, "notification_preferences_event_check") {
+			t.Fatalf("before 00206 %s is %v, want the check to refuse it", event, err)
+		}
+	}
+	for round := range 2 {
+		if err := goose.UpTo(conn, dir, widened); err != nil {
+			t.Fatalf("up %d: %v", round, err)
+		}
+		if strings.Contains(definition(), "NOT VALID") {
+			t.Errorf("the widened check was left unvalidated: %s", definition())
+		}
+		if got, want := saved(), "attempt.flagged=true/false assignment.due_soon=false/false assignment.opened=false/false result.ready=true/true"; got != want {
+			t.Errorf("after up the switches are %s, want %s", got, want)
+		}
+		for _, event := range three {
+			if err := add(event); err != nil {
+				t.Errorf("after 00206 %s is refused: %v", event, err)
+			}
+		}
+		if err := goose.DownTo(conn, dir, before); err != nil {
+			t.Fatalf("down %d: %v", round, err)
+		}
+		if got := saved(); got != rows {
+			t.Errorf("after down the switches are %s, want %s", got, rows)
+		}
+		if got := definition(); got != eight {
+			t.Errorf("after down the check is %s, want 00198's %s", got, eight)
+		}
+	}
+}
+
 // TestThePreR7SwitchesGetTheDecksEmailAndUpRunsAgain runs 00171 over the rows
 // R4's settings page saved, each with email false. A staff member's switches
 // whose email the deck draws on are turned on, those it draws off stay off,

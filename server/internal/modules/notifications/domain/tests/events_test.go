@@ -8,15 +8,18 @@ import (
 	"quizzivy/internal/modules/notifications/domain"
 )
 
-// theEight are a staff member's defaults, as the deck draws them.
-func theEight() []domain.Preference {
+// theEleven are a staff member's defaults, as the deck draws them.
+func theEleven() []domain.Preference {
 	return []domain.Preference{
 		{Event: domain.EventAttemptSubmitted, InApp: true},
 		{Event: domain.EventAttemptFlagged, InApp: true, Email: true},
 		{Event: domain.EventAssignmentClosing, InApp: true},
+		{Event: domain.EventAssignmentOpened, InApp: true, Email: true},
 		{Event: domain.EventAssignmentDueSoon, InApp: true, Email: true},
 		{Event: domain.EventResultReady, InApp: true, Email: true},
 		{Event: domain.EventMessageReceived, InApp: true, Email: true},
+		{Event: domain.EventSessionChanged, InApp: true, Email: true},
+		{Event: domain.EventContentShared, InApp: true, Email: true},
 		{Event: domain.EventSummaryWeekly, InApp: false, Email: true},
 		{Event: domain.EventPracticeReminder, InApp: true},
 	}
@@ -38,6 +41,10 @@ func TestTheSwitchesAreTheContractsEventsInItsOrder(t *testing.T) {
 	if set.MinItems != uint64(len(declared)) || *set.MaxItems != uint64(len(declared)) {
 		t.Errorf("the contract takes %d to %d preferences, want exactly %d", set.MinItems, *set.MaxItems, len(declared))
 	}
+	update := schema(t, "NotificationPreferencesUpdate")
+	if update.MinItems != 1 || update.MaxItems == nil || *update.MaxItems != uint64(len(declared)) {
+		t.Errorf("the contract saves %d to %v switches at a time, want 1 to %d", update.MinItems, update.MaxItems, len(declared))
+	}
 	domain.Events()[0] = "changed"
 	if domain.Events()[0] != domain.EventAttemptSubmitted {
 		t.Error("a caller can change the list of switches")
@@ -45,12 +52,12 @@ func TestTheSwitchesAreTheContractsEventsInItsOrder(t *testing.T) {
 }
 
 // TestASwitchNeverSavedIsTheDecksDefault fails when a default drifts from
-// the deck's table (NotificationEvent): a teacher gets a flag, a message and
-// the weekly summary by email and not a submission or a closing, the weekly
+// the deck's table (NotificationEvent): a teacher gets a flag, a message, work
+// with colleagues and the weekly summary by email and not a submission or a closing, the weekly
 // summary is off in the app, the practice reminder has no email, and a student's email always follows the app.
 func TestASwitchNeverSavedIsTheDecksDefault(t *testing.T) {
-	if got := domain.WithDefaults(nil, domain.Staff); !slices.Equal(got, theEight()) {
-		t.Errorf("a teacher's defaults are %+v, want %+v", got, theEight())
+	if got := domain.WithDefaults(nil, domain.Staff); !slices.Equal(got, theEleven()) {
+		t.Errorf("a teacher's defaults are %+v, want %+v", got, theEleven())
 	}
 	for _, p := range domain.WithDefaults(nil, domain.Student) {
 		want := p.Event != domain.EventSummaryWeekly
@@ -71,9 +78,9 @@ func TestASavedSwitchWinsOverItsDefault(t *testing.T) {
 		{Event: domain.EventAttemptFlagged, InApp: true, Email: false},
 		{Event: "class.joined", InApp: true, Email: true},
 	}
-	want := theEight()
+	want := theEleven()
 	want[1].Email = false
-	want[4] = domain.Preference{Event: domain.EventResultReady, InApp: false, Email: true}
+	want[5] = domain.Preference{Event: domain.EventResultReady, InApp: false, Email: true}
 	if got := domain.WithDefaults(stored, domain.Staff); !slices.Equal(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
@@ -101,33 +108,33 @@ func TestAStudentsEmailIsTheirInAppSwitch(t *testing.T) {
 	}
 }
 
-func TestAWholeSetHoldsEverySwitchExactlyOnce(t *testing.T) {
-	given := theEight()
-	given[0].InApp, given[3].Email = false, true
+// TestSwitchesAreSavedEachAtMostOnce fails when a page that knows fewer
+// switches than the API can no longer save: one left out is simply not among
+// those stored.
+func TestSwitchesAreSavedEachAtMostOnce(t *testing.T) {
+	given := theEleven()
+	given[0].InApp, given[3].Email = false, false
 	want := slices.Clone(given)
 	slices.Reverse(given)
-	got, err := domain.WholeSet(given)
+	got, err := domain.Switches(given)
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("a reversed set gives %+v (%v), want it in the switches' order: %+v", got, err, want)
 	}
+	if got, err := domain.Switches([]domain.Preference{want[6], want[1]}); err != nil || !slices.Equal(got, []domain.Preference{want[1], want[6]}) {
+		t.Errorf("two switches give %+v (%v), want those two alone in their order", got, err)
+	}
 
-	repeated := theEight()
+	repeated := theEleven()
 	repeated[4] = domain.Preference{Event: domain.EventAttemptSubmitted, InApp: false}
-	if _, err := domain.WholeSet(repeated); !errors.Is(err, domain.ErrEventsNotOnceEach) {
-		t.Errorf("a repeated event: err = %v, want ErrEventsNotOnceEach", err)
+	if _, err := domain.Switches(repeated); !errors.Is(err, domain.ErrEventRepeated) {
+		t.Errorf("a repeated event: err = %v, want ErrEventRepeated", err)
 	}
-	if _, err := domain.WholeSet(append(theEight(), theEight()[2])); !errors.Is(err, domain.ErrEventsNotOnceEach) {
-		t.Errorf("an eighth switch: err = %v, want ErrEventsNotOnceEach", err)
+	if _, err := domain.Switches(nil); !errors.Is(err, domain.ErrEventRepeated) {
+		t.Errorf("no switch at all: err = %v, want ErrEventRepeated", err)
 	}
-	if _, err := domain.WholeSet(theEight()[:4]); !errors.Is(err, domain.ErrEventsNotOnceEach) {
-		t.Errorf("a missing event: err = %v, want ErrEventsNotOnceEach", err)
-	}
-	if _, err := domain.WholeSet(nil); !errors.Is(err, domain.ErrEventsNotOnceEach) {
-		t.Errorf("no switch at all: err = %v, want ErrEventsNotOnceEach", err)
-	}
-	unknown := theEight()
+	unknown := theEleven()
 	unknown[2].Event = "class.joined"
-	if _, err := domain.WholeSet(unknown); !errors.Is(err, domain.ErrUnknownEvent) {
+	if _, err := domain.Switches(unknown); !errors.Is(err, domain.ErrUnknownEvent) {
 		t.Errorf("an event that is not a switch: err = %v, want ErrUnknownEvent", err)
 	}
 }

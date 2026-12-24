@@ -102,7 +102,7 @@ func (s *Enrolment) Joined(ctx context.Context, result domain.EnrolResult) {
 			UserID:    result.TeacherID,
 			Kind:      notificationsdomain.ClassJoined,
 			Params:    notificationsdomain.Joined{StudentName: result.StudentName, ClassName: result.Class.Name},
-			Target:    &notificationsdomain.Target{Route: notificationsdomain.RouteClasses},
+			Target:    &notificationsdomain.Target{Route: notificationsdomain.RouteClass, ClassID: result.Class.ID},
 			DedupeKey: notificationsdomain.JoinedKey(result.Class.ID, result.UserID),
 			Merge:     notificationsdomain.Replace,
 		}}, nil

@@ -34,11 +34,11 @@ type Repository interface {
 	// changed: the ones without an override, and those whose override closes
 	// before the assignment's new close. A student whose override closes at
 	// or after it keeps the close they had.
-	ClosesMoved(ctx context.Context, assignmentID string) (Extension, error)
+	ClosesMoved(ctx context.Context, assignmentID, actorID string) (Extension, error)
 	// ClosesGranted reads, for a published assignment, those of studentIDs it
 	// is addressed to, enabled, whose override closes after the assignment's
 	// own close: the students an override gave time the assignment does not.
-	ClosesGranted(ctx context.Context, assignmentID string, studentIDs []string) (Extension, error)
+	ClosesGranted(ctx context.Context, assignmentID, actorID string, studentIDs []string) (Extension, error)
 	// CalendarWindows reads, in one query, the published assignments the
 	// input's scope reaches whose own window opens or closes in its range,
 	// each naming the target classes the scope reaches.

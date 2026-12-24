@@ -7,9 +7,9 @@ import (
 	"quizzivy/internal/modules/notifications/domain"
 )
 
-// UpdatePreferences replaces UserID's switches with Preferences, which must
-// hold every event exactly once, and answers them as stored, in
-// domain.Events' order. A student's are stored with each email equal to its
+// UpdatePreferences stores the switches in Preferences, each at most once, and
+// answers every one of UserID's as it now stands, in domain.Events' order. One
+// left out keeps its value. A student's are stored with each email equal to its
 // switch in the app, whatever was given (DG-82).
 type UpdatePreferences struct {
 	UserID      string
@@ -25,11 +25,11 @@ func (s UpdatePreferencesHandler) Handle(ctx context.Context, cmd UpdatePreferen
 	if cmd.UserID == "" {
 		return nil, domain.ErrNoRecipient
 	}
-	whole, err := domain.WholeSet(cmd.Preferences)
+	given, err := domain.Switches(cmd.Preferences)
 	if err != nil {
 		return nil, err
 	}
-	stored, err := s.Repo.SavePreferences(ctx, cmd.UserID, cmd.Recipient.Keep(whole))
+	stored, err := s.Repo.SavePreferences(ctx, cmd.UserID, cmd.Recipient.Keep(given))
 	if err != nil {
 		return nil, err
 	}
