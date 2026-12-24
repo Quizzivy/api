@@ -16,11 +16,13 @@ import (
 // row; a patch that changes nothing writes nothing. A room or note over its
 // limit, or a date over two years ahead, fails with a *validation.Error. One
 // audit row, session.cancelled when the patch cancels it, else
-// session.updated.
+// session.updated. With Notify the class is told, with the note the session
+// then has.
 type UpdateSession struct {
 	Actor     actor.Actor
 	SessionID string
 	Patch     domain.Patch
+	Notify    bool
 }
 
 type UpdateSessionHandler struct {
@@ -44,11 +46,12 @@ func (h UpdateSessionHandler) Handle(ctx context.Context, cmd UpdateSession) (do
 		return domain.Session{}, err
 	}
 	now := h.Now()
-	found, err := h.Repo.EditSession(ctx, cmd.Actor.Scope, id, func(f domain.Found) (domain.Edit, error) {
+	edited, err := h.Repo.EditSession(ctx, cmd.Actor.Scope, id, func(f domain.Found) (domain.Edit, error) {
 		return patch.Apply(f, manager.Viewer, now)
-	}, h.WriterOf(cmd.Actor))
+	}, h.WriterOf(cmd.Actor, domain.Telling{Notify: cmd.Notify}))
 	if err != nil {
 		return domain.Session{}, err
 	}
-	return manager.Session(found), nil
+	h.TellClass(ctx, edited.NoticeID)
+	return manager.Session(edited.Found), nil
 }

@@ -7,6 +7,7 @@
 package application
 
 import (
+	"log/slog"
 	"time"
 
 	"quizzivy/internal/modules/timetable/application/command"
@@ -112,6 +113,13 @@ func (a *Application) WithZones(zones ports.Zones) *Application {
 // WithAvatars signs the profile photos a register shows, through avatars.
 func (a *Application) WithAvatars(avatars ports.Avatars) *Application {
 	a.service.Avatars = avatars
+	return a
+}
+
+// WithNotifier tells a class of a change to its sessions through notifier, and
+// logs one it could not tell. Until then nobody is told.
+func (a *Application) WithNotifier(notifier ports.Notifier, logger *slog.Logger) *Application {
+	a.service.Notifier, a.service.Logger = notifier, logger
 	return a
 }
 

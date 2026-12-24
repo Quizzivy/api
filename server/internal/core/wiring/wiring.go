@@ -163,7 +163,7 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *db
 		tests: testsApp, questions: questionsApp, vocabulary: vocabularyApp, courses: coursesApp, identity: identityApp, notifier: notificationsApp.Commands.Notify,
 	}, logger)
 	messagingApp, messagingTransport, studentMessagingTransport := messaging(logger, dbx, objects, images, identityApp, attemptsApp, notificationsApp)
-	timetableApp, timetableTransport := timetable(dbx, identityApp, organizationApp)
+	timetableApp, timetableTransport := timetable(dbx, identityApp, organizationApp, notificationsApp.Commands.Notify, logger)
 	attachClassSchedules(classesApp, timetableApp)
 	auditApp, auditTransport := audit(dbx, identityApp, logger)
 	dashboardTransport, err := dashboard(cfg, dbx, dashboardModules{

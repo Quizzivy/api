@@ -1377,3 +1377,65 @@ func TestLongListeningFilesApplyOverStoredMediaAndRefuseToLeaveOneBehind(t *test
 		t.Errorf("down once the long files are gone: %v", err)
 	}
 }
+
+// TestTheClassSessionNoticesRollBack runs 00208 up and down twice: the table
+// refuses entries that are no list and a notice without an author, goes with its
+// class, and is gone after Down.
+func TestTheClassSessionNoticesRollBack(t *testing.T) {
+	if os.Getenv("TEST_DESTRUCTIVE") != "1" {
+		t.Skip("TEST_DESTRUCTIVE=1 required for an isolated migration database")
+	}
+	const before, created int64 = 207, 208
+	conn, err := sql.Open("pgx", scratchDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if err := goose.SetDialect("postgres"); err != nil {
+		t.Fatal(err)
+	}
+	goose.SetLogger(goose.NopLogger())
+	dir := db.MigrationsDir(t)
+	for round := range 2 {
+		if err := goose.UpTo(conn, dir, created); err != nil {
+			t.Fatalf("up %d: %v", round, err)
+		}
+		withTx(t, conn, func(tx *sql.Tx, f fixture) {
+			var class string
+			if err := tx.QueryRow(`INSERT INTO app.classes (name, teacher_id) VALUES ('Lớp báo lịch', $1) RETURNING id::text`, f.adminID).Scan(&class); err != nil {
+				t.Fatal(err)
+			}
+			add := func(entries string, authors string) error {
+				if _, err := tx.Exec(`SAVEPOINT s`); err != nil {
+					t.Fatal(err)
+				}
+				_, err := tx.Exec(`INSERT INTO app.class_session_notices (class_id, opened_at, entries, authors) VALUES ($1::uuid, now(), $2::jsonb, $3::uuid[])`, class, entries, authors)
+				if err != nil {
+					mustExec(t, tx, `ROLLBACK TO SAVEPOINT s`)
+				}
+				return err
+			}
+			if err := add(`[]`, "{"+f.adminID+"}"); err != nil {
+				t.Errorf("a notice is refused: %v", err)
+			}
+			if err := add(`{}`, "{"+f.adminID+"}"); !db.IsCheckViolation(err, "class_session_notices_entries_check") {
+				t.Errorf("entries that are no list: %v", err)
+			}
+			if err := add(`[]`, "{}"); !db.IsCheckViolation(err, "class_session_notices_authors_check") {
+				t.Errorf("a notice nobody made: %v", err)
+			}
+			mustExec(t, tx, `DELETE FROM app.classes WHERE id = $1::uuid`, class)
+			var left int
+			if err := tx.QueryRow(`SELECT count(*) FROM app.class_session_notices WHERE class_id = $1::uuid`, class).Scan(&left); err != nil || left != 0 {
+				t.Errorf("a deleted class leaves %d notices (%v)", left, err)
+			}
+		})
+		if err := goose.DownTo(conn, dir, before); err != nil {
+			t.Fatalf("down %d: %v", round, err)
+		}
+		var there bool
+		if err := conn.QueryRow(`SELECT to_regclass('app.class_session_notices') IS NOT NULL`).Scan(&there); err != nil || there {
+			t.Errorf("after Down the table stands: %v (%v)", there, err)
+		}
+	}
+}

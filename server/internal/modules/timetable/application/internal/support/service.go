@@ -4,6 +4,7 @@ package support
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"quizzivy/internal/modules/timetable/application/ports"
@@ -13,13 +14,16 @@ import (
 
 // Service carries the store, the terms (nil: no term holds any date), the
 // profile zones (nil: every account is read in domain.DefaultZone), the
-// photo signer (nil: no student has a photo) and the clock.
+// photo signer (nil: no student has a photo), the notifier a class is told of
+// its sessions through (nil: nobody is), and the clock.
 type Service struct {
-	Repo    domain.Repository
-	Terms   ports.Terms
-	Zones   ports.Zones
-	Avatars ports.Avatars
-	Now     func() time.Time
+	Repo     domain.Repository
+	Terms    ports.Terms
+	Zones    ports.Zones
+	Avatars  ports.Avatars
+	Notifier ports.Notifier
+	Logger   *slog.Logger
+	Now      func() time.Time
 }
 
 // ZoneOf is the zone userID's dates and times are read in, as a name a series
@@ -60,7 +64,8 @@ func (s *Service) TermEnd(ctx context.Context, day time.Time) (*time.Time, error
 	return &end, nil
 }
 
-// WriterOf is the audit writer of who, now.
-func (s *Service) WriterOf(who actor.Actor) domain.Writer {
-	return domain.Writer{ActorID: who.ID, IP: who.IP, UserAgent: who.UserAgent, Now: s.Now()}
+// WriterOf is the audit writer of who, now, and what they asked to tell the
+// class.
+func (s *Service) WriterOf(who actor.Actor, tell domain.Telling) domain.Writer {
+	return domain.Writer{ActorID: who.ID, IP: who.IP, UserAgent: who.UserAgent, Now: s.Now(), Tell: tell}
 }
