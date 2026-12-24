@@ -26,7 +26,7 @@ type Budget struct {
 // what the month has left counted the same way, and the limit that binds: the
 // day's, or the month's when the month has less left. Mail a cap held back
 // waits too, since it goes first once a cap allows it; a retry waiting for a
-// later day, or a failed message, does not count.
+// later day, a message a digest stands for, or a failed one, does not count.
 func (b Budget) Remaining(ctx context.Context, now time.Time) (remaining, limit int, err error) {
 	daily, monthly, err := caps(ctx, b.DB, b.Limits, b.Limit, b.MonthlyLimit)
 	if err != nil {
@@ -34,7 +34,8 @@ func (b Budget) Remaining(ctx context.Context, now time.Time) (remaining, limit 
 	}
 	dayStart, nextDay := localDay(now, b.Location)
 	monthStart, nextMonth := localMonth(now, b.Location)
-	const waiting = `(sent_at IS NULL AND failed_at IS NULL AND (deliver_after < $2 OR held_by IS NOT NULL) AND template = ANY($5::text[]))`
+	const waiting = `(sent_at IS NULL AND failed_at IS NULL AND (deliver_after < $2 OR held_by IS NOT NULL)
+		AND held_by IS DISTINCT FROM '` + heldForDigest + `' AND template = ANY($5::text[]))`
 	var today, month int
 	if err := b.DB.QueryRow(ctx, `
 		SELECT count(*) FILTER (WHERE (sent_at >= $1 AND sent_at < $2) OR `+waiting+`),

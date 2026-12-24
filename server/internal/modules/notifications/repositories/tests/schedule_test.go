@@ -191,8 +191,8 @@ func TestTheRemindersFallADayAndAnHourBeforeEachStudentsOwnClose(t *testing.T) {
 	if got := keysIn(w.outbox(late)); !slices.Equal(got, []string{domain.DueEmailKey(a, late, domain.LeadDay, lateClose)}) {
 		t.Errorf("a day before the override's close the late student has %v", got)
 	}
-	if got := keysIn(w.outbox(newcomer)); !slices.Equal(got, []string{domain.OpenedEmailKey(short, newcomer)}) {
-		t.Errorf("an assignment that opened less than a day before its close sent %v, want its opening and no day's reminder", got)
+	if got, want := keysIn(w.outbox(newcomer)), []string{domain.MissedEmailKey(short, newcomer, far.Add(10*time.Hour)), domain.OpenedEmailKey(short, newcomer)}; !slices.Equal(got, want) {
+		t.Errorf("an assignment that opened less than a day before its close sent %v, want its opening, no day's reminder and the morning after it: %v", got, want)
 	}
 	w.runDue(app, far.Add(9*time.Hour))
 	if got := keysIn(w.outbox(newcomer)); !slices.Contains(got, domain.DueEmailKey(short, newcomer, domain.LeadHour, far.Add(10*time.Hour))) {

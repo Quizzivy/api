@@ -148,7 +148,7 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *db
 	questionsApp, questionsRepo := questions(dbx, mediaApp)
 	testsApp := tests(dbx, questionsRepo, mediaRepo, mediaApp).WithNotifier(notificationsApp.Commands.Notify, logger)
 	questionsApp.WithTests(adapters.EditableTests{Tests: testsApp.Queries.Ownership})
-	coursesApp := courses(dbx, mediaApp)
+	coursesApp := courses(dbx, mediaApp).WithNotifier(notificationsApp.Commands.Notify, logger)
 	attemptsApp := attempts(dbx, notificationsApp.Commands.Notify, logger).WithGroupContexts(testsApp.Queries.GroupContexts).WithLessons(coursesApp.Queries.LessonOpenFor).WithZones(adapters.ProfileZone{Query: identityApp.Queries.EffectiveZone})
 	availabilityApp, availabilityTransport := availability(dbx, logger, cfg.AIEnabled())
 	aiApp, aiTransport, err := aiAssistant(cfg, dbx, notificationsApp.Commands.Notify, logger, completer, aiModules{

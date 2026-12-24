@@ -15,12 +15,15 @@ import (
 // teacher reaches. The student-side views are the student's own window, under
 // their override when they have one.
 type Repository interface {
-	Delete(ctx context.Context, req Request, now time.Time) error
+	// Delete answers whom to tell: every enabled student the assignment was
+	// addressed to, when it was published and had opened, and nobody
+	// otherwise, nor for one that delivered a course's lesson.
+	Delete(ctx context.Context, req Request, now time.Time) (Extension, error)
 	List(ctx context.Context, in ListInput) ([]Assignment, paging.Page, error)
 	Facets(ctx context.Context, in ListInput) (Facets, error)
 	Get(ctx context.Context, scope access.Scope, id string) (Assignment, error)
 	Create(ctx context.Context, req Request, in WriteInput) (Assignment, error)
-	Update(ctx context.Context, req Request, in WriteInput) (Assignment, error)
+	Update(ctx context.Context, req Request, in WriteInput) (Updated, error)
 	Duplicate(ctx context.Context, req Request, classIDs []string, now time.Time) (Assignment, error)
 	Reopen(ctx context.Context, req Request, closesAt time.Time, reason string, now time.Time) (Assignment, error)
 	Extend(ctx context.Context, req Request, minutes int, notify bool, now time.Time) (Assignment, error)
@@ -39,6 +42,14 @@ type Repository interface {
 	// is addressed to, enabled, whose override closes after the assignment's
 	// own close: the students an override gave time the assignment does not.
 	ClosesGranted(ctx context.Context, assignmentID, actorID string, studentIDs []string) (Extension, error)
+	// WindowMoved reads, for a published assignment whose window was just moved
+	// from was, every enabled student it is addressed to who has not handed in
+	// and whose own window the move changed and left open, or still to open,
+	// at now.
+	WindowMoved(ctx context.Context, assignmentID, actorID string, was Window, now time.Time) (Extension, error)
+	// Unfinished reads every enabled student a published assignment is addressed
+	// to who has not handed in and whose own close is after now.
+	Unfinished(ctx context.Context, assignmentID, actorID string, now time.Time) (Extension, error)
 	// CalendarWindows reads, in one query, the published assignments the
 	// input's scope reaches whose own window opens or closes in its range,
 	// each naming the target classes the scope reaches.

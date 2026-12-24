@@ -21,8 +21,13 @@ type Repository interface {
 	Create(ctx context.Context, in CreateInput) (Class, error)
 	Update(ctx context.Context, scope access.Scope, classID string, in UpdateInput) (Class, error)
 	Archive(ctx context.Context, in ArchiveInput) (Class, error)
-	AddMember(ctx context.Context, in AddMemberInput) (Member, error)
-	RemoveMember(ctx context.Context, in RemoveMemberInput) error
+	AddMember(ctx context.Context, in AddMemberInput) (Added, error)
+	// RemoveMember answers false for somebody who was not a member.
+	RemoveMember(ctx context.Context, in RemoveMemberInput) (removed bool, err error)
+	// MemberNotice is what userID is told of actorID putting them in the class
+	// or taking them out, and false when they are told nothing: their account is
+	// disabled, or the class is archived, which no student sees.
+	MemberNotice(ctx context.Context, classID, userID, actorID string) (MemberNotice, bool, error)
 	Rotate(ctx context.Context, in RotateInput) (IssuedCode, error)
 	Revoke(ctx context.Context, in RevokeInput) error
 	ActiveCode(ctx context.Context, scope access.Scope, classID string) (StoredCode, error)

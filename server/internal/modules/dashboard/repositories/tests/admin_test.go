@@ -388,6 +388,7 @@ func TestHeldCountsTheMailOfTheDayAndMonthAndWhatACapHolds(t *testing.T) {
 	mail("", "", "2031-06-01T00:00:00Z", 2, "month", "")
 	mail("", "", "2031-05-10T12:05:00Z", 2, "", "")
 	mail("", "", "2031-05-11T00:00:00Z", 0, "", "")
+	mail("", "", "2031-05-11T00:00:00Z", 0, "digest", "")
 	mail("", "2031-05-10T09:00:00Z", "2031-07-01T00:00:00Z", 0, "month", "expired")
 	mail("", "2031-04-30T09:00:00Z", "2031-05-01T00:00:00Z", 0, "month", "expired")
 	mail("", "2031-05-09T09:00:00Z", "2031-05-09T00:00:00Z", 0, "", "expired")
@@ -404,7 +405,7 @@ func TestHeldCountsTheMailOfTheDayAndMonthAndWhatACapHolds(t *testing.T) {
 		t.Errorf("sent this month moved by %d, want 2: April's is not May's", got)
 	}
 	if after.EmailsHeld != 2 {
-		t.Errorf("held = %d, want 2: only a row a cap marked is held, a retry or a row enqueued for later is not, and a failed row is settled", after.EmailsHeld)
+		t.Errorf("held = %d, want 2: only a row a cap marked is held; a retry, a row enqueued for later and one kept for the morning's digest are not, and a failed row is settled", after.EmailsHeld)
 	}
 	if got := after.EmailsExpired - before.EmailsExpired; got != 1 {
 		t.Errorf("expired while held moved by %d, want 1: April's and one never held do not count", got)

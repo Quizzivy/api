@@ -10,6 +10,7 @@ import (
 	"quizzivy/internal/shared/opt"
 )
 
+// RemoveMember takes a student out of a class, and tells one who was in it.
 type RemoveMember struct {
 	ClassID string
 	UserID  string
@@ -24,8 +25,15 @@ func (s RemoveMemberHandler) Handle(ctx context.Context, cmd RemoveMember) (cqrs
 	if _, err := s.Repo.Get(ctx, access.Scope{UserID: cmd.Actor.ID, All: cmd.Actor.Scope.All}, cmd.ClassID); err != nil {
 		return cqrs.Nothing{}, err
 	}
-	return cqrs.Nothing{}, s.Repo.RemoveMember(ctx, domain.RemoveMemberInput{
+	removed, err := s.Repo.RemoveMember(ctx, domain.RemoveMemberInput{
 		ClassID: cmd.ClassID, UserID: cmd.UserID, ActorUserID: cmd.Actor.ID, All: cmd.Actor.Scope.All,
 		Now: s.Now(), IP: opt.String(cmd.Actor.IP), UserAgent: opt.String(cmd.Actor.UserAgent),
 	})
+	if err != nil {
+		return cqrs.Nothing{}, err
+	}
+	if removed {
+		s.TellRemoved(ctx, cmd.ClassID, cmd.UserID, cmd.Actor.ID)
+	}
+	return cqrs.Nothing{}, nil
 }

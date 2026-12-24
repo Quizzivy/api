@@ -1,0 +1,33 @@
+{{define "subject"}}{{.Org}}: You did not hand in {{.Params.Title}}{{end}}
+
+{{define "closesAt"}}{{(.Params.ClosesAt.In .Zone).Format "2 Jan 2006, 15:04 (GMT-07:00)"}}{{end}}
+
+{{define "line"}}You did not hand in {{.Params.Title}}. It closed at {{template "closesAt" .}}. If you still need to do it, message {{.Params.TeacherName}} and ask to have it opened again.{{end}}
+
+{{define "text"}}{{.Org}}
+
+{{if .Params.FullName}}Hello {{.Params.FullName}},{{else}}Hello,{{end}}
+
+{{template "line" .}}
+
+See the test:
+
+{{.Link}}
+
+--
+Change which emails you get:
+{{.Settings}}{{end}}
+
+{{define "html"}}<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{template "subject" .}}</title></head>
+<body style="margin:0;padding:24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5">
+<p style="margin:0 0 24px;font-size:18px;font-weight:bold">{{.Org}}</p>
+<p>{{if .Params.FullName}}Hello {{.Params.FullName}},{{else}}Hello,{{end}}</p>
+<p>{{template "line" .}}</p>
+<p>See the test:</p>
+<p><a href="{{.Link}}">Open the test</a></p>
+<p style="font-size:14px;word-break:break-all">{{.Link}}</p>
+<p style="margin:32px 0 0;font-size:14px"><a href="{{.Settings}}">Change which emails you get</a></p>
+</body>
+</html>{{end}}

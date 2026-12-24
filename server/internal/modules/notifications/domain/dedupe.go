@@ -83,6 +83,66 @@ func ExtendedKey(assignmentID string) string {
 	return "extended:" + assignmentID
 }
 
+// RescheduledKey is the dedupe key of an assignment's window being moved: a
+// later move is told as a new notification in place of the earlier one.
+func RescheduledKey(assignmentID string) string {
+	return "rescheduled:" + assignmentID
+}
+
+// ReopenedKey is the dedupe key of a closed assignment being opened again.
+func ReopenedKey(assignmentID string) string {
+	return "reopened:" + assignmentID
+}
+
+// DeletedKey is the dedupe key of an assignment that had opened being deleted.
+func DeletedKey(assignmentID string) string {
+	return "deleted:" + assignmentID
+}
+
+// MissedKey is the dedupe key of a test that closed without the student's
+// paper. It names the close, so a test opened again and missed again is told
+// again.
+func MissedKey(assignmentID string, closes time.Time) string {
+	return "missed:" + assignmentID + ":" + strconv.FormatInt(closes.Unix(), 10)
+}
+
+// MoreTimeKey is the dedupe key of one attempt being given more time.
+func MoreTimeKey(attemptID string) string {
+	return "more_time:" + attemptID
+}
+
+// ResetKey is the dedupe key of a student being let take a test again in place
+// of one attempt.
+func ResetKey(attemptID string) string {
+	return "reset:" + attemptID
+}
+
+// VoidedKey is the dedupe key of one attempt no longer counting.
+func VoidedKey(attemptID string) string {
+	return "voided:" + attemptID
+}
+
+// MarkChangedKey is the dedupe key of the mark of one paper being changed.
+func MarkChangedKey(attemptID string) string {
+	return "mark_changed:" + attemptID
+}
+
+// CourseGivenKey is the dedupe key of a course being given to a student's
+// class: one item per course, whichever of their classes has it.
+func CourseGivenKey(courseID string) string {
+	return "course:" + courseID
+}
+
+// EnrolledKey is the dedupe key of a student being put in one class.
+func EnrolledKey(classID string) string {
+	return "enrolled:" + classID
+}
+
+// RemovedKey is the dedupe key of a student being taken out of one class.
+func RemovedKey(classID string) string {
+	return "removed:" + classID
+}
+
 // OpenedKey is the dedupe key of an assignment opening for one student.
 func OpenedKey(assignmentID string) string {
 	return "opened:" + assignmentID

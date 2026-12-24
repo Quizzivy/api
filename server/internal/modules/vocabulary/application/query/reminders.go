@@ -14,7 +14,7 @@ type Reminder struct {
 }
 
 // Waiting is the student's own day, a date, and the words to remind them of on
-// it, 0 for no reminder.
+// it, 0 for none. Before the day's evening it is the zero Waiting.
 type Waiting struct {
 	Day time.Time
 	Due int

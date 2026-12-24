@@ -45,7 +45,7 @@ func TestNotifyWritesOnceAndNeverReads(t *testing.T) {
 }
 
 func TestNotifyRefusesAnUnknownMergeMode(t *testing.T) {
-	for _, merge := range []domain.Merge{0, domain.Renew + 1, -1} {
+	for _, merge := range []domain.Merge{0, domain.Since + 1, -1} {
 		store := only(t, "")
 		_, err := over(store).Commands.Notify.Handle(context.Background(), submitted(merge))
 		if !errors.Is(err, domain.ErrUnknownMerge) {

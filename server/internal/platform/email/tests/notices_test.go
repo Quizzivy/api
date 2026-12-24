@@ -53,6 +53,15 @@ var noticeLinks = map[email.Template]string{
 	email.SessionChangedByColleague: "/teacher/calendar?week=2026-W49",
 	email.AICreditRequest:           "/admin/ai",
 	email.AICreditRequestDecided:    "/teacher/settings/ai",
+	email.AssignmentRescheduled:     "/assignments/" + someAssignment,
+	email.AssignmentReopened:        "/assignments/" + someAssignment,
+	email.AssignmentDeleted:         "/",
+	email.AssignmentMissed:          "/assignments/" + someAssignment,
+	email.AttemptExtended:           "/assignments/" + someAssignment,
+	email.AttemptReset:              "/assignments/" + someAssignment,
+	email.AttemptVoided:             "/assignments/" + someAssignment,
+	email.ResultChanged:             "/attempts/" + someAttempt + "/result",
+	email.StudentDigest:             "/",
 }
 
 // sessions is a class's notice of the changes given, by when each meets.
@@ -85,7 +94,7 @@ func noticeFixture(t *testing.T, tmpl email.Template, name string) email.Params 
 	case email.AttemptFlagged:
 		return email.AttemptFlaggedParams{AttemptID: someAttempt, FullName: name, StudentName: "Lê Hoàng Nam", Title: "Đề giữa kỳ", FocusLost: 3}
 	case email.AssignmentExtended:
-		return email.AssignmentExtendedParams{AssignmentID: someAssignment, FullName: name, Title: "Đề giữa kỳ", ClosesAt: closesAt}
+		return email.AssignmentExtendedParams{AssignmentID: someAssignment, FullName: name, Title: "Đề giữa kỳ", TeacherName: "Cô Thương", ClosesAt: closesAt}
 	case email.AssignmentOpened:
 		return email.AssignmentOpenedParams{AssignmentID: someAssignment, FullName: name, Title: "Đề giữa kỳ", ClosesAt: closesAt}
 	case email.AssignmentDueSoon:
@@ -116,6 +125,27 @@ func noticeFixture(t *testing.T, tmpl email.Template, name string) email.Params 
 		return email.AICreditRequestParams{RequestID: someRequest, FullName: name, TeacherName: "Nguyễn Thị Lan", Credits: 5_000}
 	case email.AICreditRequestDecided:
 		return email.AICreditRequestDecidedParams{RequestID: someRequest, FullName: name, Credits: 5_000, Decision: email.CreditsApproved, Month: november}
+	case email.AssignmentRescheduled:
+		return email.AssignmentRescheduledParams{AssignmentID: someAssignment, FullName: name, Title: "Đề giữa kỳ", TeacherName: "Cô Thương", ClosesAt: closesAt}
+	case email.AssignmentReopened:
+		return email.AssignmentReopenedParams{AssignmentID: someAssignment, FullName: name, Title: "Đề giữa kỳ", TeacherName: "Cô Thương", ClosesAt: closesAt}
+	case email.AssignmentDeleted:
+		return email.AssignmentDeletedParams{AssignmentID: someAssignment, FullName: name, Title: "Đề giữa kỳ", TeacherName: "Cô Thương"}
+	case email.AssignmentMissed:
+		return email.AssignmentMissedParams{AssignmentID: someAssignment, FullName: name, Title: "Đề giữa kỳ", TeacherName: "Cô Thương", ClosesAt: closesAt}
+	case email.AttemptExtended:
+		return email.AttemptExtendedParams{AttemptID: someAttempt, Minutes: 15, AssignmentID: someAssignment, FullName: name, Title: "Đề giữa kỳ", TeacherName: "Cô Thương", Deadline: closesAt}
+	case email.AttemptReset:
+		return email.AttemptResetParams{AttemptID: someAttempt, AssignmentID: someAssignment, FullName: name, Title: "Đề giữa kỳ", TeacherName: "Cô Thương", ClosesAt: closesAt}
+	case email.AttemptVoided:
+		return email.AttemptVoidedParams{AttemptID: someAttempt, AssignmentID: someAssignment, FullName: name, Title: "Đề giữa kỳ", TeacherName: "Cô Thương"}
+	case email.ResultChanged:
+		return email.ResultChangedParams{AttemptID: someAttempt, FullName: name, Title: "Đề giữa kỳ", TeacherName: "Cô Thương", PreviousScore: 6.5, Score: 7.25, MaxScore: 10}
+	case email.StudentDigest:
+		return email.StudentDigestParams{Day: time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC), FullName: name, Lines: []email.DigestLine{
+			{Text: "Đề giữa kỳ đã mở.", Link: studentURL + "/assignments/" + someAssignment},
+			{Text: "Cô Thương đã gửi tin nhắn cho bạn.", Link: studentURL + "/messages/teacher/" + someTeacher},
+		}}
 	}
 	t.Fatalf("no fixture for template %q", tmpl)
 	return nil
@@ -135,12 +165,15 @@ func notices() []email.Template {
 // notification email is added without being Prepared (its row holds ids, so it
 // cannot render without its Preparer), or when the names NOTIFY_EMAIL_EVENTS
 // takes drift from the plan's: T-R7.13's ten, the AI assistant's three of
-// T-R7.23, the opening of T-V11.5 and the sessions of T-V11.4.
+// T-R7.23, the opening of T-V11.5, the sessions of T-V11.4 and the nine of
+// T-V11.14.
 func TestEveryNotificationEmailIsPreparedAndHasItsKillSwitch(t *testing.T) {
 	want := []email.Template{
 		email.AttemptFlagged, email.AssignmentExtended, email.AssignmentOpened, email.AssignmentDueSoon, email.AssignmentClosing, email.ResultReady,
 		email.ContentShared, email.ClassTeacherChanged, email.SessionChanged, email.SessionChangedByColleague, email.SubmissionsDigest, email.MessageReceived, email.WeeklySummary,
 		email.AIAllowanceWarning, email.AICreditRequest, email.AICreditRequestDecided,
+		email.AssignmentRescheduled, email.AssignmentReopened, email.AssignmentDeleted, email.AssignmentMissed,
+		email.AttemptExtended, email.AttemptReset, email.AttemptVoided, email.ResultChanged, email.StudentDigest,
 	}
 	if got := notices(); !slices.Equal(got, want) {
 		t.Errorf("the Prepared templates are %v, want %v", got, want)
@@ -149,6 +182,8 @@ func TestEveryNotificationEmailIsPreparedAndHasItsKillSwitch(t *testing.T) {
 		"attempt.flagged", "assignment.extended", "assignment.opened", "assignment.due_soon", "assignment.closing", "result.ready",
 		"content.shared", "class.teacher_changed", "session.changed", "session.changed_by_colleague", "attempt.submitted", "message.received", "summary.weekly",
 		"ai.allowance_warning", "ai.credit_request", "ai.credit_request.decided",
+		"assignment.rescheduled", "assignment.reopened", "assignment.deleted", "assignment.missed",
+		"attempt.extended", "attempt.reset", "attempt.voided", "result.changed",
 	}
 	if got := email.NotifyEvents(); !slices.Equal(got, events) {
 		t.Errorf("NOTIFY_EMAIL_EVENTS takes %v, want %v", got, events)
@@ -157,6 +192,9 @@ func TestEveryNotificationEmailIsPreparedAndHasItsKillSwitch(t *testing.T) {
 		if email.Prepared(tmpl) || email.Event(tmpl) != "" {
 			t.Errorf("R5's %s changed: prepared %v, event %q", tmpl, email.Prepared(tmpl), email.Event(tmpl))
 		}
+	}
+	if email.Event(email.StudentDigest) != "" {
+		t.Error("a name turns the digest off, and would leave what it stands for held for ever")
 	}
 	for _, tmpl := range want {
 		if email.NeedsSecret(tmpl) {
@@ -216,7 +254,8 @@ func TestEveryNotificationEmailEndsWithALinkToTheRecipientsOwnSettings(t *testin
 
 // forbidden are the fields no notification email's params may have: a
 // message's body or excerpt, a file's name, a join code, a password or a
-// score (77-r7.md, T-R7.13).
+// score (77-r7.md, T-R7.13). A changed mark alone names the mark, before and
+// after, while the review policy shows it to the student (T-V11.14).
 var forbidden = []string{"body", "excerpt", "filename", "joincode", "code", "password", "secret", "token", "score", "percent", "points", "band", "answer"}
 
 func TestNoNotificationEmailCanCarryABodyACodeAPasswordOrAScore(t *testing.T) {
@@ -225,7 +264,7 @@ func TestNoNotificationEmailCanCarryABodyACodeAPasswordOrAScore(t *testing.T) {
 		for i := range typ.NumField() {
 			name := strings.ToLower(typ.Field(i).Name)
 			for _, word := range forbidden {
-				if strings.Contains(name, word) {
+				if strings.Contains(name, word) && (tmpl != email.ResultChanged || word != "score") {
 					t.Errorf("%s's params have the field %s", tmpl, typ.Field(i).Name)
 				}
 			}
@@ -413,6 +452,10 @@ func golden(t *testing.T) map[string]email.Letter {
 	declined := noticeFixture(t, email.AICreditRequestDecided, "Nguyễn Văn An").(email.AICreditRequestDecidedParams)
 	declined.Decision = email.CreditsDeclined
 	add("ai_credit_request_decided.declined", declined, true)
+	ahead := noticeFixture(t, email.AssignmentRescheduled, "Nguyễn Văn An").(email.AssignmentRescheduledParams)
+	ahead.OpensAt = closesAt.Add(-72 * time.Hour)
+	add("assignment_rescheduled.ahead", ahead, false)
+	add("student_digest.more", digest(t, "Nguyễn Văn An"), false)
 	return out
 }
 

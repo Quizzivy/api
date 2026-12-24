@@ -17,8 +17,9 @@ import (
 // about, after the write has committed: the teachers who reach the paper when
 // it is handed in or flagged by the integrity policy, or absent again on a
 // flexible assignment, and the student when a
-// teacher declares it graded and the review policy shows the score. A nil
-// Announcer, and one without a Notifier, tell nobody.
+// teacher declares it graded and the review policy shows the score, or changes
+// the attempt or its mark (TellStudent). A nil Announcer, and one without a
+// Notifier, tell nobody.
 type Announcer struct {
 	Notifier ports.Notifier
 	Briefs   domain.Briefings

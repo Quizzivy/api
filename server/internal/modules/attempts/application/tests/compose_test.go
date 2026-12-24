@@ -71,10 +71,10 @@ func (r *composingReviews) SetNote(_ context.Context, _ access.Scope, _ string, 
 	return nil
 }
 
-func (r *composingReviews) Grade(_ context.Context, _ access.Scope, _ string, _ domain.Request, items []domain.GradeItem) (domain.Score, error) {
+func (r *composingReviews) Grade(_ context.Context, _ access.Scope, _ string, _ domain.Request, items []domain.GradeItem) (domain.Marked, error) {
 	r.writes++
 	r.items = items
-	return domain.Score{}, nil
+	return domain.Marked{}, nil
 }
 
 func newComposing() (*application.Application, *composingStore, *composingReviews) {

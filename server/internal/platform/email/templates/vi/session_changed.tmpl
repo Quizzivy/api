@@ -1,5 +1,7 @@
 {{define "subject"}}{{.Org}}: {{if and (eq .Params.Count 1) (eq (index .Params.Changes 0).Change "cancelled")}}Huỷ buổi học lớp {{.Params.ClassName}} {{template "sessionAt" ((index .Params.Changes 0).In .Zone).StartsAt}}{{else}}Lịch học lớp {{.Params.ClassName}} thay đổi{{end}}{{end}}
 
+{{define "line"}}{{.Params.TeacherName}} đã thay đổi lịch học của lớp {{.Params.ClassName}} (giờ {{((index .Params.Changes 0).In .Zone).StartsAt.Format "GMT-07:00"}}): {{template "sessionLine" ((index .Params.Changes 0).In .Zone)}}{{with .Params.Others}} Còn {{.}} thay đổi khác.{{end}}{{end}}
+
 {{define "text"}}{{.Org}}
 
 {{if .Params.FullName}}Chào {{.Params.FullName}},{{else}}Chào bạn,{{end}}

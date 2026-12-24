@@ -20,8 +20,8 @@ func (r closingRepository) Create(context.Context, domain.Request, domain.WriteI
 	return domain.Assignment{}, r.err
 }
 
-func (r closingRepository) Update(context.Context, domain.Request, domain.WriteInput) (domain.Assignment, error) {
-	return domain.Assignment{}, r.err
+func (r closingRepository) Update(context.Context, domain.Request, domain.WriteInput) (domain.Updated, error) {
+	return domain.Updated{}, r.err
 }
 
 func (r closingRepository) Reopen(context.Context, domain.Request, time.Time, string, time.Time) (domain.Assignment, error) {

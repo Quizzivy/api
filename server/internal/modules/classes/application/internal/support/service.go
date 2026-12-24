@@ -2,9 +2,13 @@ package support
 
 import (
 	"context"
+	"log/slog"
 	"quizzivy/internal/modules/classes/application/ports"
 	"quizzivy/internal/modules/classes/domain"
+	notificationscommand "quizzivy/internal/modules/notifications/application/command"
+	notificationsdomain "quizzivy/internal/modules/notifications/domain"
 	"quizzivy/internal/shared/access"
+	"quizzivy/internal/shared/cqrs"
 	"quizzivy/internal/shared/stats"
 	"time"
 )
@@ -16,6 +20,8 @@ type Service struct {
 	ClassScores stats.ClassSource
 	Avatars     ports.Avatars
 	Schedules   ports.ScheduleSource
+	Notifier    ports.Notifier
+	Logger      *slog.Logger
 	Now         func() time.Time
 }
 
@@ -59,4 +65,44 @@ func (s *Service) AttachAverage(ctx context.Context, classes ...*domain.Class) e
 		}
 	}
 	return nil
+}
+
+// TellAdded tells a student that actorID put them in a class, and TellRemoved
+// that they took them out of it, once either has committed. Nobody is told of
+// what they did themselves, and a failure to tell is logged and never returned.
+func (s *Service) TellAdded(ctx context.Context, classID, studentID, actorID string) {
+	s.tellMember(ctx, "added to a class", classID, studentID, actorID, func(n domain.MemberNotice) notificationscommand.Notify {
+		return notificationscommand.Notify{
+			Kind:      notificationsdomain.ClassEnrolled,
+			Params:    notificationsdomain.Enrolled{ClassName: n.ClassName, TeacherName: n.TeacherName},
+			DedupeKey: notificationsdomain.EnrolledKey(classID),
+		}
+	})
+}
+
+// TellRemoved is TellAdded's other half.
+func (s *Service) TellRemoved(ctx context.Context, classID, studentID, actorID string) {
+	s.tellMember(ctx, "removed from a class", classID, studentID, actorID, func(n domain.MemberNotice) notificationscommand.Notify {
+		return notificationscommand.Notify{
+			Kind:      notificationsdomain.ClassRemoved,
+			Params:    notificationsdomain.Removed{ClassName: n.ClassName, TeacherName: n.TeacherName},
+			DedupeKey: notificationsdomain.RemovedKey(classID),
+		}
+	})
+}
+
+func (s *Service) tellMember(ctx context.Context, what, classID, studentID, actorID string, notice func(domain.MemberNotice) notificationscommand.Notify) {
+	if studentID == actorID {
+		return
+	}
+	cqrs.Announce(ctx, s.Notifier, s.Logger, what, func(ctx context.Context) ([]notificationscommand.Notify, error) {
+		n, tell, err := s.Repo.MemberNotice(ctx, classID, studentID, actorID)
+		if err != nil || !tell {
+			return nil, err
+		}
+		out := notice(n)
+		out.UserID, out.Merge = studentID, notificationsdomain.Renew
+		out.Target = &notificationsdomain.Target{Route: notificationsdomain.RouteStudentClasses}
+		return []notificationscommand.Notify{out}, nil
+	})
 }

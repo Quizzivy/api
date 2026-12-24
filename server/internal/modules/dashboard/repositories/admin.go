@@ -150,9 +150,9 @@ func (p *Postgres) Held(ctx context.Context, window domain.EmailWindow) (domain.
 		       (SELECT count(*)::int FROM app.email_outbox WHERE sent_at >= $1 AND sent_at < $2),
 		       (SELECT count(*)::int FROM app.email_outbox WHERE sent_at >= $3 AND sent_at < $4),
 		       (SELECT count(*)::int FROM app.email_outbox
-		         WHERE sent_at IS NULL AND failed_at IS NULL AND held_by IS NOT NULL),
+		         WHERE sent_at IS NULL AND failed_at IS NULL AND held_by <> 'digest'),
 		       (SELECT min(deliver_after) FROM app.email_outbox
-		         WHERE sent_at IS NULL AND failed_at IS NULL AND held_by IS NOT NULL),
+		         WHERE sent_at IS NULL AND failed_at IS NULL AND held_by <> 'digest'),
 		       (SELECT count(*)::int FROM app.email_outbox
 		         WHERE failed_at >= $3 AND failed_at < $4 AND last_error_code = 'expired' AND held_by IS NOT NULL)`,
 		window.DayStart, window.NextDay, window.MonthStart, window.NextMonth,

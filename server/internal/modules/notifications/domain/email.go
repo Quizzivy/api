@@ -2,6 +2,7 @@ package domain
 
 import (
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -27,6 +28,19 @@ const (
 	EmailWeeklySummary       EmailTemplate = "weekly_summary"
 )
 
+// What a teacher does to one student's work, and a test they did not hand in
+// (T-V11.14).
+const (
+	EmailAssignmentRescheduled EmailTemplate = "assignment_rescheduled"
+	EmailAssignmentReopened    EmailTemplate = "assignment_reopened"
+	EmailAssignmentDeleted     EmailTemplate = "assignment_deleted"
+	EmailAssignmentMissed      EmailTemplate = "assignment_missed"
+	EmailAttemptExtended       EmailTemplate = "attempt_extended"
+	EmailAttemptReset          EmailTemplate = "attempt_reset"
+	EmailAttemptVoided         EmailTemplate = "attempt_voided"
+	EmailResultChanged         EmailTemplate = "result_changed"
+)
+
 // The AI assistant's notification emails (T-R7.23). No switch governs them.
 const (
 	EmailAIAllowanceWarning     EmailTemplate = "ai_allowance_warning"
@@ -43,6 +57,10 @@ var killSwitch = map[EmailTemplate]string{
 	EmailMessageReceived: "message.received", EmailWeeklySummary: "summary.weekly",
 	EmailAIAllowanceWarning: "ai.allowance_warning", EmailAICreditRequest: "ai.credit_request",
 	EmailAICreditRequestDecided: "ai.credit_request.decided",
+	EmailAssignmentRescheduled:  "assignment.rescheduled", EmailAssignmentReopened: "assignment.reopened",
+	EmailAssignmentDeleted: "assignment.deleted", EmailAssignmentMissed: "assignment.missed",
+	EmailAttemptExtended: "attempt.extended", EmailAttemptReset: "attempt.reset", EmailAttemptVoided: "attempt.voided",
+	EmailResultChanged: "result.changed",
 }
 
 // Event is the NOTIFY_EMAIL_EVENTS name that turns t off for everyone.
@@ -62,8 +80,9 @@ const (
 )
 
 // EmailIDs are what a notification email's outbox row holds: ids, and the
-// four facts that are not names (the bucket's start, whether a teacher is the
-// one a class left, a reminder's lead, an allowance warning's month). Everything the email says is read when
+// five facts that are not names (the bucket's start, whether a teacher is the
+// one a class left, a reminder's lead, an allowance warning's month, the
+// minutes an attempt was given). Everything the email says is read when
 // it is sent. A digest's AttemptID is the paper its notice announced; the
 // store adds each later paper of the bucket to the row.
 type EmailIDs struct {
@@ -82,6 +101,7 @@ type EmailIDs struct {
 	Month          time.Time
 	Previous       bool
 	Lead           Lead
+	Minutes        int
 }
 
 // Email is one notification email to enqueue for UserID: its template and
@@ -90,9 +110,12 @@ type EmailIDs struct {
 // and when it falls due (zero is now). Thread is a message email's conversation: it is sent at
 // most once per MessageEmailSpacing per thread and reader, so the store adds
 // to DedupeKey the last such email it closed and holds DeliverAfter until
-// MessageEmailSpacing after the last one sent. Summary is a weekly
-// summary's figures, which the scheduler computes once and the row holds
-// (T-R7.14).
+// MessageEmailSpacing after the last one sent. Again marks an email about a
+// thing that can happen to its reader more than once: while one under DedupeKey
+// waits the store writes none beside it, since that one says how things stand
+// when it is sent, and otherwise adds to DedupeKey the last one it closed.
+// Summary is a weekly summary's figures, which the scheduler computes once and
+// the row holds (T-R7.14).
 type Email struct {
 	UserID       string
 	Template     EmailTemplate
@@ -101,6 +124,7 @@ type Email struct {
 	DedupeKey    string
 	DeliverAfter time.Time
 	Thread       string
+	Again        bool
 	Summary      *WeeklyFigures
 }
 
@@ -108,7 +132,8 @@ type Email struct {
 // for a notice that sends none: the flag on a paper, a moved close, a result
 // shown when it is graded, a share, a change of teacher, the AI assistant's
 // warning, request and decision (T-R7.23), a class's sessions, due
-// SessionsEmailDelay later and written once per notice, the papers of a
+// SessionsEmailDelay later and written once per notice, what a teacher did to
+// one student's work (workEmail), the papers of a
 // fifteen-minute bucket, due at its end, and a message, due
 // MessageEmailDelay later. A paper falls in the bucket its in-app item does
 // (the notice's SubmittedKey, the moment it was announced), not the one its
@@ -187,7 +212,44 @@ func switchlessEmail(e Email, n Notice, now time.Time) (Email, bool) {
 		return e.of(EmailClassTeacherChanged, EmailIDs{ClassID: id, Previous: changed.TeacherName != nil}, id,
 			"teacher_changed:"+id+":"+n.UserID+":"+minute)
 	}
+	if about, ok := workEmail(e, n, now); ok {
+		return about, true
+	}
 	return aiEmail(e, n)
+}
+
+// workEmail is the email of what a teacher did to one student's work
+// (T-V11.14). A moved window and a changed mark wait ChangeWindow, so that one
+// email tells every change of those minutes; the others go at once.
+func workEmail(e Email, n Notice, now time.Time) (Email, bool) {
+	var t Target
+	if n.Target != nil {
+		t = *n.Target
+	}
+	after := func(kind, id string) string { return kind + ":" + id + ":" + n.UserID }
+	switch n.Kind {
+	case AssignmentRescheduled:
+		e.Again, e.DeliverAfter = true, now.Add(ChangeWindow)
+		return e.of(EmailAssignmentRescheduled, EmailIDs{AssignmentID: t.AssignmentID}, t.AssignmentID, after("rescheduled", t.AssignmentID))
+	case AssignmentReopened:
+		e.Again = true
+		return e.of(EmailAssignmentReopened, EmailIDs{AssignmentID: t.AssignmentID}, t.AssignmentID, after("reopened", t.AssignmentID))
+	case AssignmentDeleted:
+		id, _ := strings.CutPrefix(n.DedupeKey, DeletedKey(""))
+		return e.of(EmailAssignmentDeleted, EmailIDs{AssignmentID: id}, id, after("deleted", id))
+	case AttemptExtended:
+		given, _ := n.Params.(MoreTime)
+		e.Again = true
+		return e.of(EmailAttemptExtended, EmailIDs{AttemptID: n.AttemptID, Minutes: given.Minutes}, n.AttemptID, after("more_time", n.AttemptID))
+	case AttemptReset:
+		return e.of(EmailAttemptReset, EmailIDs{AttemptID: n.AttemptID}, n.AttemptID, after("reset", n.AttemptID))
+	case AttemptVoided:
+		return e.of(EmailAttemptVoided, EmailIDs{AttemptID: n.AttemptID}, n.AttemptID, after("voided", n.AttemptID))
+	case ResultChanged:
+		e.Again, e.DeliverAfter = true, now.Add(ChangeWindow)
+		return e.of(EmailResultChanged, EmailIDs{AttemptID: t.AttemptID}, t.AttemptID, after("mark_changed", t.AttemptID))
+	}
+	return Email{}, false
 }
 
 // aiEmail is the email of the AI assistant's three notices, which no switch

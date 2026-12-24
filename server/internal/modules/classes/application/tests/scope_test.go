@@ -171,8 +171,8 @@ func TestAnotherTeachersClassAnswersAsAMissingOne(t *testing.T) {
 		t.Errorf("B deleting B's own active class: %v, want the not-archived refusal", err)
 	}
 	store := repositories.NewPostgres(db.NewContext(w.tx))
-	if err := store.RemoveMember(ctx, domain.RemoveMemberInput{ClassID: w.classA, UserID: w.studentA, ActorUserID: w.b}); err != nil {
-		t.Fatal(err)
+	if removed, err := store.RemoveMember(ctx, domain.RemoveMemberInput{ClassID: w.classA, UserID: w.studentA, ActorUserID: w.b}); err != nil || removed {
+		t.Fatalf("the store answered removed %t, %v", removed, err)
 	}
 	if after := w.state(t, w.classA); after != before {
 		t.Errorf("the store removed a member of A's class for B: %s, was %s", after, before)

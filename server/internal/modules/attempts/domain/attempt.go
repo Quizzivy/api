@@ -108,6 +108,20 @@ type Score struct {
 	PendingManual int
 }
 
+// Marked is the score a teacher's marks leave a paper. Before is the one it had
+// when the paper was graded already, and nil when it was not.
+type Marked struct {
+	Score
+	Before *float64
+}
+
+// Finished is a paper a teacher declared graded. Again is set when it was
+// graded already.
+type Finished struct {
+	Attempt
+	Again bool
+}
+
 // MaxClientSeq is the largest client_seq the column holds, which the contract
 // also states as the maximum of an event's clientSeq.
 const MaxClientSeq = 1<<31 - 1

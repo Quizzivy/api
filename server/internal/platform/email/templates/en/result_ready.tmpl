@@ -1,10 +1,12 @@
 {{define "subject"}}{{.Org}}: Your result for {{.Params.Title}} is ready{{end}}
 
+{{define "line"}}Your result for {{.Params.Title}} is ready.{{end}}
+
 {{define "text"}}{{.Org}}
 
 {{if .Params.FullName}}Hello {{.Params.FullName}},{{else}}Hello,{{end}}
 
-Your result for {{.Params.Title}} is ready.
+{{template "line" .}}
 
 Open the result page to see it:
 
@@ -20,7 +22,7 @@ Change which emails you get:
 <body style="margin:0;padding:24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5">
 <p style="margin:0 0 24px;font-size:18px;font-weight:bold">{{.Org}}</p>
 <p>{{if .Params.FullName}}Hello {{.Params.FullName}},{{else}}Hello,{{end}}</p>
-<p>Your result for {{.Params.Title}} is ready.</p>
+<p>{{template "line" .}}</p>
 <p>Open the result page to see it:</p>
 <p><a href="{{.Link}}">See your result</a></p>
 <p style="font-size:14px;word-break:break-all">{{.Link}}</p>
