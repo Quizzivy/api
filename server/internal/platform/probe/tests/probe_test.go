@@ -250,8 +250,8 @@ func mp3WithXing(realFrames, declaredFrames int, declaredBytes uint32) []byte {
 // The declared frame count is four attacker-chosen bytes and used to be
 // returned after nothing more than `0 < n < 200000`. A header claiming a short
 // file over a long one made the probe report a short duration, media_assets
-// accepted it against `duration_ms <= 300000`, and the five-minute limit became
-// a number the upload chose for itself.
+// accepted it against its limit, and the longest a file may be became a number
+// the upload chose for itself.
 func TestAXingCountThatTheFileCannotHoldIsNotTrusted(t *testing.T) {
 	// ~40 minutes of real audio, declaring 1000 frames (~26 seconds).
 	const realFrames = 80_000
@@ -365,5 +365,45 @@ func TestADamagedVideoIsUnreadableAndNeverLoops(t *testing.T) {
 		if _, ok, err := probe.Video(bytes.NewReader(data), int64(len(data))); !ok || !errors.Is(err, probe.ErrUnmeasurable) {
 			t.Errorf("%s: video %v, %v, want it refused as unreadable", name, ok, err)
 		}
+	}
+}
+
+// MayBeAudio decides how much of an upload is taken before it is measured, so
+// it may not turn away a file that Audio would measure.
+func TestAnyFileAudioMeasuresMayBeAudio(t *testing.T) {
+	for _, name := range []string{"cbr-128k.mp3", "voice-memo.m4a", "mvhd-v0.m4a"} {
+		r, size := open(t, name)
+		head := make([]byte, probe.HeaderBytes)
+		if _, err := r.ReadAt(head, 0); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := probe.Audio(r, size); err != nil || !probe.MayBeAudio(head) {
+			t.Errorf("%s: measured with %v and may be audio %v, want both", name, err, probe.MayBeAudio(head))
+		}
+	}
+	bare := mp3WithXing(2, 2, 0)
+	if !probe.MayBeAudio(bare[:probe.HeaderBytes]) {
+		t.Error("an MP3 that opens with a frame and no tag may not be audio")
+	}
+	for name, head := range map[string][]byte{
+		"PNG": []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"), "WAV": []byte("RIFF\x24\x08\x00\x00WAVE"),
+		"a short head": []byte("ID3\x04"), "nothing": nil,
+	} {
+		if probe.MayBeAudio(head) {
+			t.Errorf("%s may be audio", name)
+		}
+	}
+}
+
+// Forty-five minutes at the rate that holds the most frames a second, which the
+// walk has to reach the end of.
+func TestTheLongestListeningFileIsMeasuredToItsEnd(t *testing.T) {
+	const frames = 45 * 60 * 48000 / 1152
+	frame := make([]byte, 96)
+	copy(frame, []byte{0xFF, 0xFB, 0x14, 0xC0})
+	data := bytes.Repeat(frame, frames)
+	mime, ms, err := probe.Audio(bytes.NewReader(data), int64(len(data)))
+	if err != nil || mime != probe.MIMEMP3 || ms != 45*60*1000 {
+		t.Errorf("%d frames: %s of %d ms (%v), want audio/mpeg of 45 minutes", frames, mime, ms, err)
 	}
 }

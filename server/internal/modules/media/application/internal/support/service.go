@@ -95,12 +95,16 @@ func (s *Service) WithSignedURLTTL(ttl time.Duration) *Service {
 	return s
 }
 
-// SignedURLTTL is the lifetime this service signs with. Exported because the
-// Cache-Control directive on a signed-URL response has to be derived from the
-// same value -- a cache entry outliving its signature is what §11.2's max-age
-// exists to prevent, and two independent copies of "ten minutes" is how that
-// stops being true.
-func (s *Service) SignedURLTTL() time.Duration { return s.TTL }
+// Lifetime is how long a URL of asset is signed for: the lifetime this service
+// is given, and as long again as the asset plays. A player asks for the file in
+// pieces as it goes, and storage refuses the piece it asks for once the URL has
+// expired, so a URL that ends first cuts a long recording off (T-V11.8).
+func (s *Service) Lifetime(asset domain.Asset) time.Duration {
+	if asset.DurationMs == nil {
+		return s.TTL
+	}
+	return s.TTL + time.Duration(*asset.DurationMs)*time.Millisecond
+}
 
 func (s *Service) Identify(r io.ReaderAt, size int64) (domain.Kind, string, *int, error) {
 	head := make([]byte, 16)
@@ -152,7 +156,7 @@ func (s *Service) Describe(ctx context.Context, assets []domain.Asset) error {
 		return err
 	}
 	for i := range assets {
-		url, err := s.Object.SignedURL(ctx, assets[i].StorageKey, s.TTL)
+		url, err := s.Object.SignedURL(ctx, assets[i].StorageKey, s.Lifetime(assets[i]))
 		if err != nil {
 			return err
 		}
@@ -168,7 +172,7 @@ func (s *Service) Describe(ctx context.Context, assets []domain.Asset) error {
 // SignRetired gives a file that left the library the signed URL its owner
 // downloads it from.
 func (s *Service) SignRetired(ctx context.Context, retired domain.Retired) (domain.Retired, error) {
-	url, err := s.Object.SignedURL(ctx, retired.Asset.StorageKey, s.TTL)
+	url, err := s.Object.SignedURL(ctx, retired.Asset.StorageKey, s.Lifetime(retired.Asset))
 	if err != nil {
 		return domain.Retired{}, err
 	}
@@ -176,10 +180,14 @@ func (s *Service) SignRetired(ctx context.Context, retired domain.Retired) (doma
 	return retired, nil
 }
 
-func (s *Service) Mint(ctx context.Context, asset domain.Asset) (model.SignedURLResult, error) {
-	url, err := s.Object.SignedURL(ctx, asset.StorageKey, s.TTL)
+// Mint signs a URL that lasts the asset's Lifetime, or until the moment given
+// when that is later, up to LongestSignedURL.
+func (s *Service) Mint(ctx context.Context, asset domain.Asset, until time.Time) (model.SignedURLResult, error) {
+	now := s.Now()
+	lifetime := max(s.Lifetime(asset), min(until.Sub(now), LongestSignedURL))
+	url, err := s.Object.SignedURL(ctx, asset.StorageKey, lifetime)
 	if err != nil {
 		return model.SignedURLResult{}, err
 	}
-	return model.SignedURLResult{URL: url, ExpiresAt: s.Now().Add(s.TTL)}, nil
+	return model.SignedURLResult{URL: url, ExpiresAt: now.Add(lifetime)}, nil
 }

@@ -1307,3 +1307,73 @@ func TestTheVideoFilesApplyOverStoredMediaAndRefuseToLeaveAVideoBehind(t *testin
 		t.Errorf("down once the video is gone: %v", err)
 	}
 }
+
+// A listening file of 45 minutes and 95 MiB (00207, T-V11.8): the file applies
+// over stored media, undoes over it, applies again, and then its Down refuses
+// while a file only the new checks allow exists, one longer or one larger.
+func TestLongListeningFilesApplyOverStoredMediaAndRefuseToLeaveOneBehind(t *testing.T) {
+	if os.Getenv("TEST_DESTRUCTIVE") != "1" {
+		t.Skip("TEST_DESTRUCTIVE=1 required for an isolated migration database")
+	}
+	conn, err := sql.Open("pgx", scratchDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if err := goose.SetDialect("postgres"); err != nil {
+		t.Fatal(err)
+	}
+	goose.SetLogger(goose.NopLogger())
+	dir := db.MigrationsDir(t)
+	const before, long int64 = 206, 207
+	if err := goose.UpTo(conn, dir, before); err != nil {
+		t.Fatal(err)
+	}
+	const insert = `INSERT INTO app.media_assets (kind, storage_key, mime_type, bytes, duration_ms, original_filename, checksum_sha256, uploaded_by, owner_id)
+		VALUES ('audio', $2, 'audio/mpeg', $3, $4, 'a.mp3', repeat('x', 32)::bytea, $1, $1) RETURNING id::text`
+	var existing fixture
+	withTx(t, conn, func(tx *sql.Tx, f fixture) {
+		existing = f
+		mustExec(t, tx, insert, f.adminID, "at-the-old-limits", 52428800, 300000)
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	for _, step := range []struct {
+		name string
+		run  func() error
+	}{
+		{"up", func() error { return goose.UpTo(conn, dir, long) }},
+		{"down", func() error { return goose.DownTo(conn, dir, before) }},
+		{"second up", func() error { return goose.UpTo(conn, dir, long) }},
+	} {
+		if err := step.run(); err != nil {
+			t.Fatalf("%s over stored media: %v", step.name, err)
+		}
+	}
+	var unproven int
+	if err := conn.QueryRow(`SELECT count(*) FROM pg_constraint WHERE conrelid = 'app.media_assets'::regclass AND NOT convalidated`).Scan(&unproven); err != nil {
+		t.Fatal(err)
+	}
+	if unproven != 0 {
+		t.Errorf("%d checks of media_assets were left unvalidated", unproven)
+	}
+	for _, file := range []struct {
+		name              string
+		bytes, durationMs int
+	}{{"longer", 1024, 2700000}, {"larger", 99614720, 1000}} {
+		var id string
+		if err := conn.QueryRow(insert, existing.adminID, file.name, file.bytes, file.durationMs).Scan(&id); err != nil {
+			t.Fatalf("a %s listening file: %v", file.name, err)
+		}
+		if err := goose.DownTo(conn, dir, before); err == nil || !strings.Contains(err.Error(), "a long listening file exists") {
+			t.Errorf("down with a %s listening file stored: %v, want it refused", file.name, err)
+		}
+		if _, err := conn.Exec(`DELETE FROM app.media_assets WHERE id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := goose.DownTo(conn, dir, before); err != nil {
+		t.Errorf("down once the long files are gone: %v", err)
+	}
+}

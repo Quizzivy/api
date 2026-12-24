@@ -19,5 +19,5 @@ type SignedURLHandler struct {
 }
 
 func (s SignedURLHandler) Handle(ctx context.Context, q SignedURL) (string, error) {
-	return s.Object.SignedURL(ctx, q.Asset.StorageKey, s.TTL)
+	return s.Object.SignedURL(ctx, q.Asset.StorageKey, s.Lifetime(q.Asset))
 }

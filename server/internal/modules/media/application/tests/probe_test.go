@@ -12,6 +12,8 @@ import (
 
 type audioProbe struct{}
 
+func (audioProbe) MayBeAudio(head []byte) bool { return probe.MayBeAudio(head) }
+
 func (audioProbe) Audio(r io.ReaderAt, size int64) (string, int, error) {
 	mime, durationMs, err := probe.Audio(r, size)
 	switch {

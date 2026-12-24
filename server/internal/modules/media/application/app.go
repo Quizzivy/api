@@ -19,8 +19,10 @@ type Application struct {
 	service  *support.Service
 }
 
+// SignedURLTTL is how long a cache may hand a signed URL out again: one taken
+// from it at the last moment still lasts as long as the recording plays.
 func (a *Application) SignedURLTTL() time.Duration {
-	return a.service.SignedURLTTL()
+	return a.service.TTL
 }
 
 func (a *Application) WithSignedURLTTL(ttl time.Duration) *Application {

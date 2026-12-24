@@ -9,13 +9,23 @@ import (
 	testshttp "quizzivy/internal/modules/tests/http"
 	"quizzivy/internal/platform/httpapi"
 	"quizzivy/internal/platform/httpx"
+	"time"
 )
 
-func (h Attempts) groupAsset(ctx context.Context, studentID, id string) (*openapi.MediaAsset, error) {
+// reader is the student a file is signed for, and until when they need it: a
+// paper's files last until its deadline, so a recording started late, played
+// again or reached after an hour of other questions is not refused part way.
+// A result's have no such moment.
+type reader struct {
+	studentID string
+	until     time.Time
+}
+
+func (h Attempts) groupAsset(ctx context.Context, who reader, id string) (*openapi.MediaAsset, error) {
 	if h.media == nil {
 		return nil, httpx.ErrNotImplemented
 	}
-	signed, err := h.media.MintForStudent(ctx, studentID, id)
+	signed, err := h.media.MintForStudent(ctx, who.studentID, id, who.until)
 	if err != nil {
 		return nil, err
 	}
@@ -67,12 +77,12 @@ func (h Attempts) signedAssets(ctx context.Context, ids []string, sign func(cont
 
 // promptAssets signs the images a question's prompt shows for the student
 // sitting it; nil when it shows none.
-func (h Attempts) promptAssets(ctx context.Context, studentID string, ids []string) (*[]openapi.MediaAsset, error) {
+func (h Attempts) promptAssets(ctx context.Context, who reader, ids []string) (*[]openapi.MediaAsset, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
 	assets, err := h.signedAssets(ctx, ids, func(ctx context.Context, id string) (*openapi.MediaAsset, error) {
-		return h.groupAsset(ctx, studentID, id)
+		return h.groupAsset(ctx, who, id)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("sign prompt media: %w", err)

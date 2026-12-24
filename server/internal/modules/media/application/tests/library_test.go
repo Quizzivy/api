@@ -869,8 +869,8 @@ func TestTheLibraryColumnsHoldTheirRules(t *testing.T) {
 		name, constraint, statement string
 		args                        []any
 	}{
-		{"audio one byte over 50 MiB", "media_assets_bytes_by_kind", `UPDATE app.media_assets SET bytes = $2 WHERE id = $1`, []any{clip, int64(50<<20) + 1}},
-		{"audio of 51 MiB", "media_assets_bytes_by_kind", `UPDATE app.media_assets SET bytes = $2 WHERE id = $1`, []any{clip, int64(51 << 20)}},
+		{"audio one byte over 95 MiB", "media_assets_bytes_by_kind", `UPDATE app.media_assets SET bytes = $2 WHERE id = $1`, []any{clip, int64(95<<20) + 1}},
+		{"audio of 96 MiB", "media_assets_bytes_by_kind", `UPDATE app.media_assets SET bytes = $2 WHERE id = $1`, []any{clip, int64(96 << 20)}},
 		{"an image one byte over 10 MiB", "media_assets_bytes_by_kind", `UPDATE app.media_assets SET bytes = $2 WHERE id = $1`, []any{picture, int64(10<<20) + 1}},
 		{"an image of 11 MiB", "media_assets_bytes_by_kind", `UPDATE app.media_assets SET bytes = $2 WHERE id = $1`, []any{picture, int64(11 << 20)}},
 		{"a file of no bytes", "media_assets_bytes_by_kind", `UPDATE app.media_assets SET bytes = 0 WHERE id = $1`, []any{clip}},
@@ -902,7 +902,7 @@ func TestTheLibraryColumnsHoldTheirRules(t *testing.T) {
 		name, statement string
 		args            []any
 	}{
-		{"audio of exactly 50 MiB", `UPDATE app.media_assets SET bytes = $2 WHERE id = $1`, []any{clip, int64(50 << 20)}},
+		{"audio of exactly 95 MiB", `UPDATE app.media_assets SET bytes = $2 WHERE id = $1`, []any{clip, int64(95 << 20)}},
 		{"an image of exactly 10 MiB", `UPDATE app.media_assets SET bytes = $2 WHERE id = $1`, []any{picture, int64(10 << 20)}},
 		{"unlimited plays on audio", `UPDATE app.media_assets SET default_max_plays = 0 WHERE id = $1`, []any{clip}},
 		{"three plays on audio", `UPDATE app.media_assets SET default_max_plays = 3 WHERE id = $1`, []any{clip}},
