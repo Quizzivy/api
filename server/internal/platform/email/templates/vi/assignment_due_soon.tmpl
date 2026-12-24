@@ -2,11 +2,13 @@
 
 {{define "closesAt"}}{{(.Params.ClosesAt.In .Zone).Format "15:04 02/01/2006 (GMT-07:00)"}}{{end}}
 
+{{define "left"}}{{with .Params.HoursLeft}}sau {{if ge . 24}}một ngày{{else if eq . 1}}một giờ{{else}}{{.}} giờ{{end}}{{else}}trong chưa đầy một giờ{{end}}{{end}}
+
 {{define "text"}}{{.Org}}
 
 {{if .Params.FullName}}Chào {{.Params.FullName}},{{else}}Chào bạn,{{end}}
 
-{{.Params.Title}} sẽ đóng sau {{if eq .Params.Lead "1h"}}một giờ{{else}}một ngày{{end}} nữa, lúc {{template "closesAt" .}}, và bạn chưa nộp bài.
+{{.Params.Title}} sẽ đóng {{template "left" .}} nữa, lúc {{template "closesAt" .}}, và bạn chưa nộp bài.
 
 Hãy mở bài để làm trước khi hết hạn:
 
@@ -22,7 +24,7 @@ Chọn loại email bạn muốn nhận:
 <body style="margin:0;padding:24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5">
 <p style="margin:0 0 24px;font-size:18px;font-weight:bold">{{.Org}}</p>
 <p>{{if .Params.FullName}}Chào {{.Params.FullName}},{{else}}Chào bạn,{{end}}</p>
-<p>{{.Params.Title}} sẽ đóng sau {{if eq .Params.Lead "1h"}}một giờ{{else}}một ngày{{end}} nữa, lúc {{template "closesAt" .}}, và bạn chưa nộp bài.</p>
+<p>{{.Params.Title}} sẽ đóng {{template "left" .}} nữa, lúc {{template "closesAt" .}}, và bạn chưa nộp bài.</p>
 <p>Hãy mở bài để làm trước khi hết hạn:</p>
 <p><a href="{{.Link}}">Mở bài</a></p>
 <p style="font-size:14px;word-break:break-all">{{.Link}}</p>

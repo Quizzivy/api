@@ -26,60 +26,72 @@ const (
 const handedIn = `(at.status IN ('submitted','timed_out','graded')
 	               OR (at.status = 'in_progress' AND at.deadline_at <= $2::timestamptz))`
 
-var dueQuery = `
-WITH me AS (
-  SELECT u.id
-    FROM app.users u
-   WHERE u.id = $1::uuid AND u.disabled_at IS NULL
-     AND u.role_id IN (SELECT r.id FROM app.student_like_roles r)
-), mine AS (
-  SELECT a.id AS assignment_id, t.title,
+// studentItems is the CTE mine and the reads of a student's items over it, up
+// to $2 and after $3: the assignments that opened, the reminders of a close and
+// the results an after-close release showed. student is the SQL expression of
+// the student's id, from the FROM clause that yields them with their
+// assignments aliased a, and where what narrows it. Due reads it for one
+// student and the scheduler for every one, so that both write the same items.
+func studentItems(student, from, where string) string {
+	return `mine AS (
+  SELECT a.id AS assignment_id, ` + student + ` AS student_id, t.title,
          greatest(a.opens_at, a.published_at) AS available_at,
          ` + schedule.CloseOf("o") + ` AS closes_at,
          a.max_attempts + coalesce(o.extra_attempts, 0) AS allowed,
          a.review_release, a.review_show_score,
          EXISTS (SELECT 1 FROM app.attempts at
-                  WHERE at.assignment_id = a.id AND at.student_id = me.id
+                  WHERE at.assignment_id = a.id AND at.student_id = ` + student + `
                     AND ` + handedIn + `) AS handed_in,
          (SELECT count(*) FROM app.attempts at
-           WHERE at.assignment_id = a.id AND at.student_id = me.id
+           WHERE at.assignment_id = a.id AND at.student_id = ` + student + `
              AND at.status <> 'voided') AS spent
-    FROM me
-    JOIN (SELECT ast.assignment_id FROM app.assignment_students ast WHERE ast.user_id = $1::uuid
-           UNION
-          SELECT ac.assignment_id FROM app.class_members m
-            JOIN app.assignment_classes ac ON ac.class_id = m.class_id
-           WHERE m.user_id = $1::uuid) targeted ON true
-    JOIN app.assignments a ON a.id = targeted.assignment_id AND a.published_at IS NOT NULL AND a.course_lesson_id IS NULL
+    FROM ` + from + `
     JOIN app.tests t ON t.id = a.test_id
-    ` + schedule.OverrideJoin("me.id") + `
-   WHERE ` + schedule.CloseOf("o") + ` > $3::timestamptz
+    ` + schedule.OverrideJoin(student) + `
+   WHERE a.published_at IS NOT NULL AND a.course_lesson_id IS NULL
+     AND ` + schedule.CloseOf("o") + ` > $3::timestamptz` + where + `
 )
-SELECT '` + dueOpened + `', m.assignment_id::text, NULL::text, m.title, m.closes_at, NULL::text, 0
+SELECT '` + dueOpened + `', m.student_id::text, m.assignment_id::text, NULL::text, m.title, m.closes_at, NULL::text, 0
   FROM mine m
  WHERE m.available_at > $3::timestamptz AND m.available_at <= $2::timestamptz
    AND $2::timestamptz < m.closes_at
 UNION ALL
-SELECT '` + dueSoon + `', m.assignment_id::text, NULL::text, m.title, m.closes_at, lead.label, 0
+SELECT '` + dueSoon + `', m.student_id::text, m.assignment_id::text, NULL::text, m.title, m.closes_at, lead.label, 0
   FROM mine m
  CROSS JOIN (VALUES ('` + string(domain.LeadDay) + `', interval '24 hours'),
                     ('` + string(domain.LeadHour) + `', interval '1 hour')) AS lead(label, before)
  WHERE NOT m.handed_in AND m.spent < m.allowed
    AND (lead.label = '` + string(domain.LeadHour) + `' OR m.closes_at - interval '1 hour' > $2::timestamptz)
    AND m.closes_at - lead.before > $3::timestamptz AND m.closes_at - lead.before <= $2::timestamptz
-   AND m.closes_at - lead.before >= m.available_at
+   AND m.closes_at - lead.before > m.available_at
    AND $2::timestamptz < m.closes_at
 UNION ALL
-SELECT '` + dueReady + `', m.assignment_id::text, at.id::text, m.title, m.closes_at, NULL::text, 0
+SELECT '` + dueReady + `', m.student_id::text, m.assignment_id::text, at.id::text, m.title, m.closes_at, NULL::text, 0
   FROM mine m
-  JOIN app.attempts at ON at.assignment_id = m.assignment_id AND at.student_id = $1::uuid
+  JOIN app.attempts at ON at.assignment_id = m.assignment_id AND at.student_id = m.student_id
  WHERE m.review_release = 'after_close' AND m.review_show_score
    AND m.closes_at > $3::timestamptz AND m.closes_at <= $2::timestamptz
    AND at.status IN ('submitted','timed_out','graded')
    AND NOT EXISTS (SELECT 1 FROM app.attempt_answers ans
                     WHERE ans.attempt_id = at.id AND ` + answered.AwaitsGrade("ans") + `)
+`
+}
+
+var dueQuery = `
+WITH me AS (
+  SELECT u.id
+    FROM app.users u
+   WHERE u.id = $1::uuid AND u.disabled_at IS NULL
+     AND u.role_id IN (SELECT r.id FROM app.student_like_roles r)
+), ` + studentItems("me.id", `me
+    JOIN (SELECT ast.assignment_id FROM app.assignment_students ast WHERE ast.user_id = $1::uuid
+           UNION
+          SELECT ac.assignment_id FROM app.class_members m
+            JOIN app.assignment_classes ac ON ac.class_id = m.class_id
+           WHERE m.user_id = $1::uuid) targeted ON true
+    JOIN app.assignments a ON a.id = targeted.assignment_id`, "") + `
 UNION ALL
-SELECT '` + dueClosing + `', a.id::text, NULL::text, t.title, ` + schedule.CloseOf("") + `, NULL::text, waiting.n::int
+SELECT '` + dueClosing + `', $1::uuid::text, a.id::text, NULL::text, t.title, ` + schedule.CloseOf("") + `, NULL::text, waiting.n::int
   FROM app.assignments a
   JOIN app.tests t ON t.id = a.test_id
   CROSS JOIN LATERAL (
@@ -99,8 +111,21 @@ SELECT '` + dueClosing + `', a.id::text, NULL::text, t.title, ` + schedule.Close
    AND $2::timestamptz < ` + schedule.CloseOf("") + `
    AND waiting.n > 0`
 
+// everyonesItems is studentItems over every enabled student at once, for the
+// assignments with a moment in the window.
+var everyonesItems = `
+WITH ` + studentItems("s.id", `app.assignments a
+   CROSS JOIN LATERAL `+visibility.Roster("a.id")+` AS r
+    JOIN app.users s ON s.id = r.user_id AND s.disabled_at IS NULL AND `+visibility.StudentLike("s"), `
+     AND (`+schedule.CloseOf("")+` > $3::timestamptz
+          OR EXISTS (SELECT 1 FROM app.assignment_student_overrides x
+                      WHERE x.assignment_id = a.id AND x.closes_at > $3::timestamptz))
+     AND (greatest(a.opens_at, a.published_at) > $3::timestamptz AND greatest(a.opens_at, a.published_at) <= $1::timestamptz
+          OR `+schedule.CloseOf("o")+` - interval '24 hours' <= $1::timestamptz)`)
+
 type dueRow struct {
 	what         string
+	userID       string
 	assignmentID string
 	attemptID    *string
 	title        string
@@ -118,7 +143,8 @@ type dueRow struct {
 // early close make it (schedule.CloseOf), and a teacher is counted only the
 // students visibility.Papers lets them see, whose own close is the
 // assignment's. A student who has handed an attempt in, or has none left, is
-// not reminded.
+// not reminded, and neither is one whose window opened at that very moment: its
+// opening names the same close.
 func (p *Postgres) Due(ctx context.Context, userID string, now time.Time) ([]domain.Notice, error) {
 	rows, err := db.QueryMany(ctx, p, dueQuery, []any{userID, now, now.Add(-domain.DueLookback), false}, scanDueRow)
 	if err != nil {
@@ -126,19 +152,90 @@ func (p *Postgres) Due(ctx context.Context, userID string, now time.Time) ([]dom
 	}
 	notices := make([]domain.Notice, len(rows))
 	for i, row := range rows {
-		notices[i] = row.notice(userID)
+		notices[i] = row.notice()
 	}
 	return notices, nil
 }
 
+// DueItems reads what Due reads, for every enabled account at once and from
+// domain.ScheduleLookback before now. A teacher is counted the students Closing
+// counts, and one who already holds the warning is not counted again.
+func (r *scheduledRun) DueItems(ctx context.Context, now time.Time) ([]domain.Notice, error) {
+	since := now.Add(-domain.ScheduleLookback)
+	rows, err := db.QueryMany(ctx, r.tx, everyonesItems, []any{now, now, since}, scanDueRow)
+	if err != nil {
+		return nil, fmt.Errorf("notifications: read everyone's due items: %w", err)
+	}
+	warnings, err := r.closings(ctx, now, since)
+	if err != nil {
+		return nil, err
+	}
+	notices := make([]domain.Notice, 0, len(rows)+len(warnings))
+	for _, row := range append(rows, warnings...) {
+		notices = append(notices, row.notice())
+	}
+	return notices, nil
+}
+
+// closings reads the warnings of an assignment that closes within the hour,
+// one for each of its teachers who does not hold it.
+func (r *scheduledRun) closings(ctx context.Context, now, since time.Time) ([]dueRow, error) {
+	teachers, err := db.QueryMany(ctx, r.tx, closingTeachers, []any{now, since}, func(rows pgx.Rows) (dueRow, error) {
+		row := dueRow{what: dueClosing}
+		err := rows.Scan(&row.assignmentID, &row.userID, &row.closesAt)
+		return row, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("notifications: read closing assignments: %w", err)
+	}
+	out := teachers[:0]
+	for _, row := range teachers {
+		var held bool
+		if err := r.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM app.notifications WHERE user_id = $1::uuid AND dedupe_key = $2)`,
+			row.userID, domain.ClosingKey(row.assignmentID, row.closesAt)).Scan(&held); err != nil {
+			return nil, fmt.Errorf("notifications: a closing warning already written: %w", err)
+		}
+		if held {
+			continue
+		}
+		warning, waiting, err := r.mail.Closing(ctx, row.userID, email.AssignmentClosingParams{AssignmentID: row.assignmentID}, now)
+		if err != nil {
+			return nil, err
+		}
+		if waiting {
+			row.title, row.notSubmitted = warning.Title, warning.NotSubmitted
+			out = append(out, row)
+		}
+	}
+	return out, nil
+}
+
+// closingTeachers is each assignment whose own close is within the hour after
+// $1, its warning falling due after $2, with each teacher it concerns: who
+// created it, and who teaches a class it is given to.
+var closingTeachers = `
+SELECT a.id::text, k.teacher_id::text, ` + schedule.CloseOf("") + `
+  FROM app.assignments a
+ CROSS JOIN LATERAL (SELECT a.created_by AS teacher_id
+                      UNION
+                     SELECT c.teacher_id FROM app.assignment_classes ac
+                       JOIN app.classes c ON c.id = ac.class_id
+                      WHERE ac.assignment_id = a.id) AS k
+  JOIN app.users u ON u.id = k.teacher_id AND u.disabled_at IS NULL
+ WHERE a.published_at IS NOT NULL AND a.course_lesson_id IS NULL
+   AND ` + schedule.CloseOf("") + ` - interval '1 hour' > $2::timestamptz
+   AND ` + schedule.CloseOf("") + ` - interval '1 hour' <= $1::timestamptz
+   AND $1::timestamptz < ` + schedule.CloseOf("") + `
+ ORDER BY 1, 2`
+
 func scanDueRow(rows pgx.Rows) (dueRow, error) {
 	var r dueRow
-	err := rows.Scan(&r.what, &r.assignmentID, &r.attemptID, &r.title, &r.closesAt, &r.lead, &r.notSubmitted)
+	err := rows.Scan(&r.what, &r.userID, &r.assignmentID, &r.attemptID, &r.title, &r.closesAt, &r.lead, &r.notSubmitted)
 	return r, err
 }
 
-func (r dueRow) notice(userID string) domain.Notice {
-	n := domain.Notice{UserID: userID, Merge: domain.Replace}
+func (r dueRow) notice() domain.Notice {
+	n := domain.Notice{UserID: r.userID, Merge: domain.Replace}
 	assignment := &domain.Target{Route: domain.RouteAssignment, AssignmentID: r.assignmentID}
 	student := &domain.Target{Route: domain.RouteStudentAssignment, AssignmentID: r.assignmentID}
 	switch r.what {
@@ -161,12 +258,12 @@ func (r dueRow) notice(userID string) domain.Notice {
 
 const insertAbsent = `
 	INSERT INTO app.notifications (user_id, kind, params, target, dedupe_key)
-	SELECT $1::uuid, n.kind, n.params::jsonb, n.target::jsonb, n.dedupe_key
-	  FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[])
-	         AS n(kind, params, target, dedupe_key, event)
+	SELECT n.user_id, n.kind, n.params::jsonb, n.target::jsonb, n.dedupe_key
+	  FROM unnest($1::uuid[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[])
+	         AS n(user_id, kind, params, target, dedupe_key, event)
 	 WHERE NOT EXISTS (
 	       SELECT 1 FROM app.notification_preferences p
-	        WHERE p.user_id = $1::uuid AND p.event = n.event AND NOT p.in_app)
+	        WHERE p.user_id = n.user_id AND p.event = n.event AND NOT p.in_app)
 	ON CONFLICT (user_id, dedupe_key) DO NOTHING`
 
 // InsertAbsent writes the notices in one statement, each under the same
@@ -174,9 +271,24 @@ const insertAbsent = `
 // notice's dedupe key as it is: unlike Upsert it never merges and never makes
 // a read notification unread.
 func (p *Postgres) InsertAbsent(ctx context.Context, userID string, notices []domain.Notice) (int, error) {
+	own := make([]domain.Notice, len(notices))
+	for i, n := range notices {
+		n.UserID = userID
+		own[i] = n
+	}
+	return writeAbsent(ctx, p, own)
+}
+
+// WriteItems is InsertAbsent for the notices of many readers at once.
+func (r *scheduledRun) WriteItems(ctx context.Context, notices []domain.Notice) (int, error) {
+	return writeAbsent(ctx, r.tx, notices)
+}
+
+func writeAbsent(ctx context.Context, q db.Querier, notices []domain.Notice) (int, error) {
 	if len(notices) == 0 {
 		return 0, nil
 	}
+	readers := make([]string, len(notices))
 	kinds := make([]string, len(notices))
 	params := make([]string, len(notices))
 	targets := make([]*string, len(notices))
@@ -187,7 +299,7 @@ func (p *Postgres) InsertAbsent(ctx context.Context, userID string, notices []do
 		if err != nil {
 			return 0, err
 		}
-		kinds[i], params[i], keys[i] = string(n.Kind), string(encoded), n.DedupeKey
+		readers[i], kinds[i], params[i], keys[i] = n.UserID, string(n.Kind), string(encoded), n.DedupeKey
 		if n.Target != nil {
 			target, err := json.Marshal(n.Target)
 			if err != nil {
@@ -199,7 +311,7 @@ func (p *Postgres) InsertAbsent(ctx context.Context, userID string, notices []do
 			events[i] = new(string(event))
 		}
 	}
-	tag, err := p.Exec(ctx, insertAbsent, userID, kinds, params, targets, keys, events)
+	tag, err := q.Exec(ctx, insertAbsent, readers, kinds, params, targets, keys, events)
 	if err != nil {
 		return 0, fmt.Errorf("notifications: insert due items: %w", err)
 	}
@@ -207,6 +319,7 @@ func (p *Postgres) InsertAbsent(ctx context.Context, userID string, notices []do
 }
 
 const (
+	scheduledOpened  = "opened"
 	scheduledDue     = "due"
 	scheduledClosing = "closing"
 	scheduledRelease = "release"
@@ -238,7 +351,18 @@ SELECT '` + scheduledDue + `', d.assignment_id::text, d.student_id::text, lead.l
                     ('` + string(domain.LeadHour) + `', interval '1 hour')) AS lead(label, before)
  WHERE d.closes_at - lead.before > $3::timestamptz AND d.closes_at - lead.before <= $1::timestamptz
    AND (lead.label = '` + string(domain.LeadHour) + `' OR d.closes_at - interval '1 hour' > $1::timestamptz)
-   AND d.closes_at - lead.before >= d.available_at
+   AND d.closes_at - lead.before > d.available_at
+UNION ALL
+SELECT '` + scheduledOpened + `', a.id::text, s.id::text, NULL::text, ` + schedule.CloseOf("o") + `
+  FROM app.assignments a
+ CROSS JOIN LATERAL ` + visibility.Roster("a.id") + ` AS r
+  JOIN app.users s ON s.id = r.user_id AND s.disabled_at IS NULL AND ` + visibility.StudentLike("s") + `
+  ` + schedule.OverrideJoin("s.id") + `
+ WHERE a.published_at IS NOT NULL AND a.course_lesson_id IS NULL
+   AND greatest(a.opens_at, a.published_at) > $3::timestamptz AND greatest(a.opens_at, a.published_at) <= $1::timestamptz
+   AND ` + schedule.CloseOf("o") + ` > $1::timestamptz
+   AND NOT EXISTS (SELECT 1 FROM app.attempts at
+                    WHERE at.assignment_id = a.id AND at.student_id = s.id AND at.status <> 'voided')
 UNION ALL
 SELECT '` + scheduledClosing + `', a.id::text, k.teacher_id::text, NULL::text, ` + schedule.CloseOf("") + `
   FROM app.assignments a
@@ -270,9 +394,10 @@ type scheduledRow struct {
 	closes time.Time
 }
 
-// DueEmails reads the reminders, closing warnings and released results
-// whose moment lies in (now - domain.ScheduleLookback, now]: the reads of
-// Due's student and teacher items, over every account at once. A teacher is
+// DueEmails reads the openings, reminders, closing warnings and released
+// results whose moment lies in (now - domain.ScheduleLookback, now]: the reads
+// of Due's student and teacher items, over every account at once. A student who
+// has begun a test is not emailed that it opened. A teacher is
 // warned only while a student they reach, whose close the assignment's is,
 // has not handed in (Mail.Closing). A released result is emailed only for a
 // paper whose status is graded, the rule Mail.Ready applies at send time:
@@ -294,6 +419,8 @@ func (r *scheduledRun) DueEmails(ctx context.Context, now time.Time) ([]domain.E
 	for _, row := range rows {
 		var e domain.Email
 		switch row.what {
+		case scheduledOpened:
+			e = domain.OpenedEmail(row.about, row.userID)
 		case scheduledDue:
 			e = domain.DueEmail(row.about, row.userID, domain.Lead(*row.lead), row.closes)
 		case scheduledClosing:

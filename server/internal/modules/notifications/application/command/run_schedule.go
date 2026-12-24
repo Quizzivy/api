@@ -9,7 +9,7 @@ import (
 )
 
 // RunSchedule is one run of the notification scheduler (T-R7.14): the work
-// of SendDueEmails and then of SendWeeklySummary, as of Now, in one
+// of SendDue and then of SendWeeklySummary, as of Now, in one
 // transaction that takes the scheduler's lock once and holds it until both
 // are written. While another run holds the lock it writes nothing and is
 // Busy. Emails, InApp and Skipped are the two halves' together.
@@ -27,7 +27,7 @@ func (s RunScheduleHandler) Handle(ctx context.Context, cmd RunSchedule) (Schedu
 	}
 	var done Scheduled
 	locked, err := s.Schedule.Locked(ctx, func(run domain.ScheduledRun) error {
-		if err := SendDueEmailsHandler(s).within(ctx, run, cmd.Now, &done); err != nil {
+		if err := SendDueHandler(s).within(ctx, run, cmd.Now, &done); err != nil {
 			return err
 		}
 		return SendWeeklySummaryHandler(s).within(ctx, run, cmd.Now, &done)

@@ -51,7 +51,10 @@ WITH closes AS (
     JOIN app.assignments a ON a.id = o.assignment_id
    WHERE a.published_at IS NOT NULL AND a.course_lesson_id IS NULL AND o.closes_at > ` + schedule.CloseOf("") + ` AND o.closes_at > $1::timestamptz
 )
-SELECT min(m.at) FILTER (WHERE m.what = 'due'),
+SELECT (SELECT min(greatest(a.opens_at, a.published_at)) FROM app.assignments a
+         WHERE a.published_at IS NOT NULL AND a.course_lesson_id IS NULL
+           AND greatest(a.opens_at, a.published_at) > $1::timestamptz),
+       min(m.at) FILTER (WHERE m.what = 'due'),
        min(m.at) FILTER (WHERE m.what = 'closing'),
        min(m.at) FILTER (WHERE m.what = 'release')
   FROM closes c
@@ -62,18 +65,18 @@ SELECT min(m.at) FILTER (WHERE m.what = 'due'),
  WHERE m.at > $1::timestamptz`
 
 // Upcoming reads the earliest moment after now of each kind the scheduler
-// sends, over every published assignment and every override that moves a
+// writes, over every published assignment and every override that moves a
 // close later, and the zones of the teachers WeeklyTeachers would answer.
 func (s *Schedule) Upcoming(ctx context.Context, now time.Time, weekly domain.WeeklyOn) (domain.Upcoming, error) {
-	var due, closing, release *time.Time
-	if err := s.QueryRow(ctx, upcomingQuery, now).Scan(&due, &closing, &release); err != nil {
+	var opened, due, closing, release *time.Time
+	if err := s.QueryRow(ctx, upcomingQuery, now).Scan(&opened, &due, &closing, &release); err != nil {
 		return domain.Upcoming{}, fmt.Errorf("notifications: the scheduler's next moments: %w", err)
 	}
 	teachers, err := weeklyTeachers(ctx, s, weekly)
 	if err != nil {
 		return domain.Upcoming{}, err
 	}
-	u := domain.Upcoming{DueSoon: deref(due), Closing: deref(closing), Release: deref(release)}
+	u := domain.Upcoming{Opened: deref(opened), DueSoon: deref(due), Closing: deref(closing), Release: deref(release)}
 	seen := map[string]bool{}
 	for _, teacher := range teachers {
 		if seen[teacher.Zone] {

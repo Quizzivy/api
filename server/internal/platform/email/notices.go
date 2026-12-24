@@ -15,6 +15,7 @@ import (
 const (
 	AttemptFlagged      Template = "attempt_flagged"
 	AssignmentExtended  Template = "assignment_extended"
+	AssignmentOpened    Template = "assignment_opened"
 	AssignmentDueSoon   Template = "assignment_due_soon"
 	AssignmentClosing   Template = "assignment_closing"
 	ResultReady         Template = "result_ready"
@@ -74,16 +75,28 @@ type AssignmentExtendedParams struct {
 	ClosesAt     time.Time `json:"closesAt,omitzero"`
 }
 
+// AssignmentOpenedParams tell a student that an assignment they were given is
+// open. The outbox holds AssignmentID; FullName, Title and ClosesAt, the
+// student's own close, are read when it is sent.
+type AssignmentOpenedParams struct {
+	AssignmentID string    `json:"assignmentId"`
+	FullName     string    `json:"fullName,omitempty"`
+	Title        string    `json:"title,omitempty"`
+	ClosesAt     time.Time `json:"closesAt,omitzero"`
+}
+
 // AssignmentDueSoonParams remind a student, LeadDay or LeadHour before their
 // close, of an assignment they have not handed in. The outbox holds
-// AssignmentID and Lead; FullName, Title and ClosesAt are read when it is
-// sent.
+// AssignmentID and Lead; FullName, Title, ClosesAt and HoursLeft, the time
+// left to the nearest hour, are read when it is sent: the email tells
+// HoursLeft, since the daily limit can hold it past its lead.
 type AssignmentDueSoonParams struct {
 	AssignmentID string    `json:"assignmentId"`
 	Lead         string    `json:"lead"`
 	FullName     string    `json:"fullName,omitempty"`
 	Title        string    `json:"title,omitempty"`
 	ClosesAt     time.Time `json:"closesAt,omitzero"`
+	HoursLeft    int       `json:"hoursLeft,omitempty"`
 }
 
 // AssignmentClosingParams warn a teacher that an assignment closes within the
@@ -263,6 +276,8 @@ func (AttemptFlaggedParams) Template() Template { return AttemptFlagged }
 
 func (AssignmentExtendedParams) Template() Template { return AssignmentExtended }
 
+func (AssignmentOpenedParams) Template() Template { return AssignmentOpened }
+
 func (AssignmentDueSoonParams) Template() Template { return AssignmentDueSoon }
 
 func (AssignmentClosingParams) Template() Template { return AssignmentClosing }
@@ -333,6 +348,8 @@ var noticeDefinitions = map[Template]definition{
 		link: idPath("/teacher/attempts/", func(p Params) string { return p.(AttemptFlaggedParams).AttemptID })},
 	AssignmentExtended: {prepared: true, event: "assignment.extended", decode: decoder[AssignmentExtendedParams](),
 		link: idPath("/assignments/", func(p Params) string { return p.(AssignmentExtendedParams).AssignmentID })},
+	AssignmentOpened: {prepared: true, event: "assignment.opened", decode: decoder[AssignmentOpenedParams](),
+		link: idPath("/assignments/", func(p Params) string { return p.(AssignmentOpenedParams).AssignmentID })},
 	AssignmentDueSoon: {prepared: true, event: "assignment.due_soon", decode: decoder[AssignmentDueSoonParams](),
 		link: idPath("/assignments/", func(p Params) string { return p.(AssignmentDueSoonParams).AssignmentID })},
 	AssignmentClosing: {staff: true, prepared: true, event: "assignment.closing", decode: decoder[AssignmentClosingParams](),
@@ -361,7 +378,7 @@ var noticeDefinitions = map[Template]definition{
 // noticeTemplates lists the notification emails in the order Templates
 // answers them.
 var noticeTemplates = []Template{
-	AttemptFlagged, AssignmentExtended, AssignmentDueSoon, AssignmentClosing, ResultReady,
+	AttemptFlagged, AssignmentExtended, AssignmentOpened, AssignmentDueSoon, AssignmentClosing, ResultReady,
 	ContentShared, ClassTeacherChanged, SubmissionsDigest, MessageReceived, WeeklySummary,
 	AIAllowanceWarning, AICreditRequest, AICreditRequestDecided,
 }

@@ -38,6 +38,7 @@ const studentURL = "https://my.quizzivy.com"
 var noticeLinks = map[email.Template]string{
 	email.AttemptFlagged:         "/teacher/attempts/" + someAttempt,
 	email.AssignmentExtended:     "/assignments/" + someAssignment,
+	email.AssignmentOpened:       "/assignments/" + someAssignment,
 	email.AssignmentDueSoon:      "/assignments/" + someAssignment,
 	email.AssignmentClosing:      "/teacher/assignments/" + someAssignment,
 	email.ResultReady:            "/attempts/" + someAttempt + "/result",
@@ -60,8 +61,10 @@ func noticeFixture(t *testing.T, tmpl email.Template, name string) email.Params 
 		return email.AttemptFlaggedParams{AttemptID: someAttempt, FullName: name, StudentName: "Lê Hoàng Nam", Title: "Đề giữa kỳ", FocusLost: 3}
 	case email.AssignmentExtended:
 		return email.AssignmentExtendedParams{AssignmentID: someAssignment, FullName: name, Title: "Đề giữa kỳ", ClosesAt: closesAt}
+	case email.AssignmentOpened:
+		return email.AssignmentOpenedParams{AssignmentID: someAssignment, FullName: name, Title: "Đề giữa kỳ", ClosesAt: closesAt}
 	case email.AssignmentDueSoon:
-		return email.AssignmentDueSoonParams{AssignmentID: someAssignment, Lead: email.LeadDay, FullName: name, Title: "Đề giữa kỳ", ClosesAt: closesAt}
+		return email.AssignmentDueSoonParams{AssignmentID: someAssignment, Lead: email.LeadDay, FullName: name, Title: "Đề giữa kỳ", ClosesAt: closesAt, HoursLeft: 24}
 	case email.AssignmentClosing:
 		return email.AssignmentClosingParams{AssignmentID: someAssignment, FullName: name, Title: "Đề giữa kỳ", ClosesAt: closesAt, NotSubmitted: 4}
 	case email.ResultReady:
@@ -98,14 +101,14 @@ func notices() []email.Template {
 	return out
 }
 
-// TestTheThirteenNotificationEmailsArePreparedAndEachHasItsKillSwitch fails
-// when a notification email is added without being Prepared (its row holds
-// ids, so it cannot render without its Preparer), or when the names
-// NOTIFY_EMAIL_EVENTS takes drift from the plan's ten of T-R7.13 and the AI
-// assistant's three of T-R7.23.
-func TestTheThirteenNotificationEmailsArePreparedAndEachHasItsKillSwitch(t *testing.T) {
+// TestEveryNotificationEmailIsPreparedAndHasItsKillSwitch fails when a
+// notification email is added without being Prepared (its row holds ids, so it
+// cannot render without its Preparer), or when the names NOTIFY_EMAIL_EVENTS
+// takes drift from the plan's: T-R7.13's ten, the AI assistant's three of
+// T-R7.23, and the opening of T-V11.5.
+func TestEveryNotificationEmailIsPreparedAndHasItsKillSwitch(t *testing.T) {
 	want := []email.Template{
-		email.AttemptFlagged, email.AssignmentExtended, email.AssignmentDueSoon, email.AssignmentClosing, email.ResultReady,
+		email.AttemptFlagged, email.AssignmentExtended, email.AssignmentOpened, email.AssignmentDueSoon, email.AssignmentClosing, email.ResultReady,
 		email.ContentShared, email.ClassTeacherChanged, email.SubmissionsDigest, email.MessageReceived, email.WeeklySummary,
 		email.AIAllowanceWarning, email.AICreditRequest, email.AICreditRequestDecided,
 	}
@@ -113,7 +116,7 @@ func TestTheThirteenNotificationEmailsArePreparedAndEachHasItsKillSwitch(t *test
 		t.Errorf("the Prepared templates are %v, want %v", got, want)
 	}
 	events := []string{
-		"attempt.flagged", "assignment.extended", "assignment.due_soon", "assignment.closing", "result.ready",
+		"attempt.flagged", "assignment.extended", "assignment.opened", "assignment.due_soon", "assignment.closing", "result.ready",
 		"content.shared", "class.teacher_changed", "attempt.submitted", "message.received", "summary.weekly",
 		"ai.allowance_warning", "ai.credit_request", "ai.credit_request.decided",
 	}
@@ -137,9 +140,14 @@ func TestTheThirteenNotificationEmailsArePreparedAndEachHasItsKillSwitch(t *test
 	}
 }
 
+// noSwitch are the notification emails that no switch turns off: a link that
+// offered one would lead to a page without it.
+var noSwitch = []email.Template{email.AIAllowanceWarning, email.AICreditRequest, email.AICreditRequestDecided}
+
 // TestEveryNotificationEmailEndsWithALinkToTheRecipientsOwnSettings fails
 // when a notification email loses its footer, or links a teacher to the
-// student's settings or a student to the teacher workspace's.
+// student's settings or a student to the teacher workspace's, and when an email
+// without a switch offers to change which emails its reader gets.
 func TestEveryNotificationEmailEndsWithALinkToTheRecipientsOwnSettings(t *testing.T) {
 	r, err := email.NewRenderer()
 	if err != nil {
@@ -158,6 +166,12 @@ func TestEveryNotificationEmailEndsWithALinkToTheRecipientsOwnSettings(t *testin
 				settings := appURL + "/settings/notifications"
 				if staff {
 					settings = appURL + "/teacher/settings/notifications"
+				}
+				if slices.Contains(noSwitch, tmpl) {
+					if strings.Contains(got.Text+got.HTML, "/settings/notifications") || strings.Contains(got.Text+got.HTML, words[locale]) {
+						t.Errorf("%s/%s offers a switch it does not have:\n%s", tmpl, locale, got.Text)
+					}
+					continue
 				}
 				if !strings.HasSuffix(got.Text, words[locale]+":\n"+settings+"\n") {
 					t.Errorf("%s/%s (staff %v): the text part does not end with the footer to %s:\n%s", tmpl, locale, staff, settings, got.Text)
@@ -277,8 +291,12 @@ func golden(t *testing.T) map[string]email.Letter {
 		add(string(tmpl), noticeFixture(t, tmpl, "Nguyễn Văn An"), email.StaffOnly(tmpl) || tmpl == email.MessageReceived)
 	}
 	soon := noticeFixture(t, email.AssignmentDueSoon, "Nguyễn Văn An").(email.AssignmentDueSoonParams)
-	soon.Lead = email.LeadHour
+	soon.Lead, soon.HoursLeft = email.LeadHour, 1
 	add("assignment_due_soon.hour", soon, false)
+	soon.HoursLeft = 0
+	add("assignment_due_soon.minutes", soon, false)
+	soon.Lead, soon.HoursLeft = email.LeadDay, 9
+	add("assignment_due_soon.held", soon, false)
 	previous := noticeFixture(t, email.ClassTeacherChanged, "Nguyễn Văn An").(email.ClassTeacherChangedParams)
 	previous.Previous, previous.TeacherName = true, "Trần Minh Khoa"
 	add("class_teacher_changed.previous", previous, true)

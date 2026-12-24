@@ -6,8 +6,8 @@ import (
 )
 
 const (
-	// ScheduleLookback is how far back the scheduler still sends an email
-	// whose moment has passed (T-R7.14): a run processes every moment in
+	// ScheduleLookback is how far back the scheduler still writes an item or an
+	// email whose moment has passed (T-R7.14): a run processes every moment in
 	// (now - ScheduleLookback, now], so a restart within it catches up once.
 	ScheduleLookback = 26 * time.Hour
 	// ScheduleIdle is the longest the scheduler sleeps between two runs:
@@ -22,34 +22,33 @@ const (
 )
 
 // Upcoming is what the next run of the scheduler waits for, as the store
-// reads it after now: the earliest due-soon moment of any student (a close,
-// overrides included, less a day or an hour), the earliest closing warning
+// reads it after now: the earliest moment an assignment opens (when its window
+// begins, or when it was published if that is later), the earliest due-soon
+// moment of any student (a close, overrides included, less a day or an hour),
+// the earliest closing warning
 // (an assignment's own close less an hour), and the earliest after-close
 // release of results (a close, overrides included), each zero when there is
 // none; and the zones of the teachers whose weekly summary is on.
 type Upcoming struct {
+	Opened  time.Time
 	DueSoon time.Time
 	Closing time.Time
 	Release time.Time
 	Zones   []*time.Location
 }
 
-// Next is the earliest of u's moments after now among those whose emails
-// sends leaves on (by EmailTemplate.Event; nil sends every one), the
-// weekly summaries' next Monday 07:00 in each zone included, and false when
-// there is none: the scheduler then waits ScheduleIdle.
-func (u Upcoming) Next(now time.Time, sends func(event string) bool) (time.Time, bool) {
-	on := func(t EmailTemplate) bool { return sends == nil || sends(t.Event()) }
+// Next is the earliest of u's moments after now, the weekly summaries' next
+// Monday 07:00 in each zone included, and false when there is none: the
+// scheduler then waits ScheduleIdle.
+func (u Upcoming) Next(now time.Time) (time.Time, bool) {
 	var next time.Time
 	consider := func(at time.Time) {
 		if at.After(now) && (next.IsZero() || at.Before(next)) {
 			next = at
 		}
 	}
-	for template, at := range map[EmailTemplate]time.Time{
-		EmailAssignmentDueSoon: u.DueSoon, EmailAssignmentClosing: u.Closing, EmailResultReady: u.Release,
-	} {
-		if on(template) && !at.IsZero() {
+	for _, at := range []time.Time{u.Opened, u.DueSoon, u.Closing, u.Release} {
+		if !at.IsZero() {
 			consider(at)
 		}
 	}
@@ -116,6 +115,12 @@ func (w Week) ISO() string {
 // how a weekly summary's email names it whatever zone the centre is in.
 func (w Week) Monday() time.Time {
 	return time.Date(w.From.Year(), w.From.Month(), w.From.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+// OpenedEmailKey is the outbox key of a student being told that an assignment
+// opened to them, once.
+func OpenedEmailKey(assignmentID, studentID string) string {
+	return "email:opened:" + assignmentID + ":" + studentID
 }
 
 // DueEmailKey is the outbox key of a student's reminder lead before their
@@ -198,6 +203,13 @@ func (s WeeklyFigures) Email(teacherID string) Email {
 	event := EventSummaryWeekly
 	summary := s
 	return Email{UserID: teacherID, Template: EmailWeeklySummary, Switch: &event, Summary: &summary, DedupeKey: WeeklyEmailKey(teacherID, s.Week)}
+}
+
+// OpenedEmail tells a student that an assignment opened to them, as an email.
+func OpenedEmail(assignmentID, studentID string) Email {
+	event, _ := AssignmentOpened.Event()
+	return Email{UserID: studentID, Template: EmailAssignmentOpened, Switch: &event,
+		IDs: EmailIDs{AssignmentID: assignmentID}, DedupeKey: OpenedEmailKey(assignmentID, studentID)}
 }
 
 // DueEmail is a student's reminder, lead before their close, as an email.

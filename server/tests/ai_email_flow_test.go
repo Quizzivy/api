@@ -45,7 +45,8 @@ func (w *world) crossWarning(t *testing.T, teacher *client, teacherID string) {
 // ai.credits.manage told of a request, and the teacher told how it was
 // decided each get one email, however often the AI is used after the
 // warning, written in their own language and linking to Settings › AI
-// assistant or Admin › AI credits on the staff host. The dispatcher runs
+// assistant or Admin › AI credits on the staff host, and to no switch, since
+// none turns it off. The dispatcher runs
 // before the decisions, as it does within seconds of each notice: a request
 // email still waiting once the request is decided, or a warning once an
 // approval lifted the teacher below the share, is dropped.
@@ -126,8 +127,8 @@ func TestEachAIKindEmailsItsRecipientOnceInTheirOwnLanguage(t *testing.T) {
 			if strings.Contains(c.want[i], "xin thêm") || strings.Contains(c.want[i], "asked for") {
 				link = staff + "/admin/ai\n"
 			}
-			if !strings.Contains(m.Text, link) || !strings.Contains(m.Text, staff+"/teacher/settings/notifications\n") {
-				t.Errorf("%s's email %d does not link to %s and the settings on the staff host:\n%s", c.who, i+1, strings.TrimSpace(link), m.Text)
+			if !strings.Contains(m.Text, link) || strings.Contains(m.Text, "/settings/notifications") {
+				t.Errorf("%s's email %d does not link to %s on the staff host, or offers a switch it does not have:\n%s", c.who, i+1, strings.TrimSpace(link), m.Text)
 			}
 			if strings.Contains(m.Text, "Ba lớp thi cuối kỳ") {
 				t.Errorf("%s's email carries the teacher's reason:\n%s", c.who, m.Text)

@@ -144,6 +144,8 @@ func paramsOf(e domain.Email) (email.Params, error) {
 		return email.MessageReceivedParams{
 			ConversationID: ids.ConversationID, StudentID: ids.StudentID, ColleagueID: ids.ColleagueID, TeacherID: ids.TeacherID, ClassID: ids.ClassID,
 		}, nil
+	case domain.EmailAssignmentOpened:
+		return email.AssignmentOpenedParams{AssignmentID: ids.AssignmentID}, nil
 	case domain.EmailAssignmentDueSoon:
 		return email.AssignmentDueSoonParams{AssignmentID: ids.AssignmentID, Lead: string(ids.Lead)}, nil
 	case domain.EmailAssignmentClosing:
@@ -280,9 +282,25 @@ func (m *Mail) Extended(ctx context.Context, userID string, p email.AssignmentEx
 	return p, ok, err
 }
 
+// Opened reads the test's title and userID's own close, while the assignment is
+// open to them and they have not begun it: a window moved to a later start
+// while the email waited drops it.
+func (m *Mail) Opened(ctx context.Context, userID string, p email.AssignmentOpenedParams, now time.Time) (email.AssignmentOpenedParams, bool, error) {
+	ok, err := one(m.QueryRow(ctx, ownClose+`
+	   AND greatest(a.opens_at, a.published_at) <= $3::timestamptz
+	   AND NOT EXISTS (SELECT 1 FROM app.attempts at
+	                    WHERE at.assignment_id = a.id AND at.student_id = $1::uuid AND at.status <> 'voided')`,
+		userID, p.AssignmentID, now).Scan(&p.Title, &p.ClosesAt), "opening")
+	return p, ok, err
+}
+
 // DueSoon reads the test's title and userID's own close, while the
-// assignment is still open to them, not handed in and has an attempt left:
-// T-R4.10b's rule, which drops a reminder that went stale while it waited.
+// assignment is still open to them, not handed in and has an attempt left
+// (T-R4.10b's rule), and while the reminder still has its place: a day's
+// reminder that waited until the hour's is due, and one whose close has since
+// moved further away than its lead, are dropped. HoursLeft is the time that is
+// left now, which a reminder held back by the daily limit tells instead of its
+// lead.
 func (m *Mail) DueSoon(ctx context.Context, userID string, p email.AssignmentDueSoonParams, now time.Time) (email.AssignmentDueSoonParams, bool, error) {
 	ok, err := one(m.QueryRow(ctx, ownClose+`
 	   AND NOT EXISTS (SELECT 1 FROM app.attempts at
@@ -293,12 +311,27 @@ func (m *Mail) DueSoon(ctx context.Context, userID string, p email.AssignmentDue
 	         WHERE at.assignment_id = a.id AND at.student_id = $1::uuid AND at.status <> 'voided')
 	       < a.max_attempts + coalesce(o.extra_attempts, 0)`,
 		userID, p.AssignmentID, now).Scan(&p.Title, &p.ClosesAt), "reminder")
-	return p, ok, err
+	if !ok || err != nil {
+		return p, false, err
+	}
+	left, lead := p.ClosesAt.Sub(now), time.Hour
+	if p.Lead == email.LeadDay {
+		if lead = 24 * time.Hour; left <= time.Hour {
+			return p, false, nil
+		}
+	}
+	p.HoursLeft = int((left + 30*time.Minute) / time.Hour)
+	return p, left <= lead+clockSlack, nil
 }
 
+// clockSlack is how far the clock of the process that sends an email may be
+// behind the one that wrote it.
+const clockSlack = time.Minute
+
 // Closing reads the test's title, the assignment's close and how many of the
-// students userID reaches have not handed in, while it is still open and at
-// least one has not.
+// students userID reaches have not handed in, while it closes within the hour
+// and at least one has not: a close moved later while the email waited drops
+// it.
 func (m *Mail) Closing(ctx context.Context, userID string, p email.AssignmentClosingParams, now time.Time) (email.AssignmentClosingParams, bool, error) {
 	ok, err := one(m.QueryRow(ctx, `
 		SELECT t.title, `+schedule.CloseOf("")+`, waiting.n::int
@@ -314,8 +347,8 @@ func (m *Mail) Closing(ctx context.Context, userID string, p email.AssignmentClo
 		          AND NOT EXISTS (SELECT 1 FROM app.attempts at
 		                           WHERE at.assignment_id = a.id AND at.student_id = s.id AND `+handedIn+`)) waiting
 		 WHERE a.id = $3::uuid AND a.published_at IS NOT NULL AND a.id IN `+visibility.AssignmentIDs(1)+`
-		   AND `+schedule.CloseOf("")+` > $2::timestamptz AND waiting.n > 0`,
-		userID, now, p.AssignmentID, false).Scan(&p.Title, &p.ClosesAt, &p.NotSubmitted), "closing")
+		   AND `+schedule.CloseOf("")+` > $2::timestamptz AND `+schedule.CloseOf("")+` <= $5::timestamptz AND waiting.n > 0`,
+		userID, now, p.AssignmentID, false, now.Add(time.Hour+clockSlack)).Scan(&p.Title, &p.ClosesAt, &p.NotSubmitted), "closing")
 	return p, ok, err
 }
 
