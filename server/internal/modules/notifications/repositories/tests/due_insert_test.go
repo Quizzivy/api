@@ -83,7 +83,8 @@ func TestASwitchTurnedOffKeepsItsKindsOutButNothingElse(t *testing.T) {
 		event   domain.Event
 		missing []domain.Kind
 	}{
-		{"test due soon", domain.EventAssignmentDueSoon, []domain.Kind{domain.AssignmentOpened, domain.AssignmentDueSoon}},
+		{"a new or moved test", domain.EventAssignmentOpened, []domain.Kind{domain.AssignmentOpened}},
+		{"a test due soon", domain.EventAssignmentDueSoon, []domain.Kind{domain.AssignmentDueSoon}},
 		{"result ready", domain.EventResultReady, []domain.Kind{domain.ResultReady}},
 	}
 	for _, c := range cases {
@@ -125,7 +126,7 @@ func TestAnOtherSwitchDoesNotSilenceAKind(t *testing.T) {
 	w := newDueWorld(t)
 	w.assignment(spec{opens: at(-time.Hour), closes: at(5 * day)})
 	for _, event := range domain.Events() {
-		if event != domain.EventAssignmentDueSoon {
+		if event != domain.EventAssignmentOpened {
 			w.prefer(w.student, event, false)
 		}
 	}

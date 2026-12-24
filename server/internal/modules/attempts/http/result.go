@@ -51,7 +51,7 @@ func (h Attempts) GetAttemptResult(ctx context.Context, request openapi.GetAttem
 	}
 	attempt := toAPIAttempt(result.Attempt)
 	shared, err := sharedReviewContext(ctx, result.SharedContext, func(ctx context.Context, id string) (*openapi.MediaAsset, error) {
-		return h.groupAsset(ctx, principal.UserID, id)
+		return h.groupAsset(ctx, reader{studentID: principal.UserID}, id)
 	})
 	if err != nil {
 		return nil, err
@@ -79,7 +79,7 @@ func (h Attempts) GetAttemptResult(ctx context.Context, request openapi.GetAttem
 }
 
 func (h Attempts) toAPIResultQuestion(ctx context.Context, studentID string, q domain.ResultQuestion) (openapi.ResultQuestion, error) {
-	base, err := h.toAPIStudentQuestion(ctx, studentID, q.Question)
+	base, err := h.toAPIStudentQuestion(ctx, reader{studentID: studentID}, q.Question)
 	if err != nil {
 		return openapi.ResultQuestion{}, err
 	}

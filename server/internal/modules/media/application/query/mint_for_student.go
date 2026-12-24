@@ -6,14 +6,17 @@ import (
 	"quizzivy/internal/modules/media/application/internal/support"
 	"quizzivy/internal/modules/media/application/model"
 	"quizzivy/internal/modules/media/domain"
+	"time"
 )
 
 // MintForStudent issues a signed URL only for an asset the student can reach
 // through an attempt of their own (§11.2) or through content that another
-// module keeps (ports.StudentReach).
+// module keeps (ports.StudentReach). Until, when set, is the moment the student
+// stops needing the asset, and the URL lasts until then.
 type MintForStudent struct {
 	StudentID string
 	AssetID   string
+	Until     time.Time
 }
 
 type MintForStudentHandler struct {
@@ -36,7 +39,7 @@ func (s MintForStudentHandler) Handle(ctx context.Context, q MintForStudent) (mo
 	if err != nil {
 		return model.SignedURLResult{}, err
 	}
-	return s.Mint(ctx, asset)
+	return s.Mint(ctx, asset, q.Until)
 }
 
 func (s MintForStudentHandler) reachable(ctx context.Context, q MintForStudent) (bool, error) {

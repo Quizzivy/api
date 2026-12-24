@@ -32,21 +32,21 @@ func (s *Service) Nudge() {
 }
 
 // TellMoved tells the students whose close an extension of the assignment
-// moved what it now is, after the extension has committed. A failure is
-// logged and never returned.
-func (s *Service) TellMoved(ctx context.Context, assignmentID string) {
+// moved what it now is and that actorID moved it, after the extension has
+// committed. A failure is logged and never returned.
+func (s *Service) TellMoved(ctx context.Context, assignmentID, actorID string) {
 	cqrs.Announce(ctx, s.Notifier, s.Logger, "assignment extended", func(ctx context.Context) ([]notificationscommand.Notify, error) {
-		moved, err := s.Repo.ClosesMoved(ctx, assignmentID)
+		moved, err := s.Repo.ClosesMoved(ctx, assignmentID, actorID)
 		return extended(assignmentID, moved), err
 	})
 }
 
 // TellGranted tells those of studentIDs whom an override gave time past the
-// assignment's own close what their close now is, after the override has
-// committed. A failure is logged and never returned.
-func (s *Service) TellGranted(ctx context.Context, assignmentID string, studentIDs []string) {
+// assignment's own close what their close now is and that actorID gave it,
+// after the override has committed. A failure is logged and never returned.
+func (s *Service) TellGranted(ctx context.Context, assignmentID, actorID string, studentIDs []string) {
 	cqrs.Announce(ctx, s.Notifier, s.Logger, "assignment override", func(ctx context.Context) ([]notificationscommand.Notify, error) {
-		granted, err := s.Repo.ClosesGranted(ctx, assignmentID, studentIDs)
+		granted, err := s.Repo.ClosesGranted(ctx, assignmentID, actorID, studentIDs)
 		return extended(assignmentID, granted), err
 	})
 }
@@ -57,7 +57,7 @@ func extended(assignmentID string, e domain.Extension) []notificationscommand.No
 		out[i] = notificationscommand.Notify{
 			UserID:    student.StudentID,
 			Kind:      notificationsdomain.AssignmentExtended,
-			Params:    notificationsdomain.Extended{Title: e.Title, ClosesAt: student.ClosesAt},
+			Params:    notificationsdomain.Extended{Title: e.Title, ClosesAt: student.ClosesAt, TeacherName: e.TeacherName},
 			Target:    &notificationsdomain.Target{Route: notificationsdomain.RouteStudentAssignment, AssignmentID: assignmentID},
 			DedupeKey: notificationsdomain.ExtendedKey(assignmentID),
 			Merge:     notificationsdomain.Replace,

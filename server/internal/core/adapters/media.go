@@ -49,12 +49,8 @@ func (p Media) SignedURL(ctx context.Context, asset mediadomain.Asset) (string, 
 	return p.app.Queries.SignedURL.Handle(ctx, mediaquery.SignedURL{Asset: asset})
 }
 
-func (p Media) MintForStudent(ctx context.Context, studentID, assetID string) (mediamodel.SignedURLResult, error) {
-	return p.app.Queries.MintForStudent.Handle(ctx, mediaquery.MintForStudent{StudentID: studentID, AssetID: assetID})
-}
-
-func (p Media) SignedURLTTL() time.Duration {
-	return p.app.SignedURLTTL()
+func (p Media) MintForStudent(ctx context.Context, studentID, assetID string, until time.Time) (mediamodel.SignedURLResult, error) {
+	return p.app.Queries.MintForStudent.Handle(ctx, mediaquery.MintForStudent{StudentID: studentID, AssetID: assetID, Until: until})
 }
 
 // QuestionsMedia is the media port for the questions transport, nil when object storage is off.

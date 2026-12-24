@@ -77,6 +77,33 @@ func TestANotificationEmailIsSentOnlyWhileItIsOnAndStillTrue(t *testing.T) {
 	}
 }
 
+// TestAnEmailFollowsTheSwitchThatSaysItDoes fails when an email that offers
+// "Change which emails you get" asks about no switch, as a share and a change
+// of teacher did before T-V11.5, or when a new test's opening follows the
+// reminder's switch. facts answers what they are asked before any read.
+func TestAnEmailFollowsTheSwitchThatSaysItDoes(t *testing.T) {
+	const someone, thing = "0192a7c0-0000-7000-8000-0000000000a1", "0192a7c0-0000-7000-8000-0000000000a2"
+	for _, c := range []struct {
+		params email.Params
+		want   notificationsdomain.Event
+	}{
+		{email.ContentSharedParams{ResourceID: thing}, notificationsdomain.EventContentShared},
+		{email.ClassTeacherChangedParams{ClassID: thing}, notificationsdomain.EventContentShared},
+		{email.AssignmentOpenedParams{AssignmentID: thing}, notificationsdomain.EventAssignmentOpened},
+		{email.AssignmentExtendedParams{AssignmentID: thing}, notificationsdomain.EventAssignmentOpened},
+		{email.AssignmentDueSoonParams{AssignmentID: thing}, notificationsdomain.EventAssignmentDueSoon},
+	} {
+		f := &facts{on: false}
+		_, send, err := adapters.NotificationPreparers(f, nil)[c.params.Template()].Prepare(context.Background(), email.Draft{ToUserID: someone, Params: c.params})
+		if err != nil || send {
+			t.Errorf("%s with its switch off: send %v, err %v", c.params.Template(), send, err)
+		}
+		if f.asked == nil || *f.asked != c.want {
+			t.Errorf("%s asks about the switch %v, want %s", c.params.Template(), f.asked, c.want)
+		}
+	}
+}
+
 // TestEveryNotificationEmailHasAPreparerAndTheModulesName fails when a
 // Prepared template has no Preparer, so that no dispatcher would ever send
 // it, or when the notifications module's list of emails, kill-switch names

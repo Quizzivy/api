@@ -34,8 +34,8 @@ func (p *Postgres) Preferences(ctx context.Context, userID string) ([]domain.Pre
 	return stored, nil
 }
 
-// SavePreferences stores prefs for the user in one statement, in the order
-// given, and returns the rows as stored.
+// SavePreferences stores prefs for the user in one statement, and returns every
+// switch the user has saved, those among them as stored.
 func (p *Postgres) SavePreferences(ctx context.Context, userID string, prefs []domain.Preference) ([]domain.Preference, error) {
 	events := make([]string, len(prefs))
 	inApp := make([]bool, len(prefs))
@@ -44,12 +44,18 @@ func (p *Postgres) SavePreferences(ctx context.Context, userID string, prefs []d
 		events[i], inApp[i], email[i] = string(pref.Event), pref.InApp, pref.Email
 	}
 	stored, err := db.QueryMany(ctx, p, `
-		INSERT INTO app.notification_preferences (user_id, event, in_app, email)
-		SELECT $1::uuid, given.event, given.in_app, given.email
-		  FROM unnest($2::text[], $3::boolean[], $4::boolean[]) AS given(event, in_app, email)
-		ON CONFLICT (user_id, event) DO UPDATE
-		   SET in_app = EXCLUDED.in_app, email = EXCLUDED.email
-		RETURNING event, in_app, email`,
+		WITH saved AS (
+		  INSERT INTO app.notification_preferences (user_id, event, in_app, email)
+		  SELECT $1::uuid, given.event, given.in_app, given.email
+		    FROM unnest($2::text[], $3::boolean[], $4::boolean[]) AS given(event, in_app, email)
+		  ON CONFLICT (user_id, event) DO UPDATE
+		     SET in_app = EXCLUDED.in_app, email = EXCLUDED.email
+		  RETURNING event, in_app, email
+		)
+		SELECT event, in_app, email FROM saved
+		 UNION ALL
+		SELECT p.event, p.in_app, p.email FROM app.notification_preferences p
+		 WHERE p.user_id = $1::uuid AND p.event <> ALL ($2::text[])`,
 		[]any{userID, events, inApp, email}, scanPreference)
 	if err != nil {
 		return nil, fmt.Errorf("notifications: save preferences: %w", err)

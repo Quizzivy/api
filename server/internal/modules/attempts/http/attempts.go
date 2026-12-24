@@ -115,19 +115,20 @@ func (h Attempts) GetAttempt(ctx context.Context, request openapi.GetAttemptRequ
 }
 
 func (h Attempts) toAPIAttemptSession(ctx context.Context, studentID string, in domain.Session) (openapi.AttemptSession, error) {
+	who := reader{studentID: studentID, until: in.Attempt.DeadlineAt}
 	groupPlays := in.GroupAudioPlays
 	if groupPlays == nil {
 		groupPlays = map[string]int{}
 	}
 	groups, err := testshttp.StudentGroups(ctx, in.Groups, func(ctx context.Context, id string) (*openapi.MediaAsset, error) {
-		return h.groupAsset(ctx, studentID, id)
+		return h.groupAsset(ctx, who, id)
 	})
 	if err != nil {
 		return openapi.AttemptSession{}, err
 	}
 	questions := make([]openapi.StudentQuestion, len(in.Questions))
 	for i, q := range in.Questions {
-		converted, err := h.toAPIStudentQuestion(ctx, studentID, q)
+		converted, err := h.toAPIStudentQuestion(ctx, who, q)
 		if err != nil {
 			return openapi.AttemptSession{}, err
 		}
@@ -189,7 +190,7 @@ func toAPIAttempt(a domain.Attempt) openapi.Attempt {
 	return out
 }
 
-func (h Attempts) toAPIStudentQuestion(ctx context.Context, studentID string, q domain.Question) (openapi.StudentQuestion, error) {
+func (h Attempts) toAPIStudentQuestion(ctx context.Context, who reader, q domain.Question) (openapi.StudentQuestion, error) {
 	out := openapi.StudentQuestion{
 		Id:              httpapi.ParseUUID(q.ID),
 		SectionId:       httpapi.ParseUUID(q.SectionID),
@@ -240,10 +241,10 @@ func (h Attempts) toAPIStudentQuestion(ctx context.Context, studentID string, q 
 		}
 	}
 	var err error
-	if out.PromptAssets, err = h.promptAssets(ctx, studentID, q.PromptAssets); err != nil {
+	if out.PromptAssets, err = h.promptAssets(ctx, who, q.PromptAssets); err != nil {
 		return openapi.StudentQuestion{}, err
 	}
-	if out.Media, err = h.attachedMedia(ctx, studentID, q.Media); err != nil {
+	if out.Media, err = h.attachedMedia(ctx, who, q.Media); err != nil {
 		return openapi.StudentQuestion{}, err
 	}
 	return out, nil
@@ -251,11 +252,11 @@ func (h Attempts) toAPIStudentQuestion(ctx context.Context, studentID string, q 
 
 // attachedMedia signs the question's own image or recording for the student
 // sitting it; nil without one.
-func (h Attempts) attachedMedia(ctx context.Context, studentID string, media *domain.Media) (*openapi.MediaAsset, error) {
+func (h Attempts) attachedMedia(ctx context.Context, who reader, media *domain.Media) (*openapi.MediaAsset, error) {
 	if media == nil {
 		return nil, nil
 	}
-	signed, err := h.media.MintForStudent(ctx, studentID, media.ID)
+	signed, err := h.media.MintForStudent(ctx, who.studentID, media.ID, who.until)
 	if err != nil {
 		return nil, fmt.Errorf("sign attempt media: %w", err)
 	}

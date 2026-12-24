@@ -31,8 +31,9 @@ func (h Notifications) GetNotificationPreferences(ctx context.Context, _ openapi
 }
 
 // UpdateNotificationPreferences implements PUT /me/notification-preferences.
-// The contract's schema refuses an unknown event and any count but seven; a
-// repeated event passes it and is refused here. A student's email is stored
+// The contract's schema refuses an unknown event and an empty list; a repeated
+// event passes it and is refused here. A switch left out keeps its value. A
+// student's email is stored
 // equal to the same switch in the app, whatever the body says (DG-82).
 func (h Notifications) UpdateNotificationPreferences(ctx context.Context, request openapi.UpdateNotificationPreferencesRequestObject) (openapi.UpdateNotificationPreferencesResponseObject, error) {
 	userID, ok := h.caller(ctx)
@@ -48,9 +49,9 @@ func (h Notifications) UpdateNotificationPreferences(ctx context.Context, reques
 	case errors.Is(err, domain.ErrUnknownEvent):
 		return openapi.UpdateNotificationPreferences400JSONResponse(
 			httpapi.FieldError(ctx, eventField, httpx.Text(ctx, "Loại thông báo không hợp lệ.", "The notification type is not valid."))), nil
-	case errors.Is(err, domain.ErrEventsNotOnceEach):
+	case errors.Is(err, domain.ErrEventRepeated):
 		return openapi.UpdateNotificationPreferences400JSONResponse(
-			httpapi.FieldError(ctx, eventField, httpx.Text(ctx, "Mỗi loại thông báo phải xuất hiện đúng một lần.", "Each notification type must appear exactly once."))), nil
+			httpapi.FieldError(ctx, eventField, httpx.Text(ctx, "Mỗi loại thông báo chỉ được xuất hiện một lần.", "Each notification type may appear only once."))), nil
 	case err != nil:
 		return nil, err
 	}

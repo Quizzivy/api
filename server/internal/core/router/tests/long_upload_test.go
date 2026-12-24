@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"net"
 	"net/http"
@@ -62,10 +64,11 @@ func uploadOverTheWire(t *testing.T, file []byte, pause, writeTimeout time.Durat
 	return response.StatusCode, string(body), err
 }
 
-// TestAVideoMayTakeLongerThanTheServersWriteTimeout fails when the deadline a
-// video asks for does not reach the connection through the whole chain. Audio
-// keeps the server's own, which shows that the pause is long enough to tell.
-func TestAVideoMayTakeLongerThanTheServersWriteTimeout(t *testing.T) {
+// TestARecordingMayTakeLongerThanTheServersWriteTimeout fails when the deadline
+// a video or a listening file asks for does not reach the connection through the
+// whole chain. An image keeps the server's own, which shows that the pause is
+// long enough to tell.
+func TestARecordingMayTakeLongerThanTheServersWriteTimeout(t *testing.T) {
 	const pause, writeTimeout = 900 * time.Millisecond, 300 * time.Millisecond
 	video, err := os.ReadFile(filepath.Join("..", "..", "..", "platform", "probe", "testdata", "lesson.mp4"))
 	if err != nil {
@@ -75,7 +78,15 @@ func TestAVideoMayTakeLongerThanTheServersWriteTimeout(t *testing.T) {
 	if err != nil || status != http.StatusCreated || !strings.Contains(body, `"kind":"video"`) || !strings.Contains(body, `"mimeType":"video/mp4"`) || !strings.Contains(body, `"durationMs":12500`) {
 		t.Errorf("a video slower than the write timeout: %d %s (%v), want it stored as a video", status, body, err)
 	}
-	if status, _, err := uploadOverTheWire(t, bytes.Repeat([]byte{0}, 4096), pause, writeTimeout); err == nil {
-		t.Errorf("audio slower than the write timeout was answered %d, want the server's own deadline kept", status)
+	status, body, err = uploadOverTheWire(t, bytes.Repeat([]byte{0}, 4096), pause, writeTimeout)
+	if err != nil || status != http.StatusCreated || !strings.Contains(body, `"kind":"audio"`) {
+		t.Errorf("audio slower than the write timeout: %d %s (%v), want it stored as audio", status, body, err)
+	}
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewNRGBA(image.Rect(0, 0, 64, 64))); err != nil {
+		t.Fatal(err)
+	}
+	if status, _, err := uploadOverTheWire(t, picture.Bytes(), pause, writeTimeout); err == nil {
+		t.Errorf("an image slower than the write timeout was answered %d, want the server's own deadline kept", status)
 	}
 }

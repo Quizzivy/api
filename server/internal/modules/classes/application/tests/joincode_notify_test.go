@@ -113,8 +113,8 @@ func TestAStudentWhoSignsUpWithACodeTellsTheClassTeacher(t *testing.T) {
 	if want := (notificationsdomain.Joined{StudentName: "Trần Thị B", ClassName: className(t, pool, classID)}); n.Params != want {
 		t.Errorf("params %+v, want %+v", n.Params, want)
 	}
-	if *n.Target != (notificationsdomain.Target{Route: notificationsdomain.RouteClasses}) {
-		t.Errorf("target %+v, want the classes page", *n.Target)
+	if *n.Target != (notificationsdomain.Target{Route: notificationsdomain.RouteClass, ClassID: classID}) {
+		t.Errorf("target %+v, want the class", *n.Target)
 	}
 	if n.DedupeKey != "joined:"+classID+":"+result.UserID || n.Merge != notificationsdomain.Replace {
 		t.Errorf("key %q, merge %d", n.DedupeKey, n.Merge)

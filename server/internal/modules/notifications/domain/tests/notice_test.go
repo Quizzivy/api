@@ -1,7 +1,9 @@
 package domain_test
 
 import (
+	"encoding/json"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -99,36 +101,51 @@ func TestANoticeIsRefusedForItsFirstFault(t *testing.T) {
 	}
 }
 
-func TestEachKindIsGovernedByTheSwitchTheSettingsDraw(t *testing.T) {
-	for kind, want := range map[domain.Kind]domain.Event{
-		domain.AttemptSubmitted:   domain.EventAttemptSubmitted,
-		domain.AttemptFlagged:     domain.EventAttemptFlagged,
-		domain.AssignmentClosing:  domain.EventAssignmentClosing,
-		domain.AssignmentOpened:   domain.EventAssignmentDueSoon,
-		domain.AssignmentDueSoon:  domain.EventAssignmentDueSoon,
-		domain.AssignmentExtended: domain.EventAssignmentDueSoon,
-		domain.ResultReady:        domain.EventResultReady,
-		domain.MessageReceived:    domain.EventMessageReceived,
-		domain.MessageFromTeacher: domain.EventMessageReceived,
-		domain.PracticeReminder:   domain.EventPracticeReminder,
-	} {
-		if got, governed := kind.Event(); !governed || got != want {
-			t.Errorf("%s is governed by %q (%v), want %s", kind, got, governed, want)
+// eventRow is a row of the contract's table of switches: the switch, and the
+// kinds it governs beside the one of its own name.
+var eventRow = regexp.MustCompile("^\\| `([a-z_.]+)` \\| [^|]+ \\|([^|]*)\\|$")
+
+var kindName = regexp.MustCompile("`([a-z_.]+)`")
+
+// TestEachKindIsGovernedByTheSwitchTheContractSays reads the contract's table
+// (NotificationEvent), so that a kind added to one side alone fails here. A
+// class's session is the exception it states: the item is always written.
+func TestEachKindIsGovernedByTheSwitchTheContractSays(t *testing.T) {
+	want := map[domain.Kind]domain.Event{}
+	for _, line := range strings.Split(schema(t, "NotificationEvent").Description, "\n") {
+		row := eventRow.FindStringSubmatch(strings.TrimSpace(line))
+		if row == nil {
+			continue
+		}
+		event := domain.Event(row[1])
+		want[domain.Kind(row[1])] = event
+		for _, beside := range kindName.FindAllStringSubmatch(row[2], -1) {
+			want[domain.Kind(beside[1])] = event
 		}
 	}
-	for _, kind := range []domain.Kind{domain.ClassJoined, domain.JoinCodesRotated, domain.ContentShared, domain.TestPublishedByCollaborator, "content.unknown"} {
-		if got, governed := kind.Event(); governed {
-			t.Errorf("%s has the switch %s, want none", kind, got)
+	if len(want) < 2*len(domain.Events()) {
+		t.Fatalf("the contract's table gives %d kinds, which is not the whole of it", len(want))
+	}
+	delete(want, domain.SessionChanged)
+	for _, kind := range enum(t, schema(t, "NotificationKind")) {
+		got, governed := domain.Kind(kind).Event()
+		if event, listed := want[domain.Kind(kind)]; governed != listed || got != event {
+			t.Errorf("%s is governed by %q (%v), the contract says %q (%v)", kind, got, governed, event, listed)
 		}
+	}
+	if got, governed := domain.Kind("content.unknown").Event(); governed {
+		t.Errorf("a kind outside the contract has the switch %s", got)
 	}
 }
 
 func TestTheContractsRoutesAreTheDomains(t *testing.T) {
 	routes := []string{
-		string(domain.RouteAssignment), string(domain.RouteAttempt), string(domain.RouteGrading),
-		string(domain.RouteClasses), string(domain.RouteResult), string(domain.RouteStudentAssignment),
+		string(domain.RouteAssignment), string(domain.RouteAttempt), string(domain.RouteGrading), string(domain.RouteClass),
+		string(domain.RouteClasses), string(domain.RouteCalendar), string(domain.RouteResult), string(domain.RouteStudentAssignment),
+		string(domain.RouteStudentClasses), string(domain.RouteStudentWeek),
 		string(domain.RouteSharedWithMe), string(domain.RouteTest), string(domain.RouteMessages),
-		string(domain.RouteStudentMessages), string(domain.RouteDashboard), string(domain.RouteFlashcards),
+		string(domain.RouteStudentMessages), string(domain.RouteDashboard), string(domain.RouteCourse), string(domain.RouteFlashcards),
+		string(domain.RouteAIUsage), string(domain.RouteAICredits),
 	}
 	slices.Sort(routes)
 	target := schema(t, "NotificationTarget")
@@ -137,9 +154,47 @@ func TestTheContractsRoutesAreTheDomains(t *testing.T) {
 	}
 	for _, route := range routes {
 		full := domain.Target{Route: domain.Route(route), AssignmentID: someAssignment, AttemptID: someAttempt, TestID: someAssignment,
-			StudentID: someAttempt, TeacherID: someAssignment}
+			StudentID: someAttempt, CourseID: someAssignment, Date: "2026-10-24"}
+		if domain.Route(route) == domain.RouteClass || domain.Route(route) == domain.RouteStudentMessages {
+			full.ClassID = someAssignment
+		}
 		if err := full.Validate(); err != nil {
-			t.Errorf("%s with every id but the class's: %v", route, err)
+			t.Errorf("%s with every id it may carry: %v", route, err)
+		}
+		raw, err := json.Marshal(full)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var object map[string]any
+		if err := json.Unmarshal(raw, &object); err != nil {
+			t.Fatal(err)
+		}
+		if err := target.VisitJSON(object); err != nil {
+			t.Errorf("%s is stored as %s, which the contract refuses: %v", route, raw, err)
+		}
+	}
+}
+
+func TestATargetNamesThePageItOpens(t *testing.T) {
+	for label, c := range map[string]struct {
+		target domain.Target
+		valid  bool
+	}{
+		"a class":                    {domain.Target{Route: domain.RouteClass, ClassID: someAssignment}, true},
+		"a class with no id":         {domain.Target{Route: domain.RouteClass}, false},
+		"a course":                   {domain.Target{Route: domain.RouteCourse, CourseID: someAssignment}, true},
+		"a course with no id":        {domain.Target{Route: domain.RouteCourse}, false},
+		"a course id not a uuid":     {domain.Target{Route: domain.RouteCourse, CourseID: "ielts"}, false},
+		"a week":                     {domain.Target{Route: domain.RouteStudentWeek, Date: "2026-10-24"}, true},
+		"a week with no day":         {domain.Target{Route: domain.RouteStudentWeek}, false},
+		"the calendar with no day":   {domain.Target{Route: domain.RouteCalendar}, false},
+		"a day that does not exist":  {domain.Target{Route: domain.RouteCalendar, Date: "2026-02-30"}, false},
+		"a moment in place of a day": {domain.Target{Route: domain.RouteCalendar, Date: "2026-10-24T10:00:00Z"}, false},
+		"the teacher's AI use":       {domain.Target{Route: domain.RouteAIUsage}, true},
+		"the Admin's AI credits":     {domain.Target{Route: domain.RouteAICredits}, true},
+	} {
+		if err := c.target.Validate(); (err == nil) != c.valid {
+			t.Errorf("%s: err = %v, want valid %v", label, err, c.valid)
 		}
 	}
 }

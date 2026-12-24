@@ -48,13 +48,12 @@ func (s ChangeTeacherHandler) Handle(ctx context.Context, cmd ChangeTeacher) (do
 
 func (s ChangeTeacherHandler) announce(ctx context.Context, cmd ChangeTeacher, change domain.TeacherChange) {
 	cqrs.Announce(ctx, s.Codes.Notifier, s.Codes.Logger, "class teacher changed", func(context.Context) ([]notificationscommand.Notify, error) {
-		target := &notificationsdomain.Target{Route: notificationsdomain.RouteClasses}
 		key := notificationsdomain.TeacherChangedKey(cmd.ClassID)
 		out := []notificationscommand.Notify{{
 			UserID:    cmd.TeacherID,
 			Kind:      notificationsdomain.ClassTeacherChanged,
 			Params:    notificationsdomain.TeacherChanged{ClassName: change.Class.Name},
-			Target:    target,
+			Target:    &notificationsdomain.Target{Route: notificationsdomain.RouteClass, ClassID: cmd.ClassID},
 			DedupeKey: key,
 			Merge:     notificationsdomain.Replace,
 		}}
@@ -63,7 +62,7 @@ func (s ChangeTeacherHandler) announce(ctx context.Context, cmd ChangeTeacher, c
 				UserID:    *change.Previous,
 				Kind:      notificationsdomain.ClassTeacherChanged,
 				Params:    notificationsdomain.TeacherChanged{ClassName: change.Class.Name, TeacherName: &change.TeacherName},
-				Target:    target,
+				Target:    &notificationsdomain.Target{Route: notificationsdomain.RouteClasses},
 				DedupeKey: key,
 				Merge:     notificationsdomain.Replace,
 			})

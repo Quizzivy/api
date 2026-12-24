@@ -13,8 +13,9 @@ const (
 )
 
 var kindsByAudience = map[Audience][]Kind{
-	AudienceTeacher: {AttemptSubmitted, AttemptFlagged, AssignmentClosing, ClassJoined, JoinCodesRotated, AIAllowanceWarning, AICreditRequest, AICreditRequestDecided, ContentTransferred, ClassTeacherChanged, ContentShared, TestPublishedByCollaborator, MessageReceived, SummaryWeekly},
-	AudienceStudent: {AssignmentOpened, AssignmentDueSoon, AssignmentExtended, ResultReady, MessageFromTeacher, PracticeReminder},
+	AudienceTeacher: {AttemptSubmitted, AttemptFlagged, AssignmentClosing, ClassJoined, SessionChangedByColleague, AIAllowanceWarning, AICreditRequest, AICreditRequestDecided, ContentTransferred, ClassTeacherChanged, ContentShared, TestPublishedByCollaborator, MessageReceived, SummaryWeekly},
+	AudienceStudent: {AssignmentOpened, AssignmentDueSoon, AssignmentExtended, AssignmentRescheduled, AssignmentReopened, AssignmentDeleted, AssignmentMissed,
+		AttemptExtended, AttemptReset, AttemptVoided, ResultReady, ResultChanged, CourseAssigned, ClassEnrolled, ClassRemoved, SessionChanged, MessageFromTeacher, PracticeReminder},
 }
 
 // Valid reports whether a is one of the two consoles or empty.

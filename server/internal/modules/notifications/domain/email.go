@@ -78,7 +78,7 @@ type EmailIDs struct {
 
 // Email is one notification email to enqueue for UserID: its template and
 // ids, the switch whose email column governs it (nil for an email no switch
-// governs: a share, a change of teacher, the AI assistant's), its dedupe key,
+// governs: the AI assistant's), its dedupe key,
 // and when it falls due (zero is now). Thread is a message email's conversation: it is sent at
 // most once per MessageEmailSpacing per thread and reader, so the store adds
 // to DedupeKey the last such email it closed and holds DeliverAfter until

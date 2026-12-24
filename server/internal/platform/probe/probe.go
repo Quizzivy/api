@@ -45,14 +45,24 @@ func Audio(r io.ReaderAt, size int64) (mime string, durationMs int, err error) {
 	}
 }
 
+// MayBeAudio reports whether a file's first bytes are ones Audio measures. An
+// MP4 of either kind begins alike, so it is a maybe, which Video settles once
+// the whole file is here.
+func MayBeAudio(head []byte) bool {
+	return len(head) >= HeaderBytes && sniffHead(head) != ""
+}
+
 func sniff(r io.ReaderAt, _ int64) string {
-	head := make([]byte, 16)
-	n, err := r.ReadAt(head, 0)
-	if err != nil && n < 12 {
+	head := make([]byte, HeaderBytes)
+	if n, err := r.ReadAt(head, 0); err != nil && n < HeaderBytes {
 		return ""
 	}
-	head = head[:n]
-	if len(head) >= 12 && string(head[4:8]) == "ftyp" {
+	return sniffHead(head)
+}
+
+// sniffHead is the type of the file that begins with head, HeaderBytes long.
+func sniffHead(head []byte) string {
+	if string(head[4:8]) == "ftyp" {
 		switch string(head[8:12]) {
 		case "M4A ", "M4B ", "mp42", "mp41", "isom", "iso2", "dash", "M4V ":
 			return MIMEMP4
@@ -61,13 +71,11 @@ func sniff(r io.ReaderAt, _ int64) string {
 		}
 	}
 
-	if len(head) >= 3 && string(head[0:3]) == "ID3" {
+	if string(head[0:3]) == "ID3" {
 		return MIMEMP3
 	}
-	if len(head) >= 4 {
-		if _, err := parseFrameHeader(head[0:4]); err == nil {
-			return MIMEMP3
-		}
+	if _, err := parseFrameHeader(head[0:4]); err == nil {
+		return MIMEMP3
 	}
 	return ""
 }

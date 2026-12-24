@@ -106,6 +106,7 @@ func TestAnItemOfAMomentFollowsItsReadersSwitch(t *testing.T) {
 	keen := w.user("student")
 	w.join(w.class, keen)
 	w.prefer(w.student, domain.EventAssignmentDueSoon, false)
+	w.prefer(w.student, domain.EventAssignmentOpened, false)
 	w.prefer(w.creator, domain.EventAssignmentClosing, false)
 	w.runDue(w.scheduler(nil), far)
 	if got := append(w.bell(w.student), w.bell(w.creator)...); len(got) != 0 {
@@ -130,7 +131,7 @@ func TestAStudentIsEmailedThatATestOpenedOnceAndOnlyBeforeTheyBegin(t *testing.T
 	quiet, begun := w.user("student"), w.user("student")
 	w.join(w.class, quiet)
 	w.join(w.class, begun)
-	w.prefer(quiet, domain.EventAssignmentDueSoon, false)
+	w.prefer(quiet, domain.EventAssignmentOpened, false)
 
 	u := w.upcoming(far)
 	sameMoment(t, "the opening", u.Opened, opens)

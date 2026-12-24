@@ -100,6 +100,9 @@ func TestARequestIsTrimmedBoundedAndTellsEveryManager(t *testing.T) {
 		if n.UserID != id || n.Kind != notificationsdomain.AICreditRequest || n.DedupeKey != "ai_request:q-1" || params.TeacherName != "Nguyễn Thị Lan" || params.Credits != 20_000 {
 			t.Errorf("notice %d: %+v", i, n)
 		}
+		if n.Target == nil || *n.Target != (notificationsdomain.Target{Route: notificationsdomain.RouteAICredits}) {
+			t.Errorf("notice %d opens %+v, want the Admin's AI credits", i, n.Target)
+		}
 	}
 }
 
@@ -161,6 +164,9 @@ func TestADecisionTellsTheTeacherHowItWentAndOnlyOnceItIsWritten(t *testing.T) {
 			params, _ := n.Params.(notificationsdomain.CreditRequestDecided)
 			if n.UserID != teacherID || n.Kind != notificationsdomain.AICreditRequestDecided || n.DedupeKey != "ai_decision:q-1" || params.Decision != name || params.Credits != 20_000 {
 				t.Errorf("notice %+v", n)
+			}
+			if n.Target == nil || *n.Target != (notificationsdomain.Target{Route: notificationsdomain.RouteAIUsage}) {
+				t.Errorf("the decision opens %+v, want the teacher's own AI use", n.Target)
 			}
 		})
 	}

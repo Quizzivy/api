@@ -47,7 +47,7 @@ func TestLimitsMatchTheContract(t *testing.T) {
 		want  int64
 	}{
 		{"bytes", domain.MaxVideoBytes},
-		{"durationMs", int64(domain.MaxVideoDurationMs)},
+		{"durationMs", int64(domain.MaxDurationMs)},
 	} {
 		property, ok := asset.Value.Properties[tc.field]
 		if !ok || property.Value == nil {
@@ -118,7 +118,7 @@ func TestASizeIsMeasuredAgainstTheLimitOfItsKind(t *testing.T) {
 		"audio between the two limits":  {domain.KindAudio, domain.MaxImageBytes + 1, nil},
 		"an image over the audio limit": {domain.KindImage, domain.MaxAudioBytes + 1, domain.ErrImageTooLarge},
 		"a video at its limit":          {domain.KindVideo, domain.MaxVideoBytes, nil},
-		"a video a byte over":           {domain.KindVideo, domain.MaxVideoBytes + 1, domain.ErrVideoTooLarge},
+		"a video a byte over":           {domain.KindVideo, domain.MaxVideoBytes + 1, domain.ErrTooLarge},
 	} {
 		got := domain.Assets.CheckSize(c.kind, c.bytes)
 		if !errors.Is(got, c.want) || (c.want == nil && got != nil) {
@@ -207,7 +207,7 @@ func TestADurationIsMeasuredAgainstTheLimitOfItsKind(t *testing.T) {
 	}{
 		"audio at its limit":         {domain.KindAudio, ms(domain.MaxDurationMs), nil},
 		"audio a millisecond over":   {domain.KindAudio, ms(domain.MaxDurationMs + 1), domain.ErrTooLong},
-		"a video over audio's limit": {domain.KindVideo, ms(domain.MaxDurationMs + 1), nil},
+		"audio over a video's limit": {domain.KindAudio, ms(domain.MaxVideoDurationMs + 1), nil},
 		"a video at its limit":       {domain.KindVideo, ms(domain.MaxVideoDurationMs), nil},
 		"a video a millisecond over": {domain.KindVideo, ms(domain.MaxVideoDurationMs + 1), domain.ErrVideoTooLong},
 		"an image, which has none":   {domain.KindImage, nil, nil},

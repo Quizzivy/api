@@ -14,7 +14,8 @@ import (
 // Arrival is what the transport knows of an upload before its bytes are read.
 // DeclaredBytes is the length the request gave with its multipart framing, 0
 // when it gave none. MoreTime, when set, is called once for a file that may be
-// a video, which takes longer to arrive than the deadline every upload has.
+// audio or a video, which takes longer to arrive than the deadline every upload
+// has.
 type Arrival struct {
 	DeclaredBytes int64
 	MoreTime      func()
@@ -26,7 +27,7 @@ const framingBytes = 128 << 10
 // Intake is one upload as it was received: its bytes in a temporary file,
 // and what was read from them. Width and Height are set only for an image
 // whose header gave its size. Close removes the file, and frees the place of
-// an upload larger than audio may be.
+// one larger than domain.LargeBytes.
 type Intake struct {
 	Kind       domain.Kind
 	MimeType   string
@@ -40,10 +41,10 @@ type Intake struct {
 }
 
 // Receive streams body to a temporary file and answers what it holds. It
-// copies at most the audio limit, or the video limit for a file whose header a
-// video may have, and refuses anything longer before it is identified. Past
-// the audio limit one upload is taken at a time, and another is refused with
-// ErrUploadBusy, at once when the request declared its length. It then
+// copies at most domain.LargeBytes, or the audio and video limit for a file
+// whose header either may have, and refuses anything longer before it is
+// identified. Past domain.LargeBytes one upload is taken at a time, and another
+// is refused with ErrUploadBusy, at once when the request declared its length. It then
 // identifies the file by its content, measures it against the size and the
 // duration of its kind, and reads an image's pixel size. The caller owns the
 // Intake and must Close it.
@@ -63,39 +64,54 @@ func (s *Service) Receive(body io.Reader, arrival Arrival) (*Intake, error) {
 // copyBody copies the upload to w within the limit its header allows, and
 // answers its size.
 func (s *Service) copyBody(in *Intake, w io.Writer, body io.Reader, arrival Arrival) (int64, error) {
-	head := make([]byte, ports.VideoHeaderBytes)
+	head := make([]byte, ports.HeaderBytes)
 	n, err := io.ReadFull(body, head)
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
 		return int64(n), fmt.Errorf("media: reading upload: %w", err)
 	}
-	body = io.MultiReader(bytes.NewReader(head[:n]), body)
-	if s.Videos == nil || !s.Videos.MayBeVideo(head[:n]) {
-		return BoundedCopy(w, body, domain.MaxAudioBytes)
-	}
-
-	if arrival.MoreTime != nil {
+	head = head[:n]
+	body = io.MultiReader(bytes.NewReader(head), body)
+	limit, tooLarge := s.limitOf(head)
+	long := limit > domain.LargeBytes
+	if long && arrival.MoreTime != nil {
 		arrival.MoreTime()
 	}
-	held := arrival.DeclaredBytes-framingBytes > domain.MaxAudioBytes
+	held := long && arrival.DeclaredBytes-framingBytes > domain.LargeBytes
 	if held && !s.takeLarge(in) {
 		return 0, domain.ErrUploadBusy
 	}
-	size, err := BoundedCopy(w, body, domain.MaxAudioBytes)
+	size, err := BoundedCopy(w, body, domain.LargeBytes)
 	if !errors.Is(err, domain.ErrTooLarge) {
 		return size, err
+	}
+	if !long {
+		return size, tooLarge
 	}
 	if !held && !s.takeLarge(in) {
 		return size, domain.ErrUploadBusy
 	}
-	rest, err := BoundedCopy(w, body, domain.MaxVideoBytes-size)
+	rest, err := BoundedCopy(w, body, limit-size)
 	if errors.Is(err, domain.ErrTooLarge) {
-		err = domain.ErrVideoTooLarge
+		err = tooLarge
 	}
 	return size + rest, err
 }
 
-// takeLarge takes the one place for an upload larger than audio may be, which
-// the Intake holds until it is closed, or answers false when it is taken.
+// limitOf is how many bytes to take of a file that begins with head, and the
+// refusal of one that holds more. A file that neither audio nor a video begins
+// like is taken as far as any upload is, and then told what it is.
+func (s *Service) limitOf(head []byte) (int64, error) {
+	switch {
+	case s.Probe.MayBeAudio(head), s.Videos != nil && s.Videos.MayBeVideo(head):
+		return max(domain.MaxAudioBytes, domain.MaxVideoBytes), domain.ErrTooLarge
+	case SniffImage(head) != "":
+		return domain.LargeBytes, domain.ErrImageTooLarge
+	}
+	return domain.LargeBytes, fmt.Errorf("%w: neither audio, an image nor a video", domain.ErrUnsupportedType)
+}
+
+// takeLarge takes the one place for an upload larger than domain.LargeBytes,
+// which the Intake holds until it is closed, or answers false when it is taken.
 func (s *Service) takeLarge(in *Intake) bool {
 	select {
 	case s.large <- struct{}{}:

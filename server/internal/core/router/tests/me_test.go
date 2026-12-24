@@ -134,14 +134,15 @@ const outOfOrder = `[{"event":"message.received","inApp":false,"email":false},` 
 	`{"event":"assignment.closing","inApp":true,"email":false},{"event":"attempt.flagged","inApp":true,"email":false},` +
 	`{"event":"attempt.submitted","inApp":true,"email":false},{"event":"practice.reminder","inApp":false,"email":true},{"event":"summary.weekly","inApp":true,"email":true}]`
 
-var theEightEvents = []string{"attempt.submitted", "attempt.flagged", "assignment.closing", "assignment.due_soon", "result.ready", "message.received", "summary.weekly", "practice.reminder"}
+var theEvents = []string{"attempt.submitted", "attempt.flagged", "assignment.closing", "assignment.opened", "assignment.due_soon", "result.ready",
+	"message.received", "session.changed", "content.shared", "summary.weekly", "practice.reminder"}
 
 var theMeTree = []struct{ method, path, body string }{
 	{http.MethodGet, "/me/notifications", ""},
 	{http.MethodPost, "/me/notifications/read", `{}`},
 	{http.MethodGet, "/me/summary", ""},
 	{http.MethodGet, "/me/notification-preferences", ""},
-	{http.MethodPut, "/me/notification-preferences", switches(theEightEvents...)},
+	{http.MethodPut, "/me/notification-preferences", switches(theEvents...)},
 	{http.MethodPatch, "/me/preferences", `{}`},
 	{http.MethodPut, "/me/avatar", ""},
 	{http.MethodDelete, "/me/avatar", ""},
@@ -159,15 +160,15 @@ func TestTheMeTreeRefusesWhatItsContractRefuses(t *testing.T) {
 		"an id that is not a uuid":     {http.MethodPost, "/me/notifications/read", `{"ids":["mine"]}`},
 		"a user id beside the ids":     {http.MethodPost, "/me/notifications/read", `{"userId":"` + teacherUser + `"}`},
 		"no body to mark with":         {http.MethodPost, "/me/notifications/read", ""},
-		"seven switches":               {http.MethodPut, "/me/notification-preferences", switches(theEightEvents[:7]...)},
-		"nine switches":                {http.MethodPut, "/me/notification-preferences", switches(append(slices.Clone(theEightEvents), "attempt.flagged")...)},
+		"no switch":                    {http.MethodPut, "/me/notification-preferences", `[]`},
+		"more switches than there are": {http.MethodPut, "/me/notification-preferences", switches(append(slices.Clone(theEvents), "attempt.flagged")...)},
 		"an event that is not a switch": {http.MethodPut, "/me/notification-preferences",
 			switches("attempt.submitted", "attempt.flagged", "assignment.closing", "assignment.due_soon", "result.ready", "message.received", "summary.weekly", "class.joined")},
 		"a switch without its email half": {http.MethodPut, "/me/notification-preferences",
-			strings.Replace(switches(theEightEvents...), `"email":false,`, "", 1)},
+			strings.Replace(switches(theEvents...), `"email":false,`, "", 1)},
 		"a switch for somebody else": {http.MethodPut, "/me/notification-preferences",
-			strings.Replace(switches(theEightEvents...), `"email":false,`, `"email":false,"userId":"`+teacherUser+`",`, 1)},
-		"switches that are not a list": {http.MethodPut, "/me/notification-preferences", `{"items":` + switches(theEightEvents...) + `}`},
+			strings.Replace(switches(theEvents...), `"email":false,`, `"email":false,"userId":"`+teacherUser+`",`, 1)},
+		"switches that are not a list": {http.MethodPut, "/me/notification-preferences", `{"items":` + switches(theEvents...) + `}`},
 		"a repeated switch": {http.MethodPut, "/me/notification-preferences",
 			switches("attempt.submitted", "attempt.flagged", "assignment.closing", "assignment.due_soon", "result.ready", "message.received", "summary.weekly", "attempt.submitted")},
 	} {
@@ -203,7 +204,7 @@ func TestARepeatedSwitchIsRefusedInWordsByTheHandler(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
 		t.Fatal(err)
 	}
-	const sentence = "Mỗi loại thông báo phải xuất hiện đúng một lần."
+	const sentence = "Mỗi loại thông báo chỉ được xuất hiện một lần."
 	if rec.Code != http.StatusBadRequest || envelope.Error.Message != sentence || envelope.Error.Details["event"] != sentence {
 		t.Errorf("answered %d %+v, want 400 and %q for the event", rec.Code, envelope.Error, sentence)
 	}
@@ -224,7 +225,7 @@ func TestTheMeTreeServesEverySignedInRoleItsOwnRows(t *testing.T) {
 			"marking everything":    {http.MethodPost, "/me/notifications/read", `{}`, http.StatusNoContent, "MarkAllRead"},
 			"the summary":           {http.MethodGet, "/me/summary", "", http.StatusOK, "Unread"},
 			"reading the switches":  {http.MethodGet, "/me/notification-preferences", "", http.StatusOK, "Preferences"},
-			"saving the switches":   {http.MethodPut, "/me/notification-preferences", switches(theEightEvents...), http.StatusOK, "SavePreferences"},
+			"saving the switches":   {http.MethodPut, "/me/notification-preferences", switches(theEvents...), http.StatusOK, "SavePreferences"},
 			"switches out of order": {http.MethodPut, "/me/notification-preferences", outOfOrder, http.StatusOK, "SavePreferences"},
 		} {
 			store := &meStore{}
@@ -271,7 +272,7 @@ func TestTheMeTreeServesEverySignedInRoleItsOwnRows(t *testing.T) {
 					want = notificationsdomain.Student.Keep(want)
 				}
 				if !slices.Equal(store.saved, want) {
-					t.Errorf("the store was handed %+v as %s, want the eight in the switches' order with their own values, a student's email equal to the app (DG-82)", store.saved, user)
+					t.Errorf("the store was handed %+v as %s, want those given in the switches' order with their own values, a student's email equal to the app (DG-82)", store.saved, user)
 				}
 			}
 		}
@@ -288,10 +289,10 @@ func TestTheSummaryAndTheSwitchesAnswerTheContractsBodies(t *testing.T) {
 	if err := json.Unmarshal(sendAs(t, h, issuer, http.MethodGet, "/me/notification-preferences", studentUser, "").Body.Bytes(), &defaults); err != nil {
 		t.Fatal(err)
 	}
-	if len(defaults) != 8 {
-		t.Fatalf("%d switches, want eight", len(defaults))
+	if len(defaults) != len(theEvents) {
+		t.Fatalf("%d switches, want %d", len(defaults), len(theEvents))
 	}
-	for i, event := range theEightEvents {
+	for i, event := range theEvents {
 		on := event != "summary.weekly"
 		if defaults[i]["event"] != event || defaults[i]["inApp"] != on || defaults[i]["email"] != on {
 			t.Errorf("a student's switch %d is %v, want %s with both channels %v", i, defaults[i], event, on)
