@@ -106,6 +106,11 @@ What is here:
   and Ngô Thu Trang (Can use) and the first course with him (Can edit). The videos and the
   recordings are rows without an object, as 08's. It relies on 06, 08, 09 and 15, and adds no
   account, class or member.
+- `17-dev-leads.sql` — consultation requests from the landing site (R11, T-R11.15) for
+  `/admin/leads`: twenty-three over eleven weeks, more than two pages of ten, in every status, with
+  every interest, answer and time to call, in both languages; one with all five interests, one
+  with none, the longest name and note the product takes, and one number that asked twice. The
+  numbers are made up. It relies on 01 and 09, and adds no account.
 - `99-assert.sql` — runs last and refuses the seed if the rows above break a
   rule `publish` would have enforced, or if a user, class or owned row lacks
   the column R2's access model reads. The seed writes frozen version rows
@@ -137,6 +142,8 @@ What is here:
   Since R10 it checks that 16's lists and courses are the decks', that every lesson was done in
   its order by a student of a class that has the course, that each test lesson is given to both
   classes, that word reviews fall on days of practice, and the words Gia Bảo knows.
+  Since R11 it checks that 17 fills more than two pages, that every value the list filters by is
+  there, and that a request is handled by someone exactly when it is no longer new.
 
 ## Logins
 
