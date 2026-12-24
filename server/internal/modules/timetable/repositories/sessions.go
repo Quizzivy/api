@@ -167,29 +167,43 @@ func (p *Postgres) Create(ctx context.Context, scope access.Scope, classID strin
 		if err != nil {
 			return err
 		}
-		if series != nil {
-			series.ClassID, series.ClassName = classID, c.name
-			s, err := insertSeries(ctx, tx, *series, by)
-			if err != nil {
-				return err
-			}
-			out.Series = &s
-			return record(ctx, tx, "session.created", entitySeries, s.ID, by, seriesFacts(s))
+		if out, err = insertNew(ctx, tx, domain.Row{ClassID: classID, ClassName: c.name}, series, oneOff, by); err != nil {
+			return err
 		}
-		r := domain.Row{ClassID: classID, ClassName: c.name, StartsAt: oneOff.StartsAt, DurationMinutes: oneOff.DurationMinutes, Room: oneOff.Room}
-		if err := tx.QueryRow(ctx, `
-			INSERT INTO app.class_sessions (class_id, starts_at, duration_minutes, room, created_by)
-			VALUES ($1::uuid, $2, $3, $4, $5::uuid) RETURNING id::text`,
-			classID, r.StartsAt, r.DurationMinutes, r.Room, opt.String(by.ActorID)).Scan(&r.ID); err != nil {
-			return fmt.Errorf("timetable: insert session: %w", err)
+		if out.NoticeID, err = tell(ctx, tx, classID, out.Move(by), by); err != nil {
+			return err
 		}
-		out.Row = &r
-		return record(ctx, tx, "session.created", entitySession, r.ID, by, oneOffFactsOf(r))
+		if out.Series != nil {
+			return record(ctx, tx, "session.created", entitySeries, out.Series.ID, by, seriesFacts(*out.Series))
+		}
+		return record(ctx, tx, "session.created", entitySession, out.Row.ID, by, oneOffFactsOf(*out.Row))
 	})
 	if err != nil {
 		return domain.Created{}, err
 	}
 	return out, nil
+}
+
+// insertNew stores series, or else oneOff, for the class that in names.
+func insertNew(ctx context.Context, tx pgx.Tx, in domain.Row, series *domain.Series, oneOff *domain.NewOneOff, by domain.Writer) (domain.Created, error) {
+	if series != nil {
+		series.ClassID, series.ClassName = in.ClassID, in.ClassName
+		s, err := insertSeries(ctx, tx, *series, by)
+		return domain.Created{Series: &s}, err
+	}
+	in.StartsAt, in.DurationMinutes, in.Room, in.Note = oneOff.StartsAt, oneOff.DurationMinutes, oneOff.Room, oneOff.Note
+	r, err := insertOneOff(ctx, tx, in, by)
+	return domain.Created{Row: &r}, err
+}
+
+func insertOneOff(ctx context.Context, tx pgx.Tx, r domain.Row, by domain.Writer) (domain.Row, error) {
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO app.class_sessions (class_id, starts_at, duration_minutes, room, note, created_by)
+		VALUES ($1::uuid, $2, $3, $4, $5, $6::uuid) RETURNING id::text`,
+		r.ClassID, r.StartsAt, r.DurationMinutes, r.Room, r.Note, opt.String(by.ActorID)).Scan(&r.ID); err != nil {
+		return domain.Row{}, fmt.Errorf("timetable: insert session: %w", err)
+	}
+	return r, nil
 }
 
 func insertSeries(ctx context.Context, tx pgx.Tx, s domain.Series, by domain.Writer) (domain.Series, error) {
@@ -205,8 +219,8 @@ func insertSeries(ctx context.Context, tx pgx.Tx, s domain.Series, by domain.Wri
 
 // EditSession writes the edit change makes of the session under its class's
 // lock, and its series' for an occurrence.
-func (p *Postgres) EditSession(ctx context.Context, scope access.Scope, id domain.SessionID, change func(domain.Found) (domain.Edit, error), by domain.Writer) (domain.Found, error) {
-	var out domain.Found
+func (p *Postgres) EditSession(ctx context.Context, scope access.Scope, id domain.SessionID, change func(domain.Found) (domain.Edit, error), by domain.Writer) (domain.Edited, error) {
+	var out domain.Edited
 	err := p.InTx(ctx, "timetable: edit session", func(tx pgx.Tx) error {
 		f, err := lockSession(ctx, tx, scope, id)
 		if err != nil {
@@ -216,7 +230,7 @@ func (p *Postgres) EditSession(ctx context.Context, scope access.Scope, id domai
 		if err != nil {
 			return err
 		}
-		out = f
+		out.Found = f
 		if !edit.Changed || (!edit.Store && f.Row == nil) {
 			return nil
 		}
@@ -224,7 +238,10 @@ func (p *Postgres) EditSession(ctx context.Context, scope access.Scope, id domai
 		if err != nil {
 			return err
 		}
-		out.Row = editedRow(f, edit, rowID)
+		out.Found.Row = editedRow(f, edit, rowID)
+		if out.NoticeID, err = tell(ctx, tx, f.ClassID(), f.Moved(edit), by); err != nil {
+			return err
+		}
 		action := "session.updated"
 		if edit.Cancelled {
 			action = "session.cancelled"
@@ -232,7 +249,7 @@ func (p *Postgres) EditSession(ctx context.Context, scope access.Scope, id domai
 		return record(ctx, tx, action, entitySession, rowID, by, editFactsOf(f, edit))
 	})
 	if err != nil {
-		return domain.Found{}, err
+		return domain.Edited{}, err
 	}
 	return out, nil
 }
@@ -303,13 +320,8 @@ type editFacts struct {
 }
 
 func editFactsOf(f domain.Found, edit domain.Edit) editFacts {
-	from, classID := f.Fields(), ""
-	if f.Series != nil {
-		classID = f.Series.ClassID
-	} else {
-		classID = f.Row.ClassID
-	}
-	out := editFacts{SessionID: f.ID.String(), ClassID: classID, Fields: edit.Names, From: map[string]any{}, To: map[string]any{}}
+	from := f.Fields()
+	out := editFacts{SessionID: f.ID.String(), ClassID: f.ClassID(), Fields: edit.Names, From: map[string]any{}, To: map[string]any{}}
 	for _, name := range edit.Names {
 		switch name {
 		case "startsAt":
@@ -326,8 +338,9 @@ func editFactsOf(f domain.Found, edit domain.Edit) editFacts {
 }
 
 // DeleteOneOff removes a one-off under its class's lock.
-func (p *Postgres) DeleteOneOff(ctx context.Context, scope access.Scope, id domain.SessionID, by domain.Writer) error {
-	return p.InTx(ctx, "timetable: delete session", func(tx pgx.Tx) error {
+func (p *Postgres) DeleteOneOff(ctx context.Context, scope access.Scope, id domain.SessionID, by domain.Writer) (string, error) {
+	var noticeID string
+	err := p.InTx(ctx, "timetable: delete session", func(tx pgx.Tx) error {
 		f, err := lockSession(ctx, tx, scope, id)
 		if err != nil {
 			return err
@@ -344,6 +357,13 @@ func (p *Postgres) DeleteOneOff(ctx context.Context, scope access.Scope, id doma
 			}
 			return fmt.Errorf("timetable: delete session %s: %w", id, err)
 		}
+		if noticeID, err = tell(ctx, tx, f.ClassID(), f.Deleted(), by); err != nil {
+			return err
+		}
 		return record(ctx, tx, "session.deleted", entitySession, f.Row.ID, by, oneOffFactsOf(*f.Row))
 	})
+	if err != nil {
+		return "", err
+	}
+	return noticeID, nil
 }

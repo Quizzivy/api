@@ -1,7 +1,9 @@
 package email
 
 import (
+	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -21,9 +23,12 @@ const (
 	ResultReady         Template = "result_ready"
 	ContentShared       Template = "content_shared"
 	ClassTeacherChanged Template = "class_teacher_changed"
+	SessionChanged      Template = "session_changed"
 	SubmissionsDigest   Template = "submissions_digest"
 	MessageReceived     Template = "message_received"
 	WeeklySummary       Template = "weekly_summary"
+	// SessionChangedByColleague is SessionChanged for the class's own teacher.
+	SessionChangedByColleague Template = "session_changed_by_colleague"
 	// The AI assistant's three (T-R7.23), which no switch governs.
 	AIAllowanceWarning     Template = "ai_allowance_warning"
 	AICreditRequest        Template = "ai_credit_request"
@@ -144,6 +149,61 @@ type ClassTeacherChangedParams struct {
 	FullName    string `json:"fullName,omitempty"`
 	ClassName   string `json:"className,omitempty"`
 	TeacherName string `json:"teacherName,omitempty"`
+}
+
+// SessionNotice is what an email says of the changes to one class's sessions
+// (T-V11.4): the class, who made them, how many there are and the first of them,
+// by when each session meets, and Day, the date of the first in the recipient's
+// own zone as 00:00 UTC, whose week the link opens. The times are written in the
+// centre's zone, as in every email: a weekly session keeps its time there. All
+// of it is read when the email is sent, so that it tells how the sessions then
+// stand.
+type SessionNotice struct {
+	FullName    string        `json:"fullName,omitempty"`
+	ClassName   string        `json:"className,omitempty"`
+	TeacherName string        `json:"teacherName,omitempty"`
+	Count       int           `json:"count,omitempty"`
+	Changes     []SessionLine `json:"changes,omitempty"`
+	Day         time.Time     `json:"day,omitzero"`
+}
+
+// More is how many changes the email leaves out.
+func (n SessionNotice) More() int { return n.Count - len(n.Changes) }
+
+// SessionLine is one change, in the words of the contract's SessionChange.
+type SessionLine struct {
+	Change           string     `json:"change"`
+	StartsAt         time.Time  `json:"startsAt"`
+	DurationMinutes  int        `json:"durationMinutes"`
+	Room             *string    `json:"room,omitempty"`
+	PreviousStartsAt time.Time  `json:"previousStartsAt,omitzero"`
+	PreviousRoom     *string    `json:"previousRoom,omitempty"`
+	Fields           []string   `json:"fields,omitempty"`
+	LastDate         *time.Time `json:"lastDate,omitempty"`
+	Note             *string    `json:"note,omitempty"`
+}
+
+// In is l with its times in zone, for a template that names their weekday.
+func (l SessionLine) In(zone *time.Location) SessionLine {
+	l.StartsAt, l.PreviousStartsAt = l.StartsAt.In(zone), l.PreviousStartsAt.In(zone)
+	return l
+}
+
+// Altered reports whether an edit altered field, as the contract names it.
+func (l SessionLine) Altered(field string) bool { return slices.Contains(l.Fields, field) }
+
+// SessionChangedParams tell a student that a teacher cancelled, moved, added or
+// restored sessions of their class. The outbox holds NoticeID.
+type SessionChangedParams struct {
+	NoticeID string `json:"noticeId"`
+	SessionNotice
+}
+
+// SessionChangedByColleagueParams tell a class's teacher that somebody else
+// changed its sessions. The outbox holds NoticeID.
+type SessionChangedByColleagueParams struct {
+	NoticeID string `json:"noticeId"`
+	SessionNotice
 }
 
 // SubmissionsDigestParams tell a teacher how many papers were handed in on an
@@ -288,6 +348,10 @@ func (ContentSharedParams) Template() Template { return ContentShared }
 
 func (ClassTeacherChangedParams) Template() Template { return ClassTeacherChanged }
 
+func (SessionChangedParams) Template() Template { return SessionChanged }
+
+func (SessionChangedByColleagueParams) Template() Template { return SessionChangedByColleague }
+
 func (SubmissionsDigestParams) Template() Template { return SubmissionsDigest }
 
 func (MessageReceivedParams) Template() Template { return MessageReceived }
@@ -339,6 +403,15 @@ func teacherChangedLink(appURL string, p Params, _ string) string {
 	return appURL + "/teacher/classes/" + url.PathEscape(c.ClassID)
 }
 
+func weekLink(appURL string, p Params, _ string) string {
+	return appURL + "/week?start=" + p.(SessionChangedParams).Day.Format(time.DateOnly)
+}
+
+func calendarLink(appURL string, p Params, _ string) string {
+	year, week := p.(SessionChangedByColleagueParams).Day.ISOWeek()
+	return appURL + fmt.Sprintf("/teacher/calendar?week=%04d-W%02d", year, week)
+}
+
 func fixedLink(path string) func(string, Params, string) string {
 	return func(appURL string, _ Params, _ string) string { return appURL + path }
 }
@@ -362,6 +435,9 @@ var noticeDefinitions = map[Template]definition{
 		link: fixedLink("/teacher/shared-with-me")},
 	ClassTeacherChanged: {staff: true, prepared: true, event: "class.teacher_changed", decode: decoder[ClassTeacherChangedParams](),
 		link: teacherChangedLink},
+	SessionChanged: {prepared: true, event: "session.changed", decode: decoder[SessionChangedParams](), link: weekLink},
+	SessionChangedByColleague: {staff: true, prepared: true, event: "session.changed_by_colleague", decode: decoder[SessionChangedByColleagueParams](),
+		link: calendarLink},
 	SubmissionsDigest: {staff: true, prepared: true, event: "attempt.submitted", decode: decoder[SubmissionsDigestParams](),
 		link: idPath("/teacher/assignments/", func(p Params) string { return p.(SubmissionsDigestParams).AssignmentID })},
 	MessageReceived: {prepared: true, event: "message.received", decode: decoder[MessageReceivedParams](), link: messageLink},
@@ -379,7 +455,7 @@ var noticeDefinitions = map[Template]definition{
 // answers them.
 var noticeTemplates = []Template{
 	AttemptFlagged, AssignmentExtended, AssignmentOpened, AssignmentDueSoon, AssignmentClosing, ResultReady,
-	ContentShared, ClassTeacherChanged, SubmissionsDigest, MessageReceived, WeeklySummary,
+	ContentShared, ClassTeacherChanged, SessionChanged, SessionChangedByColleague, SubmissionsDigest, MessageReceived, WeeklySummary,
 	AIAllowanceWarning, AICreditRequest, AICreditRequestDecided,
 }
 

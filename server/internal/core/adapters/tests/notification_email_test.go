@@ -9,6 +9,7 @@ import (
 
 	"quizzivy/internal/core/adapters"
 	notificationsdomain "quizzivy/internal/modules/notifications/domain"
+	timetabledomain "quizzivy/internal/modules/timetable/domain"
 	"quizzivy/internal/platform/email"
 )
 
@@ -89,6 +90,8 @@ func TestAnEmailFollowsTheSwitchThatSaysItDoes(t *testing.T) {
 	}{
 		{email.ContentSharedParams{ResourceID: thing}, notificationsdomain.EventContentShared},
 		{email.ClassTeacherChangedParams{ClassID: thing}, notificationsdomain.EventContentShared},
+		{email.SessionChangedByColleagueParams{NoticeID: thing}, notificationsdomain.EventContentShared},
+		{email.SessionChangedParams{NoticeID: thing}, notificationsdomain.EventSessionChanged},
 		{email.AssignmentOpenedParams{AssignmentID: thing}, notificationsdomain.EventAssignmentOpened},
 		{email.AssignmentExtendedParams{AssignmentID: thing}, notificationsdomain.EventAssignmentOpened},
 		{email.AssignmentDueSoonParams{AssignmentID: thing}, notificationsdomain.EventAssignmentDueSoon},
@@ -126,12 +129,15 @@ func TestEveryNotificationEmailHasAPreparerAndTheModulesName(t *testing.T) {
 	module := []string{
 		string(notificationsdomain.EmailAttemptFlagged), string(notificationsdomain.EmailAssignmentExtended), string(notificationsdomain.EmailAssignmentOpened), string(notificationsdomain.EmailAssignmentDueSoon),
 		string(notificationsdomain.EmailAssignmentClosing), string(notificationsdomain.EmailResultReady), string(notificationsdomain.EmailContentShared),
-		string(notificationsdomain.EmailClassTeacherChanged), string(notificationsdomain.EmailSubmissionsDigest), string(notificationsdomain.EmailMessageReceived),
+		string(notificationsdomain.EmailClassTeacherChanged), string(notificationsdomain.EmailSessionChanged), string(notificationsdomain.EmailSessionByColleague), string(notificationsdomain.EmailSubmissionsDigest), string(notificationsdomain.EmailMessageReceived),
 		string(notificationsdomain.EmailWeeklySummary), string(notificationsdomain.EmailAIAllowanceWarning),
 		string(notificationsdomain.EmailAICreditRequest), string(notificationsdomain.EmailAICreditRequestDecided),
 	}
 	if !slices.Equal(prepared, module) {
 		t.Errorf("the platform's notification emails are %v, the module's %v", prepared, module)
+	}
+	if notificationsdomain.SessionsEmailDelay != timetabledomain.NoticeWindow {
+		t.Errorf("the email about a class's sessions waits %v, and they join its notice for %v", notificationsdomain.SessionsEmailDelay, timetabledomain.NoticeWindow)
 	}
 	if email.DigestBucket != notificationsdomain.SubmittedBucket {
 		t.Errorf("the digest's bucket is %v, the in-app item's %v", email.DigestBucket, notificationsdomain.SubmittedBucket)

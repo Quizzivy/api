@@ -19,11 +19,14 @@ import (
 // end, else to the last day of the term that holds its date, else until it is
 // stopped; the room defaults to the class's own. A draft out of bounds fails
 // with a *validation.Error naming the field, an archived class with
-// domain.ErrClassArchived once it is found. One session.created audit row.
+// domain.ErrClassArchived once it is found. One session.created audit row. With
+// Notify the class is told, with Note, which a one-off keeps.
 type CreateSession struct {
 	Actor   actor.Actor
 	ClassID string
 	Draft   domain.Draft
+	Note    *string
+	Notify  bool
 }
 
 type CreateSessionHandler struct {
@@ -39,6 +42,7 @@ func (h CreateSessionHandler) Handle(ctx context.Context, cmd CreateSession) (do
 	draft := cmd.Draft
 	var c content.Composer
 	draft.Room.Value = domain.Text(&c, "room", draft.Room.Value, domain.MaxRoom)
+	note := domain.Text(&c, "note", cmd.Note, domain.MaxNote)
 	if err := c.Err(); err != nil {
 		return domain.Session{}, err
 	}
@@ -60,11 +64,12 @@ func (h CreateSessionHandler) Handle(ctx context.Context, cmd CreateSession) (do
 			s := draft.Series(cmd.ClassID, zone, termEnd, room)
 			return &s, nil, nil
 		}
-		return nil, &domain.NewOneOff{StartsAt: draft.Start.On(draft.Date, loc), DurationMinutes: draft.DurationMinutes, Room: room}, nil
-	}, h.WriterOf(cmd.Actor))
+		return nil, &domain.NewOneOff{StartsAt: draft.Start.On(draft.Date, loc), DurationMinutes: draft.DurationMinutes, Room: room, Note: note}, nil
+	}, h.WriterOf(cmd.Actor, domain.Telling{Notify: cmd.Notify, Note: note}))
 	if err != nil {
 		return domain.Session{}, err
 	}
+	h.TellClass(ctx, created.NoticeID)
 	manager := domain.OccurrenceManager{Viewer: loc}
 	if created.Series != nil {
 		return manager.Occurrence(*created.Series, nil, draft.Date), nil

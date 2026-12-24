@@ -61,6 +61,9 @@ func (p *Postgres) EditSeries(ctx context.Context, scope access.Scope, seriesID 
 		if out.Dropped, err = dropRows(ctx, tx, s, split.From); err != nil {
 			return err
 		}
+		if out.NoticeID, err = tell(ctx, tx, s.ClassID, s.Moved(split, out.Series, by), by); err != nil {
+			return err
+		}
 		return record(ctx, tx, "session_series.updated", entitySeries, s.ID, by, splitFactsOf(split, out))
 	})
 	if err != nil {
@@ -119,8 +122,8 @@ type endFacts struct {
 
 // EndSeries stores the ending plan makes of the series under its class's and
 // its own lock.
-func (p *Postgres) EndSeries(ctx context.Context, scope access.Scope, seriesID string, plan func(domain.Series) (domain.Ending, error), by domain.Writer) (*domain.Series, error) {
-	var out *domain.Series
+func (p *Postgres) EndSeries(ctx context.Context, scope access.Scope, seriesID string, plan func(domain.Series) (domain.Ending, error), by domain.Writer) (domain.Ended, error) {
+	var out domain.Ended
 	err := p.InTx(ctx, "timetable: end series", func(tx pgx.Tx) error {
 		s, err := lockSeries(ctx, tx, scope, seriesID, forUpdate)
 		if err != nil {
@@ -137,32 +140,40 @@ func (p *Postgres) EndSeries(ctx context.Context, scope access.Scope, seriesID s
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return domain.Ended{}, err
 	}
 	return out, nil
 }
 
-func storeEnding(ctx context.Context, tx pgx.Tx, s domain.Series, end domain.Ending, by domain.Writer) (*domain.Series, error) {
+func storeEnding(ctx context.Context, tx pgx.Tx, s domain.Series, end domain.Ending, by domain.Writer) (domain.Ended, error) {
 	facts := endFacts{SeriesID: s.ID, ClassID: s.ClassID, LastDate: day(end.LastDate), EndsOn: optDay(s.EndsOn), Removed: end.Remove}
 	var err error
 	if end.Remove {
 		if facts.DroppedChanges, err = removeSeries(ctx, tx, s); err != nil {
-			return nil, err
+			return domain.Ended{}, err
 		}
-		return nil, record(ctx, tx, "session_series.ended", entitySeries, s.ID, by, facts)
+		noticeID, err := tell(ctx, tx, s.ClassID, s.Ended(end, by), by)
+		if err != nil {
+			return domain.Ended{}, err
+		}
+		return domain.Ended{NoticeID: noticeID}, record(ctx, tx, "session_series.ended", entitySeries, s.ID, by, facts)
 	}
 	if facts.DroppedChanges, err = dropRows(ctx, tx, s, end.LastDate.AddDate(0, 0, 1)); err != nil {
-		return nil, err
+		return domain.Ended{}, err
 	}
 	ended := s
 	ended.EndsOn = &end.LastDate
 	if facts.DroppedChanges == 0 && s.EndsOn != nil && s.EndsOn.Equal(end.LastDate) {
-		return &ended, nil
+		return domain.Ended{Series: &ended}, nil
 	}
 	if _, err := tx.Exec(ctx, `UPDATE app.class_session_series SET ends_on = $2::date WHERE id = $1::uuid`, s.ID, day(end.LastDate)); err != nil {
-		return nil, fmt.Errorf("timetable: end series %s: %w", s.ID, err)
+		return domain.Ended{}, fmt.Errorf("timetable: end series %s: %w", s.ID, err)
 	}
-	return &ended, record(ctx, tx, "session_series.ended", entitySeries, s.ID, by, facts)
+	noticeID, err := tell(ctx, tx, s.ClassID, s.Ended(end, by), by)
+	if err != nil {
+		return domain.Ended{}, err
+	}
+	return domain.Ended{Series: &ended, NoticeID: noticeID}, record(ctx, tx, "session_series.ended", entitySeries, s.ID, by, facts)
 }
 
 func refuseAttendanceAfter(ctx context.Context, tx pgx.Tx, s domain.Series, end domain.Ending) error {

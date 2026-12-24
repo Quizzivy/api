@@ -12,10 +12,12 @@ import (
 // DeleteSession removes the one-off SessionID for Actor. An occurrence of a
 // series fails with domain.ErrInSeries (it is cancelled instead), and a
 // session with attendance with domain.ErrHasAttendance; nothing is removed.
-// One session.deleted audit row.
+// One session.deleted audit row. With Notify the class is told that it is
+// cancelled.
 type DeleteSession struct {
 	Actor     actor.Actor
 	SessionID string
+	Notify    bool
 }
 
 type DeleteSessionHandler struct {
@@ -27,5 +29,10 @@ func (h DeleteSessionHandler) Handle(ctx context.Context, cmd DeleteSession) (cq
 	if err != nil {
 		return cqrs.Nothing{}, err
 	}
-	return cqrs.Nothing{}, h.Repo.DeleteOneOff(ctx, cmd.Actor.Scope, id, h.WriterOf(cmd.Actor))
+	noticeID, err := h.Repo.DeleteOneOff(ctx, cmd.Actor.Scope, id, h.WriterOf(cmd.Actor, domain.Telling{Notify: cmd.Notify}))
+	if err != nil {
+		return cqrs.Nothing{}, err
+	}
+	h.TellClass(ctx, noticeID)
+	return cqrs.Nothing{}, nil
 }

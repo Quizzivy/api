@@ -17,7 +17,8 @@ import (
 // the email is no longer true: the paper was voided or unflagged, the
 // assignment closed, was begun or was handed in, the reminder waited past its
 // place, the result is no longer shown, the
-// grant was revoked, the class changed hands again, no paper came in, the
+// grant was revoked, the class changed hands again, its sessions are as they
+// were or are over, no paper came in, the
 // thread was read, the teacher is no longer past the warning share, the
 // request was decided or its manager lost ai.credits.manage, or the
 // recipient no longer reaches what it names.
@@ -31,6 +32,8 @@ type NotificationFacts interface {
 	Ready(ctx context.Context, userID string, p email.ResultReadyParams, now time.Time) (email.ResultReadyParams, bool, error)
 	Shared(ctx context.Context, userID string, p email.ContentSharedParams, now time.Time) (email.ContentSharedParams, bool, error)
 	TeacherChanged(ctx context.Context, userID string, p email.ClassTeacherChangedParams, now time.Time) (email.ClassTeacherChangedParams, bool, error)
+	Sessions(ctx context.Context, userID string, p email.SessionChangedParams, now time.Time) (email.SessionChangedParams, bool, error)
+	ColleagueSessions(ctx context.Context, userID string, p email.SessionChangedByColleagueParams, now time.Time) (email.SessionChangedByColleagueParams, bool, error)
 	Digest(ctx context.Context, userID string, p email.SubmissionsDigestParams, now time.Time) (email.SubmissionsDigestParams, bool, error)
 	Message(ctx context.Context, userID string, p email.MessageReceivedParams, now time.Time) (email.MessageReceivedParams, bool, error)
 	AllowanceWarning(ctx context.Context, userID string, p email.AIAllowanceWarningParams, now time.Time) (email.AIAllowanceWarningParams, bool, error)
@@ -80,6 +83,16 @@ func NotificationPreparers(facts NotificationFacts, sends func(event string) boo
 			func(p email.ContentSharedParams, name string) email.ContentSharedParams { p.FullName = name; return p }),
 		email.ClassTeacherChanged: notificationPreparer(facts, sends, sw(notificationsdomain.EventContentShared), facts.TeacherChanged,
 			func(p email.ClassTeacherChangedParams, name string) email.ClassTeacherChangedParams {
+				p.FullName = name
+				return p
+			}),
+		email.SessionChanged: notificationPreparer(facts, sends, sw(notificationsdomain.EventSessionChanged), facts.Sessions,
+			func(p email.SessionChangedParams, name string) email.SessionChangedParams {
+				p.FullName = name
+				return p
+			}),
+		email.SessionChangedByColleague: notificationPreparer(facts, sends, sw(notificationsdomain.EventContentShared), facts.ColleagueSessions,
+			func(p email.SessionChangedByColleagueParams, name string) email.SessionChangedByColleagueParams {
 				p.FullName = name
 				return p
 			}),

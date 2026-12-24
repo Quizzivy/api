@@ -214,7 +214,8 @@ var files embed.FS
 
 // Renderer renders the embedded templates. Each file defines "subject",
 // "text" and "html": the first two are executed as text/template and the
-// last as html/template, all with missingkey=error.
+// last as html/template, all with missingkey=error. templates/shared holds, for
+// each locale, what more than one of them says.
 type Renderer struct {
 	pairs map[string]pair
 }
@@ -241,6 +242,11 @@ func parseTemplate(locale string, t Template) (pair, error) {
 	if err != nil {
 		return pair{}, fmt.Errorf("email template %s: %w", name, err)
 	}
+	shared, err := files.ReadFile("templates/shared/" + locale + ".tmpl")
+	if err != nil {
+		return pair{}, fmt.Errorf("email template %s: %w", name, err)
+	}
+	src = append(src, shared...)
 	text, err := texttemplate.New(name).Option("missingkey=error").Parse(string(src))
 	if err != nil {
 		return pair{}, fmt.Errorf("email template %s: %w", name, err)

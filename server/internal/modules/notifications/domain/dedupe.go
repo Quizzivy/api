@@ -59,6 +59,19 @@ func FlaggedAgainBucket(key string) (string, bool) {
 	return bucket, ok && bucket != ""
 }
 
+// SessionsKey is the dedupe key of what one notice tells its reader about their
+// class's sessions: the changes that join the notice bring the item up to date.
+func SessionsKey(noticeID string) string {
+	return "sessions:" + noticeID
+}
+
+// SessionsOf is the notice a SessionsKey names, and false for a key that is not
+// one.
+func SessionsOf(key string) (string, bool) {
+	id, ok := strings.CutPrefix(key, "sessions:")
+	return id, ok && id != ""
+}
+
 // JoinedKey is the dedupe key of one student joining one class.
 func JoinedKey(classID, studentID string) string {
 	return "joined:" + classID + ":" + studentID

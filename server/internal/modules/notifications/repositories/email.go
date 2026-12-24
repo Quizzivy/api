@@ -138,6 +138,10 @@ func paramsOf(e domain.Email) (email.Params, error) {
 		return email.ContentSharedParams{Kind: ids.ContentKind, ResourceID: ids.ResourceID}, nil
 	case domain.EmailClassTeacherChanged:
 		return email.ClassTeacherChangedParams{ClassID: ids.ClassID, Previous: ids.Previous}, nil
+	case domain.EmailSessionChanged:
+		return email.SessionChangedParams{NoticeID: ids.NoticeID}, nil
+	case domain.EmailSessionByColleague:
+		return email.SessionChangedByColleagueParams{NoticeID: ids.NoticeID}, nil
 	case domain.EmailSubmissionsDigest:
 		return email.SubmissionsDigestParams{AssignmentID: ids.AssignmentID, From: ids.From, AttemptIDs: []string{ids.AttemptID}}, nil
 	case domain.EmailMessageReceived:

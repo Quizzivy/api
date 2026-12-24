@@ -24,6 +24,7 @@ const (
 	someThread     = "0192a7c0-0000-7000-8000-000000000016"
 	someTest       = "0192a7c0-0000-7000-8000-000000000017"
 	someRequest    = "0192a7c0-0000-7000-8000-000000000018"
+	someNotice     = "0192a7c0-0000-7000-8000-000000000019"
 )
 
 var november = time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
@@ -36,20 +37,44 @@ const studentURL = "https://my.quizzivy.com"
 // noticeLinks is the page each notification email's fixture links to, on the
 // host the dispatcher sends it from.
 var noticeLinks = map[email.Template]string{
-	email.AttemptFlagged:         "/teacher/attempts/" + someAttempt,
-	email.AssignmentExtended:     "/assignments/" + someAssignment,
-	email.AssignmentOpened:       "/assignments/" + someAssignment,
-	email.AssignmentDueSoon:      "/assignments/" + someAssignment,
-	email.AssignmentClosing:      "/teacher/assignments/" + someAssignment,
-	email.ResultReady:            "/attempts/" + someAttempt + "/result",
-	email.ContentShared:          "/teacher/shared-with-me",
-	email.ClassTeacherChanged:    "/teacher/classes/" + someClass,
-	email.SubmissionsDigest:      "/teacher/assignments/" + someAssignment,
-	email.MessageReceived:        "/teacher/messages/student/" + someStudent,
-	email.WeeklySummary:          "/teacher",
-	email.AIAllowanceWarning:     "/teacher/settings/ai",
-	email.AICreditRequest:        "/admin/ai",
-	email.AICreditRequestDecided: "/teacher/settings/ai",
+	email.AttemptFlagged:            "/teacher/attempts/" + someAttempt,
+	email.AssignmentExtended:        "/assignments/" + someAssignment,
+	email.AssignmentOpened:          "/assignments/" + someAssignment,
+	email.AssignmentDueSoon:         "/assignments/" + someAssignment,
+	email.AssignmentClosing:         "/teacher/assignments/" + someAssignment,
+	email.ResultReady:               "/attempts/" + someAttempt + "/result",
+	email.ContentShared:             "/teacher/shared-with-me",
+	email.ClassTeacherChanged:       "/teacher/classes/" + someClass,
+	email.SessionChanged:            "/week?start=2026-11-30",
+	email.SubmissionsDigest:         "/teacher/assignments/" + someAssignment,
+	email.MessageReceived:           "/teacher/messages/student/" + someStudent,
+	email.WeeklySummary:             "/teacher",
+	email.AIAllowanceWarning:        "/teacher/settings/ai",
+	email.SessionChangedByColleague: "/teacher/calendar?week=2026-W49",
+	email.AICreditRequest:           "/admin/ai",
+	email.AICreditRequestDecided:    "/teacher/settings/ai",
+}
+
+// sessions is a class's notice of the changes given, by when each meets.
+func sessions(name string, changes ...email.SessionLine) email.SessionNotice {
+	return email.SessionNotice{FullName: name, ClassName: "IELTS Foundation A", TeacherName: "Cô Thương", Count: len(changes), Changes: changes,
+		Day: time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)}
+}
+
+// session is one change at 11:00 UTC, 18:00 in Ho Chi Minh City, on a day of
+// November or December 2026.
+func session(change string, month time.Month, day int) email.SessionLine {
+	return email.SessionLine{Change: change, StartsAt: time.Date(2026, month, day, 11, 0, 0, 0, time.UTC), DurationMinutes: 90}
+}
+
+func moved(l email.SessionLine, from time.Time, fields ...string) email.SessionLine {
+	l.PreviousStartsAt, l.Fields = from, fields
+	return l
+}
+
+func in(room string, l email.SessionLine) email.SessionLine {
+	l.Room = &room
+	return l
 }
 
 // noticeFixture is tmpl's params as its Preparer fills them, for a recipient
@@ -73,6 +98,11 @@ func noticeFixture(t *testing.T, tmpl email.Template, name string) email.Params 
 		return email.ContentSharedParams{Kind: email.SharedTest, ResourceID: someTest, FullName: name, SharerName: "Nguyễn Thị Lan", Name: "Đề giữa kỳ", Access: email.SharedEdit}
 	case email.ClassTeacherChanged:
 		return email.ClassTeacherChangedParams{ClassID: someClass, FullName: name, ClassName: "IELTS Foundation A"}
+	case email.SessionChanged:
+		return email.SessionChangedParams{NoticeID: someNotice, SessionNotice: sessions(name,
+			moved(in("P.5", session("changed", time.December, 1)), time.Date(2026, 11, 30, 11, 0, 0, 0, time.UTC), "time"))}
+	case email.SessionChangedByColleague:
+		return email.SessionChangedByColleagueParams{NoticeID: someNotice, SessionNotice: sessions(name, session("cancelled", time.November, 30))}
 	case email.SubmissionsDigest:
 		return email.SubmissionsDigestParams{AssignmentID: someAssignment, From: time.Date(2026, 11, 20, 7, 0, 0, 0, time.UTC), FullName: name, Title: "Đề giữa kỳ", Count: 6, ToGrade: 2}
 	case email.MessageReceived:
@@ -105,11 +135,11 @@ func notices() []email.Template {
 // notification email is added without being Prepared (its row holds ids, so it
 // cannot render without its Preparer), or when the names NOTIFY_EMAIL_EVENTS
 // takes drift from the plan's: T-R7.13's ten, the AI assistant's three of
-// T-R7.23, and the opening of T-V11.5.
+// T-R7.23, the opening of T-V11.5 and the sessions of T-V11.4.
 func TestEveryNotificationEmailIsPreparedAndHasItsKillSwitch(t *testing.T) {
 	want := []email.Template{
 		email.AttemptFlagged, email.AssignmentExtended, email.AssignmentOpened, email.AssignmentDueSoon, email.AssignmentClosing, email.ResultReady,
-		email.ContentShared, email.ClassTeacherChanged, email.SubmissionsDigest, email.MessageReceived, email.WeeklySummary,
+		email.ContentShared, email.ClassTeacherChanged, email.SessionChanged, email.SessionChangedByColleague, email.SubmissionsDigest, email.MessageReceived, email.WeeklySummary,
 		email.AIAllowanceWarning, email.AICreditRequest, email.AICreditRequestDecided,
 	}
 	if got := notices(); !slices.Equal(got, want) {
@@ -117,7 +147,7 @@ func TestEveryNotificationEmailIsPreparedAndHasItsKillSwitch(t *testing.T) {
 	}
 	events := []string{
 		"attempt.flagged", "assignment.extended", "assignment.opened", "assignment.due_soon", "assignment.closing", "result.ready",
-		"content.shared", "class.teacher_changed", "attempt.submitted", "message.received", "summary.weekly",
+		"content.shared", "class.teacher_changed", "session.changed", "session.changed_by_colleague", "attempt.submitted", "message.received", "summary.weekly",
 		"ai.allowance_warning", "ai.credit_request", "ai.credit_request.decided",
 	}
 	if got := email.NotifyEvents(); !slices.Equal(got, events) {
@@ -269,6 +299,68 @@ func TestASharersMessageIsEscapedAndShownOnlyWhenWritten(t *testing.T) {
 	}
 }
 
+// everySessionChange is a notice of each thing a class is told, with every
+// field an edit alters, and two changes more than the email lists.
+func everySessionChange(name string) email.SessionNotice {
+	note, last, old := "Mang theo tai nghe.", time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC), "P.2"
+	monday := time.Date(2026, 11, 30, 11, 0, 0, 0, time.UTC)
+	added := in("P.3", session("added", time.November, 30))
+	added.Note = &note
+	everything := moved(in("P.5", session("changed", time.December, 2)), monday.AddDate(0, 0, 1).Add(-150*time.Minute), "time", "length", "room", "note")
+	everything.PreviousRoom, everything.Note, everything.DurationMinutes = &old, &note, 60
+	placed := moved(in("P.5", session("changed", time.December, 3)), monday.AddDate(0, 0, 3), "room")
+	placed.PreviousRoom = &old
+	noted := moved(session("changed", time.December, 4), monday.AddDate(0, 0, 4), "note")
+	noted.Note = &note
+	nowhere := moved(session("weekly_changed", time.December, 7), monday.AddDate(0, 0, 7), "length", "room")
+	nowhere.PreviousRoom = &old
+	ended := session("weekly_ended", time.December, 30)
+	ended.LastDate = &last
+	out := sessions(name, added, session("cancelled", time.December, 1), everything, placed, noted, in("P.3", session("restored", time.December, 5)),
+		in("P.3", session("weekly_added", time.December, 6)), nowhere, moved(session("weekly_changed", time.December, 8), monday.AddDate(0, 0, 7), "time"), ended)
+	out.Count += 2
+	return out
+}
+
+// TestASessionEmailNamesTheOneDateThatIsCancelled fails when the inbox's list
+// does not say which session is cancelled, in the reader's own zone, and when a
+// room or a note reaches the HTML part unescaped.
+func TestASessionEmailNamesTheOneDateThatIsCancelled(t *testing.T) {
+	r, err := email.NewRenderer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancelled := session("cancelled", time.November, 30)
+	note := "<b>Nghỉ lễ</b> & bù sau"
+	cancelled.Note = &note
+	for zone, want := range map[string][2]string{
+		"Asia/Ho_Chi_Minh":    {"Huỷ buổi học lớp IELTS Foundation A thứ Hai 30/11/2026, 18:00", "IELTS Foundation A is cancelled on Mon 30 Nov 2026, 18:00"},
+		"America/Los_Angeles": {"Huỷ buổi học lớp IELTS Foundation A thứ Hai 30/11/2026, 03:00", "IELTS Foundation A is cancelled on Mon 30 Nov 2026, 03:00"},
+		"Pacific/Auckland":    {"Huỷ buổi học lớp IELTS Foundation A thứ Ba 01/12/2026, 00:00", "IELTS Foundation A is cancelled on Tue 1 Dec 2026, 00:00"},
+	} {
+		loc, err := time.LoadLocation(zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, locale := range []string{"vi", "en"} {
+			got, err := r.Render(email.Letter{Locale: locale, Org: "Ánh Dương", AppURL: studentURL, Zone: loc,
+				Params: email.SessionChangedParams{NoticeID: someNotice, SessionNotice: sessions("An", cancelled)}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Subject != "Ánh Dương: "+want[i] {
+				t.Errorf("%s in %s: the subject is %q", locale, zone, got.Subject)
+			}
+			if offset := cancelled.StartsAt.In(loc).Format("GMT-07:00"); !strings.Contains(got.Text, " "+offset+"):") {
+				t.Errorf("%s in %s: the text does not say that its times are in %s:\n%s", locale, zone, offset, got.Text)
+			}
+			if strings.Contains(got.HTML, "<b>Nghỉ") || !strings.Contains(got.Text, note) {
+				t.Errorf("%s: the note is written as\n%s", locale, got.HTML)
+			}
+		}
+	}
+}
+
 // golden lists the renders kept in testdata/golden: every notification
 // email with its fixture, and the variants whose wording differs.
 func golden(t *testing.T) map[string]email.Letter {
@@ -317,6 +409,7 @@ func golden(t *testing.T) map[string]email.Letter {
 	unmarked := noticeFixture(t, email.WeeklySummary, "Nguyễn Văn An").(email.WeeklySummaryParams)
 	unmarked.Attendance = nil
 	add("weekly_summary.unmarked", unmarked, true)
+	add("session_changed.every", email.SessionChangedParams{NoticeID: someNotice, SessionNotice: everySessionChange("Nguyễn Văn An")}, false)
 	declined := noticeFixture(t, email.AICreditRequestDecided, "Nguyễn Văn An").(email.AICreditRequestDecidedParams)
 	declined.Decision = email.CreditsDeclined
 	add("ai_credit_request_decided.declined", declined, true)

@@ -20,6 +20,8 @@ const (
 	EmailResultReady         EmailTemplate = "result_ready"
 	EmailContentShared       EmailTemplate = "content_shared"
 	EmailClassTeacherChanged EmailTemplate = "class_teacher_changed"
+	EmailSessionChanged      EmailTemplate = "session_changed"
+	EmailSessionByColleague  EmailTemplate = "session_changed_by_colleague"
 	EmailSubmissionsDigest   EmailTemplate = "submissions_digest"
 	EmailMessageReceived     EmailTemplate = "message_received"
 	EmailWeeklySummary       EmailTemplate = "weekly_summary"
@@ -37,6 +39,7 @@ var killSwitch = map[EmailTemplate]string{
 	EmailAssignmentOpened: "assignment.opened", EmailAssignmentDueSoon: "assignment.due_soon", EmailAssignmentClosing: "assignment.closing",
 	EmailResultReady: "result.ready", EmailContentShared: "content.shared",
 	EmailClassTeacherChanged: "class.teacher_changed", EmailSubmissionsDigest: "attempt.submitted",
+	EmailSessionChanged: "session.changed", EmailSessionByColleague: "session.changed_by_colleague",
 	EmailMessageReceived: "message.received", EmailWeeklySummary: "summary.weekly",
 	EmailAIAllowanceWarning: "ai.allowance_warning", EmailAICreditRequest: "ai.credit_request",
 	EmailAICreditRequestDecided: "ai.credit_request.decided",
@@ -52,6 +55,10 @@ const (
 	// MessageEmailSpacing is the least time between two emails about one
 	// thread to one reader.
 	MessageEmailSpacing = 30 * time.Minute
+	// SessionsEmailDelay is how long the email about a class's sessions waits,
+	// so that it tells every change made in the ten minutes after the first
+	// (the timetable's NoticeWindow).
+	SessionsEmailDelay = 10 * time.Minute
 )
 
 // EmailIDs are what a notification email's outbox row holds: ids, and the
@@ -70,6 +77,7 @@ type EmailIDs struct {
 	ContentKind    string
 	ResourceID     string
 	RequestID      string
+	NoticeID       string
 	From           time.Time
 	Month          time.Time
 	Previous       bool
@@ -99,7 +107,8 @@ type Email struct {
 // PlanEmail is the email n calls for when Notify writes it at now, and false
 // for a notice that sends none: the flag on a paper, a moved close, a result
 // shown when it is graded, a share, a change of teacher, the AI assistant's
-// warning, request and decision (T-R7.23), the papers of a
+// warning, request and decision (T-R7.23), a class's sessions, due
+// SessionsEmailDelay later and written once per notice, the papers of a
 // fifteen-minute bucket, due at its end, and a message, due
 // MessageEmailDelay later. A paper falls in the bucket its in-app item does
 // (the notice's SubmittedKey, the moment it was announced), not the one its
@@ -141,6 +150,8 @@ func PlanEmail(n Notice, now time.Time) (Email, bool) {
 		e.DeliverAfter = from.Add(SubmittedBucket)
 		return e.of(EmailSubmissionsDigest, EmailIDs{AssignmentID: t.AssignmentID, AttemptID: n.AttemptID, From: from}, t.AssignmentID,
 			"submitted:"+t.AssignmentID+":"+n.UserID+":"+unix(from))
+	case SessionChanged, SessionChangedByColleague:
+		return sessionsEmail(e, n, now)
 	case MessageReceived, MessageFromTeacher:
 		id, _ := ConversationOf(n.DedupeKey)
 		e.DeliverAfter, e.Thread = now.Add(MessageEmailDelay), id
@@ -148,6 +159,19 @@ func PlanEmail(n Notice, now time.Time) (Email, bool) {
 			id, "message:"+id+":"+n.UserID)
 	}
 	return switchlessEmail(e, n, now)
+}
+
+// sessionsEmail is the email of a notice about a class's sessions. The switch
+// of a student's stops the email and leaves the item (Kind.Event).
+func sessionsEmail(e Email, n Notice, now time.Time) (Email, bool) {
+	id, _ := SessionsOf(n.DedupeKey)
+	e.DeliverAfter = now.Add(SessionsEmailDelay)
+	template := EmailSessionByColleague
+	if n.Kind == SessionChanged {
+		event := EventSessionChanged
+		e.Switch, template = &event, EmailSessionChanged
+	}
+	return e.of(template, EmailIDs{NoticeID: id}, id, "sessions:"+id+":"+n.UserID)
 }
 
 func switchlessEmail(e Email, n Notice, now time.Time) (Email, bool) {
