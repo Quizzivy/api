@@ -13,7 +13,7 @@ const (
 )
 
 var kindsByAudience = map[Audience][]Kind{
-	AudienceTeacher: {AttemptSubmitted, AttemptFlagged, AssignmentClosing, ClassJoined, SessionChangedByColleague, AIAllowanceWarning, AICreditRequest, AICreditRequestDecided, ContentTransferred, ClassTeacherChanged, ContentShared, TestPublishedByCollaborator, MessageReceived, SummaryWeekly},
+	AudienceTeacher: {AttemptSubmitted, AttemptFlagged, AttemptLateAnswers, AssignmentClosing, ClassJoined, SessionChangedByColleague, AIAllowanceWarning, AICreditRequest, AICreditRequestDecided, ContentTransferred, ClassTeacherChanged, ContentShared, TestPublishedByCollaborator, MessageReceived, SummaryWeekly},
 	AudienceStudent: {AssignmentOpened, AssignmentDueSoon, AssignmentExtended, AssignmentRescheduled, AssignmentReopened, AssignmentDeleted, AssignmentMissed,
 		AttemptExtended, AttemptReset, AttemptVoided, ResultReady, ResultChanged, CourseAssigned, ClassEnrolled, ClassRemoved, SessionChanged, MessageFromTeacher, PracticeReminder},
 }

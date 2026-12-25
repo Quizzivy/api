@@ -187,6 +187,7 @@ POST /admin/users/{id}/transfer-content scope.all
 POST /app/assignments/{id}/attempts learning.take_tests
 POST /app/attempts/{id}/audio-play learning.take_tests
 POST /app/attempts/{id}/group-audio-play learning.take_tests
+POST /app/attempts/{id}/late-answers learning.take_tests
 POST /app/attempts/{id}/submit learning.take_tests
 POST /app/classes/join learning.take_tests
 POST /app/flashcards/reviews learning.take_tests
@@ -214,6 +215,7 @@ POST /teacher/assignments teaching.assignments.write
 POST /teacher/assignments/{id}/duplicate teaching.assignments.write
 POST /teacher/assignments/{id}/extend teaching.assignments.write
 POST /teacher/assignments/{id}/reopen teaching.assignments.write
+POST /teacher/attempts/{id}/accept-late-answers teaching.grading
 POST /teacher/attempts/{id}/extend teaching.attempts.intervene
 POST /teacher/attempts/{id}/finish-grading teaching.grading
 POST /teacher/attempts/{id}/flag teaching.grading

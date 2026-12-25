@@ -488,7 +488,7 @@ func TestAWellFormedAnswerKeyReachesTheHandler(t *testing.T) {
 	}
 }
 
-func TestOnlySaveAnswersIsKeyedByUuidToday(t *testing.T) {
+func TestOnlyAnswersAreKeyedByUuidToday(t *testing.T) {
 	spec, err := openapi.GetSwagger()
 	if err != nil {
 		t.Fatal(err)
@@ -512,7 +512,10 @@ func TestOnlySaveAnswersIsKeyedByUuidToday(t *testing.T) {
 		}
 	}
 	slices.Sort(keyed)
-	if want := []string{"PATCH /app/attempts/{id}/answers application/json /answers/+"}; !slices.Equal(keyed, want) {
+	if want := []string{
+		"PATCH /app/attempts/{id}/answers application/json /answers/+",
+		"POST /app/attempts/{id}/late-answers application/json /answers/+",
+	}; !slices.Equal(keyed, want) {
 		t.Fatalf("body maps keyed by uuid = %v, want %v", keyed, want)
 	}
 }

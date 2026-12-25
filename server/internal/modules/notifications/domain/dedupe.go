@@ -59,6 +59,12 @@ func FlaggedAgainBucket(key string) (string, bool) {
 	return bucket, ok && bucket != ""
 }
 
+// LateAnswersKey is the dedupe key of the answers one attempt was sent after its
+// time ran out.
+func LateAnswersKey(attemptID string) string {
+	return "late_answers:" + attemptID
+}
+
 // SessionsKey is the dedupe key of what one notice tells its reader about their
 // class's sessions: the changes that join the notice bring the item up to date.
 func SessionsKey(noticeID string) string {

@@ -66,6 +66,9 @@ func (s *Reviews) Get(ctx context.Context, scope access.Scope, attemptID string)
 	if out.Answers, err = s.answers(ctx, a.ID); err != nil {
 		return domain.Review{}, err
 	}
+	if out.LateAnswers, err = lateAnswers(ctx, s.Conn(), a.ID); err != nil {
+		return domain.Review{}, err
+	}
 	if out.AudioPlays, err = s.audioPlays(ctx, a.ID); err != nil {
 		return domain.Review{}, err
 	}

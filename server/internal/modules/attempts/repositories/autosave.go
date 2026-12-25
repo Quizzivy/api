@@ -84,21 +84,10 @@ func lockWritable(ctx context.Context, tx pgx.Tx, attemptID, studentID, sessionI
 	return versionID, deadlineAt, nil
 }
 
-func upsertAnswers(ctx context.Context, tx pgx.Tx, in domain.SaveInput, versionID string) (int, []string, error) {
-	if len(in.Answers) == 0 {
-		return 0, nil, nil
-	}
-	ids := make([]string, len(in.Answers))
-	payloads := make([]string, len(in.Answers))
-	for i, a := range in.Answers {
-		ids[i] = a.QuestionID
-		payloads[i] = string(a.Payload)
-	}
-
-	rows, err := tx.Query(ctx, `
-		INSERT INTO app.attempt_answers (attempt_id, question_id, payload, requires_manual)
-		SELECT $1::uuid, q.id, submitted.payload::jsonb, q.type IN ('short_answer', 'essay')
-		  FROM unnest($2::uuid[], $3::text[]) AS submitted(question_id, payload)
+// fitsPaper joins the rows of submitted (question_id, payload) to the questions
+// of the version $4 as q, and keeps those whose payload is of the question's own
+// shape and names only its own options and items.
+const fitsPaper = `
 		  JOIN app.test_version_questions q ON q.id = submitted.question_id
 		  JOIN app.test_version_sections s ON s.id = q.test_version_section_id
 		 WHERE s.test_version_id = $4::uuid
@@ -126,7 +115,23 @@ func upsertAnswers(ctx context.Context, tx pgx.Tx, in domain.SaveInput, versionI
 		          WHERE NOT EXISTS (
 		                  SELECT 1 FROM app.test_version_options o
 		                   WHERE o.id::text = chosen.id
-		                     AND o.test_version_question_id = q.id))
+		                     AND o.test_version_question_id = q.id))`
+
+func upsertAnswers(ctx context.Context, tx pgx.Tx, in domain.SaveInput, versionID string) (int, []string, error) {
+	if len(in.Answers) == 0 {
+		return 0, nil, nil
+	}
+	ids := make([]string, len(in.Answers))
+	payloads := make([]string, len(in.Answers))
+	for i, a := range in.Answers {
+		ids[i] = a.QuestionID
+		payloads[i] = string(a.Payload)
+	}
+
+	rows, err := tx.Query(ctx, `
+		INSERT INTO app.attempt_answers (attempt_id, question_id, payload, requires_manual)
+		SELECT $1::uuid, q.id, submitted.payload::jsonb, q.type IN ('short_answer', 'essay')
+		  FROM unnest($2::uuid[], $3::text[]) AS submitted(question_id, payload)`+fitsPaper+`
 		ON CONFLICT (attempt_id, question_id) DO UPDATE
 		   SET payload = EXCLUDED.payload,
 		       requires_manual = EXCLUDED.requires_manual

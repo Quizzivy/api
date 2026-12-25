@@ -61,11 +61,12 @@ func TestTheAutosaveAnswerCarriesTheDeadline(t *testing.T) {
 func TestAnEarlyTimerAnswersWithTheDeadlineToWaitFor(t *testing.T) {
 	attempt, student := uuid.New(), uuid.New()
 	deadline := time.Date(2026, 10, 1, 15, 30, 0, 0, time.UTC)
+	now := deadline.Add(-12 * time.Minute)
 	app := &application.Application{Commands: application.Commands{Submit: cqrs.HandlerFunc[command.Submit, domain.Attempt](func(_ context.Context, cmd command.Submit) (domain.Attempt, error) {
 		if cmd.Reason != domain.TimerExpired {
 			t.Fatalf("reason %s reached the command, want timer_expired", cmd.Reason)
 		}
-		return domain.Attempt{}, &domain.DeadlineNotReachedError{DeadlineAt: deadline}
+		return domain.Attempt{}, &domain.DeadlineNotReachedError{DeadlineAt: deadline, ServerTime: now}
 	})}}
 	transport := attemptshttp.NewAttempts(app, nil, nil, nil)
 	reason := openapi.SubmitAttemptJSONBodyReason("timer_expired")
@@ -92,8 +93,10 @@ func TestAnEarlyTimerAnswersWithTheDeadlineToWaitFor(t *testing.T) {
 	if body.Error.Details == nil {
 		t.Fatalf("no details in %s", response.Body.String())
 	}
-	got, err := time.Parse(time.RFC3339Nano, (*body.Error.Details)["deadlineAt"].(string))
-	if err != nil || !got.Equal(deadline) {
-		t.Errorf("details.deadlineAt = %v (%v), want %v", (*body.Error.Details)["deadlineAt"], err, deadline)
+	for name, want := range map[string]time.Time{"deadlineAt": deadline, "serverTime": now} {
+		said, _ := (*body.Error.Details)[name].(string)
+		if got, err := time.Parse(time.RFC3339Nano, said); err != nil || !got.Equal(want) {
+			t.Errorf("details.%s = %q (%v), want %v", name, said, err, want)
+		}
 	}
 }

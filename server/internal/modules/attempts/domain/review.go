@@ -41,7 +41,10 @@ type Review struct {
 	ActiveSeconds *int
 	Questions     []ReviewQuestion
 	Answers       map[string]ReviewAnswer
-	AudioPlays    map[string]int
+	// LateAnswers are the answers that arrived after the paper's time ran out,
+	// by question; none is in Answers or in Score until it is accepted.
+	LateAnswers map[string]LateAnswer
+	AudioPlays  map[string]int
 }
 
 // ReviewQuestion is a frozen version question with everything the grader may see.
@@ -143,6 +146,9 @@ type ResultQuestion struct {
 	// (DG-109), once each in document order; empty whenever the explanation
 	// is withheld, because they are read from it.
 	ExplanationAssets []string
+	// Late is the student's own answer that arrived after the time ran out, nil
+	// when there is none. No policy withholds it: it says nothing of the key.
+	Late *LateAnswer
 }
 
 // MatchPair is one matching item and the choice that answers it.

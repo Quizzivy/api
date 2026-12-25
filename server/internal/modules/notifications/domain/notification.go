@@ -16,10 +16,11 @@ import (
 type Kind string
 
 const (
-	AttemptSubmitted  Kind = "attempt.submitted"
-	AttemptFlagged    Kind = "attempt.flagged"
-	AssignmentClosing Kind = "assignment.closing"
-	ClassJoined       Kind = "class.joined"
+	AttemptSubmitted   Kind = "attempt.submitted"
+	AttemptFlagged     Kind = "attempt.flagged"
+	AttemptLateAnswers Kind = "attempt.late_answers"
+	AssignmentClosing  Kind = "assignment.closing"
+	ClassJoined        Kind = "class.joined"
 
 	AssignmentOpened      Kind = "assignment.opened"
 	AssignmentDueSoon     Kind = "assignment.due_soon"
@@ -59,9 +60,10 @@ const (
 )
 
 var governing = map[Kind]Event{
-	AttemptSubmitted:  EventAttemptSubmitted,
-	AttemptFlagged:    EventAttemptFlagged,
-	AssignmentClosing: EventAssignmentClosing,
+	AttemptSubmitted:   EventAttemptSubmitted,
+	AttemptFlagged:     EventAttemptFlagged,
+	AttemptLateAnswers: EventAttemptSubmitted,
+	AssignmentClosing:  EventAssignmentClosing,
 
 	AssignmentOpened:      EventAssignmentOpened,
 	AssignmentExtended:    EventAssignmentOpened,

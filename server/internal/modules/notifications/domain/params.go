@@ -198,6 +198,20 @@ func (p Flagged) fields() fields {
 	return fields{StudentName: &p.StudentName, Title: &p.Title, FocusLost: &p.FocusLost}
 }
 
+// LateAnswers is AttemptLateAnswers's params: whose answers arrived after the
+// time ran out, on which test, and how many.
+type LateAnswers struct {
+	StudentName string
+	Title       string
+	Count       int
+}
+
+func (LateAnswers) Kind() Kind { return AttemptLateAnswers }
+
+func (p LateAnswers) fields() fields {
+	return fields{StudentName: &p.StudentName, Title: &p.Title, Count: &p.Count}
+}
+
 // Closing is AssignmentClosing's params: the test's title and how many
 // students have not handed in.
 type Closing struct {

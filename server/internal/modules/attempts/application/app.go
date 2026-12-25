@@ -58,6 +58,7 @@ func (a *Application) WithZones(zones ports.Zones) *Application {
 }
 
 type Commands struct {
+	AcceptLate      cqrs.CommandHandler[command.AcceptLate, domain.Score]
 	ExpireDue       cqrs.CommandHandler[command.ExpireDue, cqrs.Nothing]
 	Extend          cqrs.CommandHandler[command.Extend, domain.Attempt]
 	Finish          cqrs.CommandHandler[command.Finish, domain.Attempt]
@@ -68,6 +69,7 @@ type Commands struct {
 	RecordGroupPlay cqrs.CommandHandler[command.RecordGroupPlay, domain.GroupPlays]
 	Reset           cqrs.CommandHandler[command.Reset, domain.Attempt]
 	Save            cqrs.CommandHandler[command.Save, domain.SaveResult]
+	SendLate        cqrs.CommandHandler[command.SendLate, domain.LateResult]
 	SetNote         cqrs.CommandHandler[command.SetNote, cqrs.Nothing]
 	StartOrResume   cqrs.CommandHandler[command.StartOrResume, domain.Session]
 	Submit          cqrs.CommandHandler[command.Submit, domain.Attempt]
@@ -94,6 +96,7 @@ func New(repo domain.TimelineRepository, reviewRepo domain.ReviewRepository, sto
 	service := support.NewService(store)
 	return &Application{
 		Commands: Commands{
+			AcceptLate:      command.AcceptLateHandler{Review: review},
 			ExpireDue:       command.ExpireDueHandler{Service: service},
 			Extend:          command.ExtendHandler{Service: service},
 			Finish:          command.FinishHandler{Review: review},
@@ -104,6 +107,7 @@ func New(repo domain.TimelineRepository, reviewRepo domain.ReviewRepository, sto
 			RecordGroupPlay: command.RecordGroupPlayHandler{Service: service},
 			Reset:           command.ResetHandler{Service: service},
 			Save:            command.SaveHandler{Service: service},
+			SendLate:        command.SendLateHandler{Service: service},
 			SetNote:         command.SetNoteHandler{Review: review},
 			StartOrResume:   command.StartOrResumeHandler{Service: service},
 			Submit:          command.SubmitHandler{Service: service},

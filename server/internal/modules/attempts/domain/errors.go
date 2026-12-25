@@ -58,9 +58,11 @@ const TimerGrace = 5 * time.Second
 
 // DeadlineNotReachedError refuses a timer_expired submission that arrived
 // more than TimerGrace before the attempt's deadline, which moved after the
-// client last saved. DeadlineAt is the deadline to wait for.
+// client last saved, or whose device's clock runs ahead. DeadlineAt is the
+// deadline to wait for, and ServerTime the server's own clock to measure it on.
 type DeadlineNotReachedError struct {
 	DeadlineAt time.Time
+	ServerTime time.Time
 }
 
 func (e *DeadlineNotReachedError) Error() string {

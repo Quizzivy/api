@@ -64,6 +64,34 @@ func (c *client) sitAnswering(assignmentID string) (attempt, question string) {
 	return attempt, question
 }
 
+// sendingLate sits the assignment, lets its time run out, and only then sends
+// an answer to its first question.
+func (c *client) sendingLate(assignmentID string) (attempt, question string) {
+	c.w.t.Helper()
+	session := c.must(http.StatusOK, http.MethodPost, "/app/assignments/"+assignmentID+"/attempts", nil)
+	attempt = id(session["attempt"].(map[string]any))
+	first := session["questions"].([]any)[0].(map[string]any)
+	question = id(first)
+	c.w.runOut(attempt)
+	c.must(http.StatusOK, http.MethodPost, "/app/attempts/"+attempt+"/late-answers", map[string]any{
+		"sessionId": session["sessionId"],
+		"answers": map[string]any{question: map[string]any{
+			"answer": map[string]any{"type": "choice", "optionIds": []string{id(first["options"].([]any)[0].(map[string]any))}},
+		}},
+	})
+	return attempt, question
+}
+
+// runOut moves an attempt an hour into the past, its deadline a minute ago.
+func (w *world) runOut(attempt string) {
+	w.t.Helper()
+	if _, err := w.pool.Exec(context.Background(), `
+		UPDATE app.attempts SET started_at = started_at - interval '1 hour', deadline_at = now() - interval '1 minute'
+		 WHERE id = $1::uuid`, attempt); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
 func readZip(t *testing.T, raw []byte) (names []string, files map[string]string) {
 	t.Helper()
 	reader, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
@@ -150,6 +178,8 @@ func TestAnAdminExportsTheCentresDataAndFetchesItOnce(t *testing.T) {
 	if _, err := w.pool.Exec(context.Background(), `UPDATE app.attempt_answers SET payload = '{"removed": true}'::jsonb WHERE attempt_id = $1::uuid`, plainAttempt); err != nil {
 		t.Fatalf("mark an answer removed: %v", err)
 	}
+	latecomer := w.studentNamed(teacher, classID, "Trần Thị Muộn")
+	lateAttempt, lateQuestion := latecomer.sendingLate(id(assignment))
 	var adminHash string
 	if err := w.pool.QueryRow(context.Background(), `SELECT password_hash FROM app.users WHERE email = $1`, adminEmail).Scan(&adminHash); err != nil || adminHash == "" {
 		t.Fatalf("the admin's password hash: %q, %v", adminHash, err)
@@ -261,7 +291,7 @@ func TestAnAdminExportsTheCentresDataAndFetchesItOnce(t *testing.T) {
 	names, files := readZip(t, raw)
 	wantNames := []string{"README.txt", "users.csv", "roles.csv", "classes.csv", "class_members.csv", "tests.csv", "test_versions.csv", "assignments.csv", "attempts.csv", "leads.csv", "messages_summary.csv",
 		"word_lists.csv", "words.csv", "flashcard_assignments.csv", "word_reviews.csv", "practice_days.csv",
-		"courses.csv", "course_units.csv", "course_lessons.csv", "course_classes.csv", "lesson_progress.csv", "answers.csv"}
+		"courses.csv", "course_units.csv", "course_lessons.csv", "course_classes.csv", "lesson_progress.csv", "late_answers.csv", "answers.csv"}
 	if strings.Join(names, ",") != strings.Join(wantNames, ",") {
 		t.Fatalf("the ZIP holds %v, want %v", names, wantNames)
 	}
@@ -329,6 +359,13 @@ func TestAnAdminExportsTheCentresDataAndFetchesItOnce(t *testing.T) {
 		t.Errorf("a removed answer reads %v", gone)
 	}
 
+	kept := records(t, "late_answers.csv", files["late_answers.csv"])
+	late := find(kept, "attempt_id", lateAttempt)
+	if late == nil || cell(kept, late, "question_id") != lateQuestion || cell(kept, late, "removed") != "false" || !strings.Contains(cell(kept, late, "answer"), `"optionIds"`) ||
+		cell(kept, late, "received_at") == "" || cell(kept, late, "last_heard_at") == "" || cell(kept, late, "accepted_at") != "" {
+		t.Errorf("late_answers.csv row = %v", late)
+	}
+
 	first := admin.must(http.StatusOK, http.MethodGet, "/admin/data-exports/"+exportID, nil)
 	if first["downloadedAt"] == nil || first["downloads"] != float64(1) {
 		t.Errorf("the export does not say it was fetched once: %v", first)
@@ -374,7 +411,7 @@ func TestAnAdminExportsTheCentresDataAndFetchesItOnce(t *testing.T) {
 		t.Fatalf("the second download answered %d: %v", resp.StatusCode, err)
 	}
 	names, files = readZip(t, raw)
-	if strings.Join(names, ",") != strings.Join(wantNames[:len(wantNames)-1], ",") || strings.Contains(files["README.txt"], "answers.csv") {
+	if strings.Join(names, ",") != strings.Join(wantNames[:len(wantNames)-2], ",") || strings.Contains(files["README.txt"], "answers.csv") {
 		t.Errorf("an export without answers holds %v", names)
 	}
 }
