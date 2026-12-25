@@ -144,8 +144,9 @@ func kindOf(template string) domain.EmailKind {
 // off, one the morning's digest carried, one that was called back, and one that
 // waited under a cap until its link expired, which Held counts. An account's
 // address counts while the account is enabled and still has it, and one with no
-// account while the centre's consultation requests go to it.
-func (p *Postgres) Undelivered(ctx context.Context, since time.Time) (domain.Undelivered, error) {
+// account while the centre's consultation requests go to it, when recipients
+// asks for those too.
+func (p *Postgres) Undelivered(ctx context.Context, since time.Time, recipients bool) (domain.Undelivered, error) {
 	var out domain.Undelivered
 	var template string
 	err := p.QueryRow(ctx, `
@@ -159,20 +160,20 @@ func (p *Postgres) Undelivered(ctx context.Context, since time.Time) (domain.Und
 		     AND (code <> 'expired' OR o.held_by IS NULL)
 		   ORDER BY address, closed_at DESC, o.id DESC
 		), lost AS (
-		  SELECT n.address, n.template, n.closed_at, n.id
+		  SELECT n.address, n.template, n.closed_at, n.id, coalesce(u.id::text, '') AS user_id
 		    FROM newest n
 		    LEFT JOIN app.users u ON u.id = n.to_user_id
 		   WHERE (n.failed_at IS NOT NULL
 		          OR EXISTS (SELECT 1 FROM app.email_suppressions s
 		                      WHERE s.address = n.address AND s.reason = 'bounced' AND s.created_at >= n.sent_at))
 		     AND CASE WHEN n.to_user_id IS NULL
-		              THEN EXISTS (SELECT 1 FROM app.organization_settings g WHERE n.address = ANY (g.lead_recipients))
+		              THEN $3 AND EXISTS (SELECT 1 FROM app.organization_settings g WHERE n.address = ANY (g.lead_recipients))
 		              ELSE u.disabled_at IS NULL AND lower(u.email) = n.address END)
-		SELECT (SELECT count(*)::int FROM lost), coalesce(l.address, ''), coalesce(l.template, '')
+		SELECT (SELECT count(*)::int FROM lost), coalesce(l.address, ''), coalesce(l.user_id, ''), coalesce(l.template, '')
 		  FROM (VALUES (1)) anchor(one)
-		  LEFT JOIN LATERAL (SELECT address, template FROM lost ORDER BY closed_at DESC, id DESC LIMIT 1) l ON TRUE`,
-		since, []string{email.SkippedCode, email.DigestedCode, "cancelled"},
-	).Scan(&out.Addresses, &out.Address, &template)
+		  LEFT JOIN LATERAL (SELECT address, user_id, template FROM lost ORDER BY closed_at DESC, id DESC LIMIT 1) l ON TRUE`,
+		since, []string{email.SkippedCode, email.DigestedCode, "cancelled"}, recipients,
+	).Scan(&out.Addresses, &out.Address, &out.UserID, &template)
 	if err != nil {
 		return domain.Undelivered{}, fmt.Errorf("dashboard: count undelivered addresses: %w", err)
 	}

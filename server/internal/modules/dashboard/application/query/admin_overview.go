@@ -106,7 +106,7 @@ func (r *overviewRead) undelivered(ctx context.Context) error {
 	if !r.viewer.Users {
 		return nil
 	}
-	found, err := r.service.Repo.Undelivered(ctx, r.service.Now().Add(-domain.UndeliveredFor))
+	found, err := r.service.Repo.Undelivered(ctx, r.service.Now().Add(-domain.UndeliveredFor), r.viewer.Settings)
 	if err != nil {
 		return err
 	}

@@ -76,18 +76,17 @@ var reachedCases = []reached{
 	{name: "an address that is nobody's by now", mails: []tried{{template: "lead_received", day: 1, code: "http_422"}}, noAccount: true},
 }
 
-// arrange writes the case's account, messages and suppression, and answers the address they are about.
-func (c reached) arrange(t *testing.T, tx pgx.Tx) string {
+// arrange writes the case's account, messages and suppression, and answers the address they are about and its account, empty when it has none.
+func (c reached) arrange(t *testing.T, tx pgx.Tx) (address, userID string) {
 	t.Helper()
 	ctx := context.Background()
 	id := person(t, tx, builtin(t, tx, "student"), "Học viên", who{})
-	var address string
 	if err := tx.QueryRow(ctx, `SELECT email FROM app.users WHERE id = $1`, id).Scan(&address); err != nil {
 		t.Fatal(err)
 	}
-	owner := &id
+	owner, userID := &id, id
 	if c.noAccount {
-		address, owner = "lead-"+address, nil
+		address, owner, userID = "lead-"+address, nil, ""
 	}
 	for _, m := range c.mails {
 		if _, err := tx.Exec(ctx, `
@@ -108,7 +107,7 @@ func (c reached) arrange(t *testing.T, tx pgx.Tx) string {
 			t.Fatal(err)
 		}
 	}
-	return address
+	return address, userID
 }
 
 func TestAnAddressCountsWhileItsNewestMessageDidNotArrive(t *testing.T) {
@@ -116,12 +115,12 @@ func TestAnAddressCountsWhileItsNewestMessageDidNotArrive(t *testing.T) {
 	for _, c := range reachedCases {
 		t.Run(c.name, func(t *testing.T) {
 			tx := isolated(t, pool)
-			address := c.arrange(t, tx)
+			address, userID := c.arrange(t, tx)
 			want := domain.Undelivered{}
 			if c.want != "" {
-				want = domain.Undelivered{Addresses: 1, Address: address, Kind: c.want}
+				want = domain.Undelivered{Addresses: 1, Address: address, UserID: userID, Kind: c.want}
 			}
-			got, err := repositories.NewPostgres(db.NewContext(tx)).Undelivered(context.Background(), mayThird)
+			got, err := repositories.NewPostgres(db.NewContext(tx)).Undelivered(context.Background(), mayThird, true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -135,13 +134,26 @@ func TestAnAddressCountsWhileItsNewestMessageDidNotArrive(t *testing.T) {
 func TestAddressesAreCountedOnceAndTheNewestIsNamed(t *testing.T) {
 	tx := isolated(t, newPool(t))
 	reached{mails: []tried{{template: "account_invite", day: 1, code: "http_422"}, {template: "result_ready", day: 2, code: "http_422"}}}.arrange(t, tx)
-	newest := reached{mails: []tried{{template: "password_reset_link", day: 3, code: "http_422"}}}.arrange(t, tx)
+	newest, owner := reached{mails: []tried{{template: "password_reset_link", day: 3, code: "http_422"}}}.arrange(t, tx)
 	reached{mails: []tried{{template: "account_invite", day: 1.5, code: "http_422"}}}.arrange(t, tx)
-	got, err := repositories.NewPostgres(db.NewContext(tx)).Undelivered(context.Background(), mayThird)
+	got, err := repositories.NewPostgres(db.NewContext(tx)).Undelivered(context.Background(), mayThird, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (domain.Undelivered{Addresses: 3, Address: newest, Kind: domain.EmailPasswordReset}); got != want {
+	if want := (domain.Undelivered{Addresses: 3, Address: newest, UserID: owner, Kind: domain.EmailPasswordReset}); got != want {
 		t.Errorf("undelivered = %+v, want %+v", got, want)
+	}
+}
+
+func TestARecipientWithoutAnAccountIsCountedOnlyWhenAskedFor(t *testing.T) {
+	tx := isolated(t, newPool(t))
+	reached{mails: []tried{{template: "lead_received", day: 1, code: "http_422"}}, noAccount: true,
+		before: exec(`UPDATE app.organization_settings SET lead_recipients = ARRAY[$1::text]`, true)}.arrange(t, tx)
+	got, err := repositories.NewPostgres(db.NewContext(tx)).Undelivered(context.Background(), mayThird, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != (domain.Undelivered{}) {
+		t.Errorf("undelivered = %+v, want nothing", got)
 	}
 }

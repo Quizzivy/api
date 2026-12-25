@@ -136,10 +136,11 @@ const (
 // UndeliveredFor is how far back the Overview looks for mail that did not arrive.
 const UndeliveredFor = 7 * 24 * time.Hour
 
-// Undelivered is how many addresses mail does not reach, and the newest of them with what its message was for.
+// Undelivered is how many addresses mail does not reach, and the newest of them with what its message was for and the account that has it, empty for a recipient of consultation requests without one.
 type Undelivered struct {
 	Addresses int
 	Address   string
+	UserID    string
 	Kind      EmailKind
 }
 
@@ -148,7 +149,11 @@ func (u Undelivered) Attention() *Attention {
 	if u.Addresses == 0 {
 		return nil
 	}
-	return &Attention{Kind: AttentionUndelivered, Count: u.Addresses, Detail: &AttentionDetail{EmailAddress: &u.Address, EmailKind: &u.Kind}}
+	detail := &AttentionDetail{EmailAddress: &u.Address, EmailKind: &u.Kind}
+	if u.UserID != "" {
+		detail.UserID = &u.UserID
+	}
+	return &Attention{Kind: AttentionUndelivered, Count: u.Addresses, Detail: detail}
 }
 
 // AttentionDetail holds the facts a row quotes; a field its kind does not use is nil.
@@ -163,6 +168,7 @@ type AttentionDetail struct {
 	StoragePercent  *int
 	DatabasePercent *int
 	HeldUntil       *time.Time
+	UserID          *string
 	EmailAddress    *string
 	EmailKind       *EmailKind
 	Used            *int

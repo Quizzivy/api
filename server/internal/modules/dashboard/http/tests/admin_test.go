@@ -43,8 +43,8 @@ func (centre) ClassCounts(context.Context) (domain.ClassCounts, error) {
 func (centre) DisabledTeacherClasses(context.Context) (domain.DisabledTeacherClasses, error) {
 	return domain.DisabledTeacherClasses{}, nil
 }
-func (centre) Undelivered(context.Context, time.Time) (domain.Undelivered, error) {
-	return domain.Undelivered{Addresses: 1, Address: "an@example.test", Kind: domain.EmailPasswordReset}, nil
+func (centre) Undelivered(context.Context, time.Time, bool) (domain.Undelivered, error) {
+	return domain.Undelivered{Addresses: 1, Address: "an@example.test", UserID: "0198c0de-0000-7000-8000-000000000001", Kind: domain.EmailPasswordReset}, nil
 }
 func (centre) Held(context.Context, domain.EmailWindow) (domain.Held, error) {
 	return domain.Held{Seats: 9, Attempts: 9}, nil
@@ -133,7 +133,7 @@ func TestTheOverviewNamesTheAddressMailDoesNotReach(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"count":1,"detail":{"emailAddress":"an@example.test","emailKind":"password_reset"},"kind":"email_undelivered"}`
+	want := `{"count":1,"detail":{"emailAddress":"an@example.test","emailKind":"password_reset","userId":"0198c0de-0000-7000-8000-000000000001"},"kind":"email_undelivered"}`
 	if attention := string(asJSON(t, res)["attention"]); !strings.Contains(attention, want) {
 		t.Errorf("attention = %s, want the row %s", attention, want)
 	}

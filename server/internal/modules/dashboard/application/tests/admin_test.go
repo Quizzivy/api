@@ -39,6 +39,7 @@ type adminStore struct {
 	week       [2]time.Time
 	from, to   time.Time
 	lostSince  time.Time
+	recipients bool
 }
 
 func (s *adminStore) Accounts(_ context.Context, since time.Time) (domain.Accounts, error) {
@@ -79,9 +80,9 @@ func (s *adminStore) DisabledTeacherClasses(context.Context) (domain.DisabledTea
 	return s.orphaned, nil
 }
 
-func (s *adminStore) Undelivered(_ context.Context, since time.Time) (domain.Undelivered, error) {
+func (s *adminStore) Undelivered(_ context.Context, since time.Time, recipients bool) (domain.Undelivered, error) {
 	s.asked = append(s.asked, "Undelivered")
-	s.lostSince = since
+	s.lostSince, s.recipients = since, recipients
 	return s.lost, nil
 }
 
@@ -147,7 +148,7 @@ func centre() (*adminStore, *ports) {
 		},
 		classes:  domain.ClassCounts{Active: 6, Archived: 2},
 		orphaned: domain.DisabledTeacherClasses{Count: 2, ClassName: "Lớp 9A", TeacherName: "Cô Lan"},
-		lost:     domain.Undelivered{Addresses: 2, Address: "an@example.test", Kind: domain.EmailInvite},
+		lost:     domain.Undelivered{Addresses: 2, Address: "an@example.test", UserID: "an", Kind: domain.EmailInvite},
 		held:     domain.Held{Seats: 95, Teachers: 15, MediaBytes: 900, ImportBytes: 100, ImportCount: 3, Attempts: 12},
 		limits:   limits.Stored{limits.Seats: 500, limits.Teachers: 20, limits.StorageBytes: 1000, limits.ImportBytes: 10_000},
 	}
@@ -227,6 +228,9 @@ func TestTheOverviewOfAnAdminHoldingEveryKeyFillsEverySection(t *testing.T) {
 	lost := got.Attention[3].Detail
 	if lost == nil || lost.EmailAddress == nil || *lost.EmailAddress != "an@example.test" || lost.EmailKind == nil || *lost.EmailKind != domain.EmailInvite {
 		t.Errorf("undelivered detail = %+v, want the newest address and what its message was for", lost)
+	}
+	if lost != nil && (lost.UserID == nil || *lost.UserID != "an") {
+		t.Errorf("undelivered detail names the account %v, want the one that has the address", lost.UserID)
 	}
 	if want := marchFourth.Add(-domain.UndeliveredFor); !repo.lostSince.Equal(want) {
 		t.Errorf("undelivered mail is read since %v, want %v", repo.lostSince, want)
@@ -339,6 +343,23 @@ func TestEachKeyOpensItsOwnSectionAndNothingElse(t *testing.T) {
 				t.Errorf("attention = %v, want %v", kinds(got.Attention), c.rows)
 			}
 		})
+	}
+}
+
+func TestAnAddressThatIsNoAccountsIsCountedOnlyForWhoMayChangeTheRecipients(t *testing.T) {
+	for _, settings := range []bool{false, true} {
+		repo, p := centre()
+		repo.lost.UserID = ""
+		got, err := admin(repo, p, nil).Queries.AdminOverview.Handle(context.Background(), query.AdminOverview{Viewer: domain.AdminViewer{Users: true, Settings: settings}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if repo.recipients != settings {
+			t.Errorf("with system.settings.write %v the recipients are counted: %v", settings, repo.recipients)
+		}
+		if detail := got.Attention[2].Detail; detail == nil || detail.UserID != nil {
+			t.Errorf("undelivered detail = %+v, want no account", detail)
+		}
 	}
 }
 

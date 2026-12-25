@@ -41,8 +41,9 @@ type AdminRepository interface {
 	ClassCounts(ctx context.Context) (ClassCounts, error)
 	DisabledTeacherClasses(ctx context.Context) (DisabledTeacherClasses, error)
 	// Undelivered counts the addresses whose newest message closed since then
-	// did not reach them.
-	Undelivered(ctx context.Context, since time.Time) (Undelivered, error)
+	// did not reach them: those of accounts, and with recipients also those that
+	// only get the consultation requests.
+	Undelivered(ctx context.Context, since time.Time, recipients bool) (Undelivered, error)
 	// Held counts what the centre holds and uses, the mail in window included.
 	Held(ctx context.Context, window EmailWindow) (Held, error)
 	// Limits reads the usage limits an Admin stored.
