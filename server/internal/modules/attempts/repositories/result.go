@@ -99,6 +99,10 @@ func (s *Postgres) markedQuestions(ctx context.Context, a domain.AttemptRecord, 
 	if err != nil {
 		return nil, nil, err
 	}
+	late, err := lateAnswers(ctx, s.Conn(), a.ID)
+	if err != nil {
+		return nil, nil, err
+	}
 	questions := make([]domain.ResultQuestion, len(paper))
 	pending := 0
 	earned := 0.0
@@ -109,6 +113,9 @@ func (s *Postgres) markedQuestions(ctx context.Context, a domain.AttemptRecord, 
 			pending++
 		case value != nil:
 			earned += *value
+		}
+		if arrived, ok := late[q.ID]; ok {
+			rq.Late = &arrived
 		}
 		questions[i] = rq
 	}

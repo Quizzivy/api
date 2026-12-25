@@ -247,6 +247,15 @@ var queries = map[string]string{
 		SELECT g.lesson_id::text AS course_lesson_id, g.student_id::text AS student_id, ` + at("g.completed_at") + ` AS completed_at
 		  FROM app.lesson_progress g
 		 ORDER BY g.lesson_id, g.student_id`,
+	domain.LateAnswersFile: `
+		SELECT l.attempt_id::text AS attempt_id, l.question_id::text AS question_id, l.payload::text AS answer,
+		       (l.payload = '{"removed": true}'::jsonb)::text AS removed,
+		       ` + at("l.typed_at") + ` AS typed_at, ` + at("l.received_at") + ` AS received_at,
+		       ` + at("l.last_heard_at") + ` AS last_heard_at, l.key_released::text AS key_released,
+		       ` + at("l.accepted_at") + ` AS accepted_at, l.accepted_by::text AS accepted_by,
+		       l.replaced_payload::text AS replaced_answer
+		  FROM app.attempt_late_answers l
+		 ORDER BY l.attempt_id, l.question_id`,
 	domain.AnswersFile: `
 		SELECT x.attempt_id::text AS attempt_id, x.question_id::text AS question_id, x.payload::text AS answer,
 		       (x.payload = '{"removed": true}'::jsonb)::text AS removed,

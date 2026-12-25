@@ -88,9 +88,12 @@ const OwnsContent = `(EXISTS (SELECT 1 FROM app.classes c WHERE c.teacher_id = u
 const HasAttemptInProgress = `EXISTS (SELECT 1 FROM app.attempts p WHERE p.student_id = u.id AND p.status = 'in_progress')`
 
 // CountAnswers counts, for the cutoff $1, the attempts that hold an answer the
-// answers rule would remove and those answers, in that order.
+// answers rule would remove and those answers, in that order. An answer that
+// arrived after its paper's time ran out is one of them, accepted or not.
 var CountAnswers = `SELECT count(DISTINCT x.attempt_id), count(*)
-	 FROM app.attempt_answers x
+	 FROM (SELECT attempt_id, payload FROM app.attempt_answers
+	       UNION ALL
+	       SELECT attempt_id, payload FROM app.attempt_late_answers) x
 	 JOIN app.attempts at ON at.id = x.attempt_id ` + AttemptJoins + `
 	WHERE ` + EndedBefore("$1") + ` AND x.payload <> '` + RemovedAnswer + `'::jsonb`
 

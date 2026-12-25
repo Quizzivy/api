@@ -134,6 +134,9 @@ func (h Attempts) toAPIResultQuestion(ctx context.Context, studentID string, q d
 		out.Skill = httpapi.Ptr(openapi.QuestionSkill(*q.Skill))
 	}
 	out.CorrectMatches, out.Criteria = toAPIResultMatches(q.CorrectMatches), toAPIResultCriteria(q.Criteria)
+	if out.LateAnswer, err = toAPIResultLateAnswer(q.ID, q.Late); err != nil {
+		return openapi.ResultQuestion{}, err
+	}
 	return out, nil
 }
 

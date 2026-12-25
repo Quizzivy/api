@@ -1818,7 +1818,7 @@ components:
       properties:
         includeAnswers:
           type: boolean
-          description: Whether the ZIP also holds `answers.csv`, every answer of every attempt.
+          description: Whether the ZIP also holds `answers.csv`, every answer of every attempt, and `late_answers.csv`, the ones that arrived after the time ran out.
 
     DataExport:
       type: object
@@ -6184,6 +6184,7 @@ components:
             Present and true when the answer was removed under the centre's
             retention policy (T-R5.17a): `answer` is then `null` and no response
             content is sent. Scores and the grader's comment are unchanged.
+        lateAnswer: { $ref: '#/components/schemas/ResultLateAnswer' }
         earned:
           oneOf: [{ $ref: '#/components/schemas/Points' }, { type: 'null' }]
           description: |
@@ -7505,6 +7506,95 @@ components:
             The choice the student picked for each item: keyed by match item id,
             valued by option id. An item left unanswered is absent.
 
+    LateAnswerInput:
+      type: object
+      required: [answer]
+      additionalProperties: false
+      properties:
+        answer: { $ref: '#/components/schemas/Answer' }
+        typedAt:
+          $ref: '#/components/schemas/Timestamp'
+          description: |
+            When the student last changed the answer, by the device's clock
+            corrected with the last `serverTime` the tab read. The server cannot
+            check it: it is stored and shown as the device's word.
+
+    LateAnswer:
+      type: object
+      description: |
+        An answer that arrived after the paper's time ran out, as the teacher
+        reads it. `receivedAt`, `lastHeardAt` and `keyReleased` are the
+        server's own; `typedAt` is what the student's device says, and nothing
+        checked it.
+      required: [answer, typedAt, receivedAt, lastHeardAt, keyReleased, acceptedAt]
+      additionalProperties: false
+      properties:
+        answer:
+          oneOf: [{ $ref: '#/components/schemas/Answer' }, { type: 'null' }]
+          description: '`null` once removed under the retention policy.'
+        answerRemoved:
+          type: boolean
+          description: Present and true when the answer was removed under the retention policy; it can no longer be accepted.
+        typedAt:
+          type: [string, 'null']
+          format: date-time
+          description: |
+            When the device says the answer was last changed, before the
+            deadline. `null` when it said nothing, or named a moment before the
+            attempt began.
+        receivedAt:
+          $ref: '#/components/schemas/Timestamp'
+          description: When the answer reached the server, after the deadline.
+        lastHeardAt:
+          $ref: '#/components/schemas/Timestamp'
+          description: |
+            The last time before the deadline that the server heard from the
+            open paper: a save, a report of time on the paper or an integrity
+            event, or its start when there was none. A device that was offline
+            leaves a gap from here to the deadline.
+        keyReleased:
+          type: boolean
+          description: |
+            Whether the student could already read this paper's correct answers
+            or explanations when the answer arrived: the attempt had been closed
+            before, and the review policy showed them. Whether they did read
+            them is not known.
+        acceptedAt:
+          type: [string, 'null']
+          format: date-time
+          description: When a teacher let the answer count; `null` while it does not.
+        acceptedBy:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The name of who accepted it. Absent until then, and once that account was anonymised.
+        replaced:
+          $ref: '#/components/schemas/Answer'
+          description: |
+            The answer that counted before this one was accepted. Absent until
+            then, when the question had been left blank, and once removed under
+            the retention policy.
+
+    ResultLateAnswer:
+      type: object
+      description: |
+        The student's own answer to this question that arrived after the time
+        ran out. Present whatever the review policy says, until the attempt has
+        none: it is what the student wrote, and says nothing of the key. While
+        `accepted` is false it does not count and `answer` is still the one that
+        does; once a teacher accepts it, `answer` is this one.
+      required: [answer, receivedAt, accepted]
+      additionalProperties: false
+      properties:
+        answer:
+          oneOf: [{ $ref: '#/components/schemas/Answer' }, { type: 'null' }]
+          description: '`null` once removed under the retention policy.'
+        answerRemoved:
+          type: boolean
+          description: Present and true when the answer was removed under the retention policy.
+        receivedAt: { $ref: '#/components/schemas/Timestamp' }
+        accepted: { type: boolean }
+
     AttemptScore:
       type: object
       required: [earned, total, pendingManual]
@@ -8818,6 +8908,7 @@ components:
         |---|---|---|
         | `attempt.submitted` | a teacher | `title`, `count`, `toGrade` |
         | `attempt.flagged` | a teacher | `studentName`, `title`, `focusLost` (under a `flexible` assignment, written again with the new count at most once per attempt every 15 minutes) |
+        | `attempt.late_answers` | a teacher | `studentName`, `title`, `count` |
         | `assignment.closing` | a teacher | `title`, `notSubmitted` |
         | `class.joined` | a teacher | `studentName`, `className` |
         | `assignment.opened` | a student | `title`, `closesAt` |
@@ -8875,6 +8966,11 @@ components:
         has, and a deletion only when the assignment had opened. The same item is
         written again when the assignment moves again.
 
+        `attempt.late_answers` is one item per attempt: answers arrived after
+        the paper's time ran out and do not count (`sendLateAnswers`). It is
+        written again, unread, when more of them arrive, and `count` is how many
+        came since its reader last read it.
+
         `assignment.missed` is written once, at 07:00 on the student's own
         morning after their close, when they handed nothing in.
 
@@ -8890,6 +8986,7 @@ components:
       enum:
         - attempt.submitted
         - attempt.flagged
+        - attempt.late_answers
         - assignment.closing
         - class.joined
         - assignment.opened
@@ -8943,7 +9040,7 @@ components:
 
         | Switch | For | Also governs |
         |---|---|---|
-        | `attempt.submitted` | a teacher | |
+        | `attempt.submitted` | a teacher | `attempt.late_answers` |
         | `attempt.flagged` | a teacher | |
         | `assignment.closing` | a teacher | |
         | `assignment.opened` | a student | `assignment.extended`, `assignment.rescheduled`, `assignment.reopened`, `assignment.deleted`, `attempt.extended`, `course.assigned` |
@@ -8960,8 +9057,8 @@ components:
         `content.shared` is the teacher's "Work with colleagues".
         `summary.weekly` is the teacher's Monday summary, by email and, when its
         in-app switch is on, in the bell. `practice.reminder` has no email, and
-        neither has `course.assigned`: the switch's `email` is kept as any
-        other's is, and nothing is ever sent for them.
+        neither has `course.assigned` or `attempt.late_answers`: the switch's
+        `email` is kept as any other's is, and nothing is ever sent for them.
 
         Each switch covers both channels for a student (DG-82): a student's
         `inApp` and `email` are always equal. `session.changed` is the
@@ -9051,7 +9148,7 @@ components:
         count:
           type: integer
           minimum: 0
-          description: Papers handed in (`attempt.submitted`, and last week's on the teacher's classes for `summary.weekly`), classes, tests, questions, question groups, media and assignments given to the reader (`content.transferred`), flashcards due today (`practice.reminder`), or the changes to a class's sessions, of which `changes` lists the first ten (`session.*`).
+          description: Papers handed in (`attempt.submitted`, and last week's on the teacher's classes for `summary.weekly`), answers that arrived after the time ran out (`attempt.late_answers`), classes, tests, questions, question groups, media and assignments given to the reader (`content.transferred`), flashcards due today (`practice.reminder`), or the changes to a class's sessions, of which `changes` lists the first ten (`session.*`).
         toGrade: { type: integer, minimum: 0, description: 'Of the papers handed in, those with an answer waiting for a mark.' }
         focusLost: { type: integer, minimum: 0, description: Times the student left the test. }
         notSubmitted: { type: integer, minimum: 0, description: Students who have not handed in. }
@@ -18146,6 +18243,15 @@ paths:
                           description: The band each rubric criterion was given, once graded.
                         requiresManual: { type: boolean }
                         graderComment: { type: [string, 'null'] }
+                  lateAnswers:
+                    type: object
+                    minProperties: 1
+                    propertyNames: { $ref: '#/components/schemas/Uuid' }
+                    additionalProperties: { $ref: '#/components/schemas/LateAnswer' }
+                    description: |
+                      The answers that arrived after the paper's time ran out,
+                      keyed by question id; absent when there is none. None is
+                      in `answers` or in the score until the teacher accepts it.
                   audioPlays:
                     type: object
                     additionalProperties: { type: integer }
@@ -18511,6 +18617,74 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: '`GRADING_INCOMPLETE` — a `short_answer` or `essay` is still ungraded; `ATTEMPT_IN_PROGRESS` / `ATTEMPT_VOIDED` as for grade.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /teacher/attempts/{id}/accept-late-answers:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    post:
+      operationId: acceptLateAnswers
+      x-resource:
+        - { in: path, name: id, kind: attempt }
+        - { in: body, name: /questionIds/-, kind: version-question }
+      x-permission: teaching.grading
+      tags: [teacher-attempts]
+      summary: Let answers that arrived after the deadline count
+      description: |
+        The named late answers take the place of the answers that count and are
+        marked as they would have been at hand-in: a machine marks what it can,
+        and a `short_answer` or `essay` waits for a mark. The answer each one
+        replaces is kept as `LateAnswer.replaced`; a mark, band or comment a
+        teacher gave to it goes, since it was given to other words. The other
+        answers keep theirs.
+
+        The body names the questions the teacher has seen, so an answer that
+        arrives meanwhile is never accepted unread. One already accepted is
+        left as it is.
+
+        A paper that was graded and now holds an answer waiting for a mark is
+        no longer graded: it goes back to be marked and finished again. When no
+        answer waits for a mark, before or after, and the mark changes, the
+        student is told the old and the new one (`result.changed`), as by
+        `gradeAttempt`, whether or not the paper was graded. Audited in the same
+        transaction as `attempt.late_answers_accepted`, with the questions and
+        the score before and after, never an answer (§13.4).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [questionIds]
+              additionalProperties: false
+              properties:
+                questionIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  uniqueItems: true
+                  items: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '200':
+          description: Accepted; the paper's score as it now stands.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttemptScore' }
+        '400':
+          description: |
+            `VALIDATION_FAILED`, with `details` keyed by the question's id: a
+            question of the body has no late answer on this attempt. Nothing was
+            accepted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            `ATTEMPT_VOIDED` — the attempt no longer counts. `ANSWER_REMOVED` —
+            a named answer was removed under the retention policy;
+            `details.questionIds` lists them and nothing was accepted.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -20446,8 +20620,8 @@ paths:
         `direct` or `colleague`, its class or its two participants, message
         count and first and last message times, never a message's text, a
         file's name or an attachment), with
-        `answers.csv` when `includeAnswers` is true, and a `README.txt` in
-        Vietnamese and English that describes each file. Every CSV is UTF-8
+        `late_answers.csv` and `answers.csv` when `includeAnswers` is true, and
+        a `README.txt` in Vietnamese and English that describes each file. Every CSV is UTF-8
         with a byte-order mark and CRLF line ends, and a cell that a
         spreadsheet would run as a formula is written with a leading `'`.
 
@@ -22828,6 +23002,89 @@ paths:
             with a plain explanation rather than throwing.
             `DEADLINE_PASSED` — the client should submit.
             `ATTEMPT_CLOSED` — already submitted or voided.
+            After either of the last two the client hands the answers it still
+            holds to `sendLateAnswers`, so that they are not lost.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503': { $ref: '#/components/responses/Maintenance' }
+
+  /app/attempts/{id}/late-answers:
+    parameters: [{ $ref: '#/components/parameters/IdPath' }]
+    post:
+      operationId: sendLateAnswers
+      x-resource:
+        - { in: path, name: id, kind: attempt }
+        - { in: body, name: /sessionId, kind: none }
+        - { in: body, name: /answers/+, kind: version-question }
+        - { in: body, name: /answers/*/answer/optionIds/-, kind: none }
+        - { in: body, name: /answers/*/answer/pairs/*, kind: none }
+      x-permission: learning.take_tests
+      tags: [take-test]
+      summary: Hand over answers that could not be sent before the time ran out
+      description: |
+        For the answers a tab still holds after `saveAnswers` answered
+        `DEADLINE_PASSED` or `ATTEMPT_CLOSED`: typed while the connection was
+        gone, and never saved. They are kept **apart from the answers that
+        count** and change no mark. The teacher sees them on the paper and may
+        accept them (`acceptLateAnswers`); the student reads them on the result
+        (`ResultQuestion.lateAnswer`).
+
+        Taken only once the paper's time ran out and nobody handed the paper in
+        before that, and only from the attempt's current session. An attempt
+        still in progress past its deadline is closed first.
+
+        The first answer to a question that arrives stands: sending it again,
+        or another one, changes nothing, so a lost response may be retried. An
+        answer equal to the one that counts is not kept, nor is one that says
+        nothing, one the device itself says was typed after the deadline, or one
+        that is not on the paper.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionId, answers]
+              additionalProperties: false
+              properties:
+                sessionId: { $ref: '#/components/schemas/Uuid' }
+                answers:
+                  type: object
+                  description: Keyed by the version question's id.
+                  minProperties: 1
+                  propertyNames: { $ref: '#/components/schemas/Uuid' }
+                  additionalProperties: { $ref: '#/components/schemas/LateAnswerInput' }
+      responses:
+        '200':
+          description: |
+            Taken. `late` names the questions of this request whose late answer
+            is kept and does not count, those kept by an earlier request
+            included. A question of the request that is not in it lost nothing:
+            its answer already counts, was accepted since, or was not kept for
+            one of the reasons above.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [receivedAt, late]
+                additionalProperties: false
+                properties:
+                  receivedAt: { $ref: '#/components/schemas/Timestamp' }
+                  late: { type: array, items: { $ref: '#/components/schemas/Uuid' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: |
+            Nothing was kept.
+            `DEADLINE_NOT_REACHED` — the time was extended meanwhile and the
+            paper is open: the client saves the answers with `saveAnswers`.
+            `details.deadlineAt` is the deadline as it stands.
+            `ATTEMPT_CLOSED` — the paper was handed in before its deadline.
+            `SESSION_SUPERSEDED` — the student went on with the paper in another
+            tab or device, whose answers are the newer ones.
+            `ATTEMPT_VOIDED` — the attempt no longer counts.
+            After any of the last three the client forgets the answers.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

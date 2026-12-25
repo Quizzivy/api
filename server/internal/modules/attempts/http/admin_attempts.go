@@ -131,6 +131,11 @@ func (h Attempts) GetAttemptForReview(ctx context.Context, request openapi.GetAt
 		return nil, err
 	}
 
+	late, err := toAPILateAnswers(rv.LateAnswers)
+	if err != nil {
+		return nil, err
+	}
+
 	attempt := toAPIAttempt(rv.Attempt)
 	shared, err := sharedReviewContext(ctx, rv.SharedContext, h.adminGroupAsset)
 	if err != nil {
@@ -147,6 +152,7 @@ func (h Attempts) GetAttemptForReview(ctx context.Context, request openapi.GetAt
 		MaxAttempts:   rv.MaxAttempts,
 		Questions:     questions,
 		Answers:       answers,
+		LateAnswers:   late,
 		AudioPlays:    rv.AudioPlays,
 		Integrity:     toAPIIntegritySummary(timeline.Summary),
 		ActiveSeconds: rv.ActiveSeconds,

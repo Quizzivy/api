@@ -27,11 +27,14 @@ type Milestones struct {
 	// Graded is set when a teacher declared the paper graded, and not when it
 	// already was: a mark that changes on such a paper is told on its own.
 	Graded bool
+	// LateAnswers is how many answers the write kept that arrived after the
+	// paper's time ran out.
+	LateAnswers int
 }
 
 // Any reports whether the write brought something about.
 func (m Milestones) Any() bool {
-	return m.HandedIn || m.Flagged || m.AbsentAgain || m.Graded
+	return m.HandedIn || m.Flagged || m.AbsentAgain || m.Graded || m.LateAnswers > 0
 }
 
 // Briefing is what a notice about a paper says that the paper does not: who

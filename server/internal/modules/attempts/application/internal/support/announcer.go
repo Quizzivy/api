@@ -15,10 +15,10 @@ import (
 
 // Announcer tells the people a write to an attempt concerns what it brought
 // about, after the write has committed: the teachers who reach the paper when
-// it is handed in or flagged by the integrity policy, or absent again on a
-// flexible assignment, and the student when a
-// teacher declares it graded and the review policy shows the score, or changes
-// the attempt or its mark (TellStudent). A nil Announcer, and one without a
+// it is handed in or flagged by the integrity policy, absent again on a
+// flexible assignment, or sent answers after its time ran out, and the student
+// when a teacher declares it graded and the review policy shows the score, or
+// changes the attempt or its mark (TellStudent). A nil Announcer, and one without a
 // Notifier, tell nobody.
 type Announcer struct {
 	Notifier ports.Notifier
@@ -58,6 +58,9 @@ func notices(m domain.Milestones, brief domain.Briefing, now time.Time) []notifi
 		case m.AbsentAgain:
 			out = append(out, flagged(reader, m, brief, notificationsdomain.FlaggedAgainKey(m.AttemptID, now)))
 		}
+		if m.LateAnswers > 0 {
+			out = append(out, late(reader, m, brief))
+		}
 	}
 	if m.Graded && brief.ShowsResult {
 		out = append(out, ready(m, brief))
@@ -92,6 +95,19 @@ func flagged(reader string, m domain.Milestones, brief domain.Briefing, key stri
 		Target:    &notificationsdomain.Target{Route: notificationsdomain.RouteAttempt, AttemptID: m.AttemptID, AssignmentID: brief.AssignmentID},
 		DedupeKey: key,
 		Merge:     notificationsdomain.Replace,
+	}
+}
+
+// late is the notice that answers arrived after the paper's time ran out: one
+// item per attempt, whose count is what came since its reader last read it.
+func late(reader string, m domain.Milestones, brief domain.Briefing) notificationscommand.Notify {
+	return notificationscommand.Notify{
+		UserID:    reader,
+		Kind:      notificationsdomain.AttemptLateAnswers,
+		Params:    notificationsdomain.LateAnswers{StudentName: brief.StudentName, Title: brief.Title, Count: m.LateAnswers},
+		Target:    &notificationsdomain.Target{Route: notificationsdomain.RouteAttempt, AttemptID: m.AttemptID, AssignmentID: brief.AssignmentID},
+		DedupeKey: notificationsdomain.LateAnswersKey(m.AttemptID),
+		Merge:     notificationsdomain.Renew,
 	}
 }
 
