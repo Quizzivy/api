@@ -139,7 +139,7 @@ func kindOf(template string) domain.EmailKind {
 
 // Undelivered counts the addresses mail does not reach, and names the newest.
 // Of each address it judges the newest message that was tried since then: one
-// that failed for good, or that was sent before the address bounced, did not
+// that failed for good, or that was sent to an address that bounced, did not
 // arrive. A message closed without a try says nothing: one its settings turned
 // off, one the morning's digest carried, one that was called back, and one that
 // waited under a cap until its link expired, which Held counts. An account's
@@ -165,7 +165,7 @@ func (p *Postgres) Undelivered(ctx context.Context, since time.Time, recipients 
 		    LEFT JOIN app.users u ON u.id = n.to_user_id
 		   WHERE (n.failed_at IS NOT NULL
 		          OR EXISTS (SELECT 1 FROM app.email_suppressions s
-		                      WHERE s.address = n.address AND s.reason = 'bounced' AND s.created_at >= n.sent_at))
+		                      WHERE s.address = n.address AND s.reason = 'bounced'))
 		     AND CASE WHEN n.to_user_id IS NULL
 		              THEN $3 AND EXISTS (SELECT 1 FROM app.organization_settings g WHERE n.address = ANY (g.lead_recipients))
 		              ELSE u.disabled_at IS NULL AND lower(u.email) = n.address END)

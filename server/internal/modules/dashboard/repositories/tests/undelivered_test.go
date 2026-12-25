@@ -59,6 +59,7 @@ var reachedCases = []reached{
 	{name: "a notification to an address that had marked one as spam", mails: []tried{{template: "result_ready", day: 1, code: "SUPPRESSED"}}, suppressed: "complained", since: -30, want: domain.EmailNotification},
 	{name: "a link that expired while sending kept failing", mails: []tried{{template: "account_invite", day: 1, code: "expired"}}, want: domain.EmailInvite},
 	{name: "sent, then bounced", mails: []tried{{template: "account_invite", day: 1}}, suppressed: "bounced", since: 1.1, want: domain.EmailInvite},
+	{name: "sent in one batch with the message that bounced", mails: []tried{{template: "account_invite", day: 1}, {template: "result_ready", day: 1.2}}, suppressed: "bounced", since: 1.1, want: domain.EmailNotification},
 	{name: "arrived, then marked as spam", mails: []tried{{template: "result_ready", day: 1}}, suppressed: "complained", since: 1.1},
 	{name: "failed, then a later one arrived", mails: []tried{{template: "account_invite", day: 1, code: "http_422"}, {template: "result_ready", day: 2}}},
 	{name: "arrived, then a later one failed", mails: []tried{{template: "result_ready", day: 1}, {template: "password_reset_link", day: 2, code: "http_500"}}, want: domain.EmailPasswordReset},
