@@ -23088,12 +23088,17 @@ paths:
             the answers with `saveAnswers`. `details.deadlineAt` is the deadline
             as it stands and `details.serverTime` the server's clock, which is
             the one to count down on.
-            `ATTEMPT_CLOSED` — the paper was handed in before its deadline.
+            `ATTEMPT_CLOSED` — the paper is over and takes none from this tab:
+            it was handed in before its deadline, or the student went on with it
+            in another tab or device and it has ended there.
             `details.questionIds` names the questions whose answer in this
-            request is not the one handed in; the others lost nothing.
+            request is not the one that counts; the others lost nothing.
             `SESSION_SUPERSEDED` — the student went on with the paper in another
-            tab or device, whose answers are the newer ones.
-            `ATTEMPT_VOIDED` — the attempt no longer counts.
+            tab or device and it is still open there. Whether they gave these
+            answers again is not known, so the client names the questions and
+            asks the student to check them.
+            `ATTEMPT_VOIDED` — the attempt no longer counts, whatever was
+            answered; the student is told that by its own notice.
             After any of the last three the client forgets the answers.
           content:
             application/json:

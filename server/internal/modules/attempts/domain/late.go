@@ -71,7 +71,8 @@ func (e *LateAnswerMissingError) Error() string {
 }
 
 // LateRefusedError refuses late answers for a paper that was handed in before its
-// time ran out. QuestionIDs names those whose answer is not the one handed in.
+// time ran out, or that ended in another session. QuestionIDs names those whose
+// answer is not the one that counts.
 type LateRefusedError struct{ QuestionIDs []string }
 
 func (e *LateRefusedError) Error() string {

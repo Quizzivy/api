@@ -191,6 +191,14 @@ func TestAPaperHandedInOnTimeNamesTheAnswersItLacks(t *testing.T) {
 	}
 }
 
+// refusedNaming reads a refusal as a closed paper that names n answers as not counted.
+func refusedNaming(n int) func(error) bool {
+	return func(err error) bool {
+		var refused *domain.LateRefusedError
+		return errors.As(err, &refused) && len(refused.QuestionIDs) == n
+	}
+}
+
 // TestAPaperThatDidNotRunOutOfTimeTakesNoLateAnswer fails when a late answer is
 // kept for a paper that is open, was handed in, belongs to another tab or
 // student, or no longer counts.
@@ -210,11 +218,23 @@ func TestAPaperThatDidNotRunOutOfTimeTakesNoLateAnswer(t *testing.T) {
 			want: func(err error) bool { return errors.Is(err, domain.ErrAttemptClosed) },
 		},
 		"another tab went on with it": {
+			before: func(t *testing.T, _ *pgxpool.Pool, svc *application.Application, w world, _ domain.Session, _ *domain.LateInput) {
+				startFor(t, svc, w, w.student)
+			},
+			want: func(err error) bool { return errors.Is(err, domain.ErrSessionSuperseded) },
+		},
+		"another tab went on with it until its time ran out": {
 			before: func(t *testing.T, pool *pgxpool.Pool, svc *application.Application, w world, s domain.Session, _ *domain.LateInput) {
 				startFor(t, svc, w, w.student)
 				expire(t, pool, s.Attempt.ID)
 			},
-			want: func(err error) bool { return errors.Is(err, domain.ErrSessionSuperseded) },
+			want: refusedNaming(1),
+		},
+		"another tab went on with it and handed it in": {
+			before: func(t *testing.T, _ *pgxpool.Pool, svc *application.Application, w world, _ domain.Session, _ *domain.LateInput) {
+				hand(t, svc, startFor(t, svc, w, w.student), w.student)
+			},
+			want: refusedNaming(1),
 		},
 		"voided after it ran out": {
 			before: func(t *testing.T, pool *pgxpool.Pool, svc *application.Application, w world, s domain.Session, _ *domain.LateInput) {
@@ -254,20 +274,30 @@ func TestAPaperThatDidNotRunOutOfTimeTakesNoLateAnswer(t *testing.T) {
 // not, or not when it was.
 func TestWhatTheServerSaysOfALateAnswer(t *testing.T) {
 	const shown = `review_show_correct_answers = true, review_show_explanations = false, review_release = 'on_submit'`
+	const afterClose = `review_show_correct_answers = true, review_release = 'after_close'`
 	const hidden = `review_show_score = false, review_show_correct_answers = false, review_show_explanations = false, review_release = 'on_submit'`
 	for name, c := range map[string]struct {
 		policy       string
 		transcript   bool
 		closedBefore bool
 		released     bool
+		since        string
 	}{
-		"closed by its own arrival":           {shown, true, false, false},
-		"closed before, with the answers out": {shown, false, true, true},
-		"closed before, explanations out":     {`review_show_score = false, review_show_correct_answers = false, review_show_explanations = true, review_release = 'on_submit'`, false, true, true},
-		"closed before, only the scores out":  {`review_show_score = true, review_show_correct_answers = false, review_show_explanations = false, review_release = 'on_submit'`, false, true, true},
-		"closed before, a transcript out":     {hidden, true, true, true},
-		"closed before, answers after close":  {`review_show_correct_answers = true, review_release = 'after_close'`, false, true, false},
-		"closed before, nothing ever shown":   {hidden, false, true, false},
+		"closed by its own arrival":           {shown, true, false, false, ""},
+		"closed before, with the answers out": {shown, false, true, true, ""},
+		"closed before, explanations out":     {`review_show_score = false, review_show_correct_answers = false, review_show_explanations = true, review_release = 'on_submit'`, false, true, true, ""},
+		"closed before, only the scores out":  {`review_show_score = true, review_show_correct_answers = false, review_show_explanations = false, review_release = 'on_submit'`, false, true, true, ""},
+		"closed before, a transcript out":     {hidden, true, true, true, ""},
+		"closed before, answers after close":  {afterClose, false, true, false, ""},
+		"closed before, nothing ever shown":   {hidden, false, true, false, ""},
+		"the answers were out, then the assignment was reopened": {afterClose, false, true, true,
+			`INSERT INTO app.audit_log (action, entity, entity_id) SELECT 'assignment.reopened', 'assignment', $1::uuid WHERE $2::uuid IS NOT NULL`},
+		"reopened, and nothing was ever shown": {hidden, false, true, false,
+			`INSERT INTO app.audit_log (action, entity, entity_id) SELECT 'assignment.reopened', 'assignment', $1::uuid WHERE $2::uuid IS NOT NULL`},
+		"the answers were out, then the student was given more time": {afterClose, false, true, true,
+			`WITH closed AS (UPDATE app.assignments SET closes_at = now() - interval '1 second' WHERE id = $1::uuid RETURNING id),
+			      longer AS (INSERT INTO app.assignment_student_overrides (assignment_id, student_id, closes_at, reason) SELECT id, $2::uuid, now() + interval '1 hour', 'mất mạng' FROM closed)
+			 INSERT INTO app.audit_log (action, entity, entity_id, diff) SELECT 'assignment.override_set', 'assignment', id, jsonb_build_object('studentId', $2::uuid, 'closes_at', jsonb_build_object('old', NULL)) FROM closed`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			pool, _, svc, w, session := lateWorld(t)
@@ -282,6 +312,9 @@ func TestWhatTheServerSaysOfALateAnswer(t *testing.T) {
 				if _, err := svc.Queries.Get.Handle(t.Context(), query.Get{AttemptID: session.Attempt.ID, StudentID: w.student}); err != nil {
 					t.Fatal(err)
 				}
+			}
+			if c.since != "" {
+				exec(t, pool, c.since, w.assignment, w.student)
 			}
 			taken := sendLate(t, svc, lateInput(w, session, map[string][]byte{w.essay: write("Tôi dậy sớm")}))
 			review, err := svc.Queries.Review.Handle(t.Context(), query.Review{AttemptID: session.Attempt.ID, Scope: everyone})

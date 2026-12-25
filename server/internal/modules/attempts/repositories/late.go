@@ -27,16 +27,19 @@ type latePaper struct {
 
 // takes says why the paper takes no late answer from session at now, and nil
 // when it does: its time ran out, nobody had handed it in by then, and session
-// is still its own.
+// is still its own. A paper that is over is closed to a session it was taken
+// from, whichever way it ended: that it went on elsewhere is said only while it
+// goes on.
 func (p latePaper) takes(session string, now time.Time) error {
+	open := p.status == domain.InProgress && !now.After(p.deadlineAt)
 	switch {
 	case p.status == domain.Voided:
 		return domain.ErrAttemptVoided
-	case p.session != session:
+	case open && p.session != session:
 		return domain.ErrSessionSuperseded
-	case p.status == domain.InProgress && !now.After(p.deadlineAt):
+	case open:
 		return &domain.DeadlineNotReachedError{DeadlineAt: p.deadlineAt, ServerTime: now}
-	case p.submittedAt != nil && p.submittedAt.Before(p.deadlineAt):
+	case p.session != session || p.submittedAt != nil && p.submittedAt.Before(p.deadlineAt):
 		return domain.ErrAttemptClosed
 	}
 	return nil
@@ -108,9 +111,9 @@ func uncountedOf(ctx context.Context, tx pgx.Tx, in domain.LateInput) ([]domain.
 	return domain.Late.Uncounted(in.Answers, counted), nil
 }
 
-// refuseLate is the refusal of a paper that was handed in on time. It names the
-// answers that differ from the ones handed in: a save whose answer never reached
-// the tab may have stored the others.
+// refuseLate is the refusal of a paper that is over for the session. It names
+// the answers that differ from the ones that count: a save whose reply never
+// reached the tab may have stored the others.
 func refuseLate(ctx context.Context, tx pgx.Tx, in domain.LateInput) error {
 	uncounted, err := uncountedOf(ctx, tx, in)
 	if err != nil {
@@ -123,7 +126,9 @@ func refuseLate(ctx context.Context, tx pgx.Tx, in domain.LateInput) error {
 // latePaperQuery reads the last sign of the paper from what the server keeps of
 // one: the time reported on it, its events and its answers. Its result shows
 // the student something once the paper is closed: transcripts at once, the score
-// of each question and the key when the review policy releases them.
+// of each question and the key when the review policy releases them. A release
+// after the close has happened, too, when the assignment closed for the student
+// after the paper ended and was then opened again, for all or for them.
 var latePaperQuery = `
 	SELECT at.session_id::text, at.status, at.test_version_id::text, at.started_at, at.deadline_at, at.submitted_at,
 	       greatest(at.started_at,
@@ -133,7 +138,12 @@ var latePaperQuery = `
 	         (SELECT max(x.updated_at) FROM app.attempt_answers x
 	           WHERE x.attempt_id = at.id AND x.updated_at <= at.deadline_at)),
 	       (a.review_show_score OR a.review_show_correct_answers OR a.review_show_explanations)
-	         AND (a.review_release = 'on_submit' OR $3::timestamptz >= ` + schedule.CloseOf("o") + `)
+	         AND (a.review_release = 'on_submit' OR $3::timestamptz >= ` + schedule.CloseOf("o") + `
+	           OR EXISTS (SELECT 1 FROM app.audit_log l
+	                       WHERE l.entity = 'assignment' AND l.entity_id = a.id AND l.occurred_at > at.submitted_at
+	                         AND (l.action = 'assignment.reopened' AND (o.closes_at IS NULL OR o.closes_at <= l.occurred_at)
+	                           OR l.action = 'assignment.override_set' AND l.diff->>'studentId' = at.student_id::text
+	                             AND l.occurred_at >= greatest(` + schedule.CloseOf("") + `, (l.diff #>> '{closes_at,old}')::timestamptz))))
 	       OR EXISTS (SELECT 1 FROM app.test_version_questions q
 	                    JOIN app.test_version_sections s ON s.id = q.test_version_section_id
 	                   WHERE s.test_version_id = at.test_version_id

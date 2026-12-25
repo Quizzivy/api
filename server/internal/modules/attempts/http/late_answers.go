@@ -44,14 +44,14 @@ func (h Attempts) SendLateAnswers(ctx context.Context, request openapi.SendLateA
 				"Bạn không có quyền ghi vào bài làm này.", "You do not have permission to save to this attempt.")))}, nil
 	case errors.As(err, &open):
 		return openapi.SendLateAnswers409JSONResponse(httpapi.ErrorWithDetails(ctx, openapi.DEADLINENOTREACHED,
-			httpx.Text(ctx, "Chưa hết giờ: thời gian làm bài đã được gia hạn.", "Time is not up yet: the attempt has been extended."),
+			httpx.Text(ctx, "Bài làm này chưa hết giờ.", "This attempt still has time left."),
 			deadlineToWaitFor(open))), nil
 	case errors.Is(err, domain.ErrSessionSuperseded):
 		return openapi.SendLateAnswers409JSONResponse(httpapi.Error(ctx, openapi.SESSIONSUPERSEDED,
 			httpx.Text(ctx, "Bài làm này đã được mở ở nơi khác.", "This attempt was opened somewhere else."))), nil
 	case errors.As(err, &refused):
 		return openapi.SendLateAnswers409JSONResponse(httpapi.ErrorWithDetails(ctx, openapi.ATTEMPTCLOSED,
-			httpx.Text(ctx, "Bài làm này đã được nộp trước khi hết giờ.", "This attempt was submitted before its time ran out."),
+			httpx.Text(ctx, "Bài làm này đã kết thúc và không nhận thêm câu trả lời.", "This attempt has ended and takes no more answers."),
 			questionIDsDetail(refused.QuestionIDs))), nil
 	case errors.Is(err, domain.ErrAttemptVoided):
 		return openapi.SendLateAnswers409JSONResponse(attemptVoided(ctx)), nil

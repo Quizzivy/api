@@ -343,7 +343,7 @@ var lateAnswersFile = File{LateAnswersFile, "Các câu trả lời đến sau kh
 		col("result_released", "true nếu khi đó học viên đã xem được điểm từng câu, đáp án, lời giải hoặc lời thoại", "true if the student could already read the score of each question, the correct answers, the explanations or a transcript by then"),
 		col("accepted_at", "Lúc giáo viên chấp nhận tính câu này; trống nếu chưa", "When a teacher let it count; empty if none did"),
 		col("accepted_by", "Mã tài khoản đã chấp nhận (users.csv)", "ID of the account that accepted it (users.csv)"),
-		col("replaced_answer", "Câu trả lời đã được tính trước đó, dạng JSON; trống nếu câu bị bỏ trống", "The answer that counted before, as JSON; empty if the question was left blank"),
+		col("replaced_answer", "Câu trả lời đúng giờ mà câu này thay thế khi được chấp nhận, dạng JSON; trống nếu chưa chấp nhận, nếu trước đó câu bị bỏ trống, hoặc nếu đã bị xoá theo thời hạn lưu giữ", "The answer given in time that this one replaced when it was accepted, as JSON; empty if it was not accepted, if the question had been left blank, or once removed after its retention period"),
 	}}
 
 // Files lists the CSV files of an export in the order the ZIP holds them:
