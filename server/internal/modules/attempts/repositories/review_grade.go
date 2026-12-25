@@ -28,49 +28,49 @@ import (
 // question it changed, the manual score, band and criteria that changed, as
 // {old, new}, never the comment: that is the teacher's words, not a mark. A
 // grade that changes no mark writes no entry.
-func (s *Reviews) Grade(ctx context.Context, scope access.Scope, attemptID string, grader domain.Request, items []domain.GradeItem) (domain.Score, error) {
+func (s *Reviews) Grade(ctx context.Context, scope access.Scope, attemptID string, grader domain.Request, items []domain.GradeItem) (domain.Marked, error) {
 	tx, err := s.Begin(ctx)
 	if err != nil {
-		return domain.Score{}, fmt.Errorf("review: begin grade: %w", err)
+		return domain.Marked{}, fmt.Errorf("review: begin grade: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	versionID, err := lockGradable(ctx, tx, scope, attemptID)
+	locked, err := lockGradable(ctx, tx, scope, attemptID)
 	if err != nil {
-		return domain.Score{}, err
+		return domain.Marked{}, err
 	}
-	paper, err := readGradingPaper(ctx, tx, attemptID, versionID)
+	paper, err := readGradingPaper(ctx, tx, attemptID, locked.versionID)
 	if err != nil {
-		return domain.Score{}, err
+		return domain.Marked{}, err
 	}
 	if err := paper.check(items); err != nil {
-		return domain.Score{}, err
+		return domain.Marked{}, err
 	}
 
 	marked, err := writeMarks(ctx, tx, attemptID, grader.ActorID, s.now(), items)
 	if err != nil {
-		return domain.Score{}, err
+		return domain.Marked{}, err
 	}
 	if err := replaceCriteria(ctx, tx, attemptID, items); err != nil {
-		return domain.Score{}, err
+		return domain.Marked{}, err
 	}
 	if diff := paper.diff(items, marked); diff != nil {
 		if err := audit.Write(ctx, tx, audit.Entry{
 			ActorUserID: opt.String(grader.ActorID), Action: "attempt.graded", Entity: "attempt", EntityID: &attemptID,
 			OccurredAt: s.now(), IP: opt.String(grader.IP), UserAgent: opt.String(grader.UserAgent), Diff: diff,
 		}); err != nil {
-			return domain.Score{}, fmt.Errorf("review: %w", err)
+			return domain.Marked{}, fmt.Errorf("review: %w", err)
 		}
 	}
 
 	score, err := recomputeScore(ctx, tx, attemptID)
 	if err != nil {
-		return domain.Score{}, err
+		return domain.Marked{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return domain.Score{}, fmt.Errorf("review: commit grade: %w", err)
+		return domain.Marked{}, fmt.Errorf("review: commit grade: %w", err)
 	}
-	return score, nil
+	return domain.Marked{Score: score, Before: locked.shown()}, nil
 }
 
 func writeMarks(ctx context.Context, tx pgx.Tx, attemptID, graderID string, now time.Time, items []domain.GradeItem) (map[string]float64, error) {
@@ -143,23 +143,25 @@ func replaceCriteria(ctx context.Context, tx pgx.Tx, attemptID string, items []d
 
 // Finish declares a paper of an assignment the scope reaches graded.
 // Re-enterable: a graded attempt can be marked again and finished again, and
-// the score is recomputed each time.
-func (s *Reviews) Finish(ctx context.Context, scope access.Scope, attemptID string) (domain.Attempt, error) {
+// the score is recomputed each time. It answers whether the paper was graded
+// already.
+func (s *Reviews) Finish(ctx context.Context, scope access.Scope, attemptID string) (domain.Finished, error) {
 	tx, err := s.Begin(ctx)
 	if err != nil {
-		return domain.Attempt{}, fmt.Errorf("review: begin finish: %w", err)
+		return domain.Finished{}, fmt.Errorf("review: begin finish: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if _, err := lockGradable(ctx, tx, scope, attemptID); err != nil {
-		return domain.Attempt{}, err
+	locked, err := lockGradable(ctx, tx, scope, attemptID)
+	if err != nil {
+		return domain.Finished{}, err
 	}
 	score, err := recomputeScore(ctx, tx, attemptID)
 	if err != nil {
-		return domain.Attempt{}, err
+		return domain.Finished{}, err
 	}
 	if score.PendingManual > 0 {
-		return domain.Attempt{}, domain.ErrGradingIncomplete
+		return domain.Finished{}, domain.ErrGradingIncomplete
 	}
 
 	var a domain.Attempt
@@ -173,34 +175,48 @@ func (s *Reviews) Finish(ctx context.Context, scope access.Scope, attemptID stri
 		&a.ID, &a.AssignmentID, &a.StudentID, &a.TestVersionID,
 		&a.AttemptNo, &a.Status, &a.StartedAt, &a.DeadlineAt, &a.SubmittedAt, &a.GradedAt,
 		&a.FocusLossCount, &a.Flagged); err != nil {
-		return domain.Attempt{}, fmt.Errorf("review: finish: %w", err)
+		return domain.Finished{}, fmt.Errorf("review: finish: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return domain.Attempt{}, fmt.Errorf("review: commit finish: %w", err)
+		return domain.Finished{}, fmt.Errorf("review: commit finish: %w", err)
 	}
-	return a, nil
+	return domain.Finished{Attempt: a, Again: locked.status == domain.Graded}, nil
 }
 
-func lockGradable(ctx context.Context, tx pgx.Tx, scope access.Scope, attemptID string) (string, error) {
-	var status domain.Status
-	var versionID string
+// lockedPaper is a closed paper as it stood before a teacher's marks.
+type lockedPaper struct {
+	versionID string
+	status    domain.Status
+	earned    *float64
+}
+
+// shown is the score a graded paper had, and nil for one not graded yet.
+func (p lockedPaper) shown() *float64 {
+	if p.status != domain.Graded {
+		return nil
+	}
+	return p.earned
+}
+
+func lockGradable(ctx context.Context, tx pgx.Tx, scope access.Scope, attemptID string) (lockedPaper, error) {
+	var p lockedPaper
 	err := tx.QueryRow(ctx, `
-		SELECT status, test_version_id::text FROM app.attempts
+		SELECT status, test_version_id::text, score_earned::float8 FROM app.attempts
 		 WHERE id = $1::uuid AND ($2::boolean OR assignment_id IN `+visibility.AssignmentIDs(3)+`) FOR UPDATE`,
-		attemptID, scope.All, opt.String(scope.UserID)).Scan(&status, &versionID)
+		attemptID, scope.All, opt.String(scope.UserID)).Scan(&p.status, &p.versionID, &p.earned)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", domain.ErrPaperNotFound
+		return lockedPaper{}, domain.ErrPaperNotFound
 	}
 	if err != nil {
-		return "", fmt.Errorf("review: lock attempt: %w", err)
+		return lockedPaper{}, fmt.Errorf("review: lock attempt: %w", err)
 	}
-	switch status {
+	switch p.status {
 	case domain.InProgress:
-		return "", domain.ErrPaperInProgress
+		return lockedPaper{}, domain.ErrPaperInProgress
 	case domain.Voided:
-		return "", domain.ErrPaperVoided
+		return lockedPaper{}, domain.ErrPaperVoided
 	}
-	return versionID, nil
+	return p, nil
 }
 
 func recomputeScore(ctx context.Context, tx pgx.Tx, attemptID string) (domain.Score, error) {

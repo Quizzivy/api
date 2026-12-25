@@ -24,10 +24,11 @@ func (a *Application) SetClock(now func() time.Time) {
 	a.enrolment.SetClock(now)
 }
 
-// WithNotifier supplies the notifier the enrolments tell a class's teacher of
-// a join by code through. Without one the commands enrol and tell nobody.
+// WithNotifier supplies the notifier that tells a class's teacher of a join by
+// code, and a student that somebody put them in a class or took them out.
+// Without one the commands tell nobody.
 func (a *Application) WithNotifier(notifier ports.Notifier) *Application {
-	a.enrolment.Notifier = notifier
+	a.enrolment.Notifier, a.service.Notifier = notifier, notifier
 	return a
 }
 
@@ -39,10 +40,10 @@ func (a *Application) WithSignInPolicy(policy ports.SignInPolicy) *Application {
 	return a
 }
 
-// WithLogger supplies the logger a failed notification of a join is written
-// to. Without one it is not logged.
+// WithLogger supplies the logger a failed notification is written to. Without
+// one it is not logged.
 func (a *Application) WithLogger(logger *slog.Logger) *Application {
-	a.enrolment.Logger = logger
+	a.enrolment.Logger, a.service.Logger = logger, logger
 	return a
 }
 

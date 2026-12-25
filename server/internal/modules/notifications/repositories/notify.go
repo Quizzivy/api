@@ -35,9 +35,22 @@ const renew = insertUnlessSwitchedOff + `
 	       read_at    = NULL,
 	       id         = uuidv7(),
 	       created_at = now(),
-	       params     = EXCLUDED.params || jsonb_build_object('count',
+	       params     = EXCLUDED.params || CASE WHEN EXCLUDED.params ? 'count' THEN jsonb_build_object('count',
 	                      CASE WHEN n.read_at IS NULL THEN COALESCE((n.params->>'count')::int, 0) ELSE 0 END
-	                      + COALESCE((EXCLUDED.params->>'count')::int, 0))
+	                      + (EXCLUDED.params->>'count')::int) ELSE '{}'::jsonb END
+	RETURNING n.id::text`
+
+// recent is a stored row Since joins: one written within $8 of now.
+const recent = `n.created_at > now() - $8::interval`
+
+const since = insertUnlessSwitchedOff + `
+	   SET kind       = EXCLUDED.kind,
+	       target     = EXCLUDED.target,
+	       read_at    = NULL,
+	       id         = CASE WHEN ` + recent + ` THEN n.id ELSE uuidv7() END,
+	       created_at = CASE WHEN ` + recent + ` THEN n.created_at ELSE now() END,
+	       params     = EXCLUDED.params || CASE WHEN ` + recent + ` AND n.params ? 'previousScore'
+	                      THEN jsonb_build_object('previousScore', n.params->'previousScore') ELSE '{}'::jsonb END
 	RETURNING n.id::text`
 
 // Upsert writes the notice in one statement, so that concurrent notices for
@@ -49,9 +62,12 @@ const renew = insertUnlessSwitchedOff + `
 // notice's under Replace, or under Add the notice's with count and toGrade
 // summed with the stored ones where the notice carries them. Under Renew it
 // also takes a new id and is created now, and its count is the notice's added
-// to the stored one while that was unread, or the notice's alone; only Renew
-// writes those two columns, so a role that may update a notification's kind,
-// params, target and read_at alone can write every other mode.
+// to the stored one while that was unread, or the notice's alone, where it
+// carries one. Under Since it joins a row written within domain.ChangeWindow and
+// keeps what that one started from, or is Renew; a row that then says that a
+// mark went back to where it was is deleted, and nothing was told. Only Renew
+// and Since write the id and the moment, so a role that may update a
+// notification's kind, params, target and read_at alone can write the others.
 func (p *Postgres) Upsert(ctx context.Context, n domain.Notice) (bool, error) {
 	params, err := domain.Encode(n.Params)
 	if err != nil {
@@ -71,8 +87,11 @@ func (p *Postgres) Upsert(ctx context.Context, n domain.Notice) (bool, error) {
 		event, inApp = new(string(governing)), domain.DefaultInApp(governing)
 	}
 	statement, args := upsert, []any{n.UserID, string(n.Kind), string(params), target, n.DedupeKey, event, inApp, n.Merge == domain.Add}
-	if n.Merge == domain.Renew {
+	switch n.Merge {
+	case domain.Renew:
 		statement, args = renew, args[:7]
+	case domain.Since:
+		return p.since(ctx, append(args[:7:7], domain.ChangeWindow))
 	}
 	var id string
 	err = p.QueryRow(ctx, statement, args...).Scan(&id)
@@ -83,4 +102,25 @@ func (p *Postgres) Upsert(ctx context.Context, n domain.Notice) (bool, error) {
 		return false, fmt.Errorf("notifications: upsert: %w", err)
 	}
 	return true, nil
+}
+
+func (p *Postgres) since(ctx context.Context, args []any) (bool, error) {
+	wrote := false
+	err := p.InTx(ctx, "notifications: upsert a change", func(tx pgx.Tx) error {
+		var id string
+		err := tx.QueryRow(ctx, since, args...).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("notifications: upsert a change: %w", err)
+		}
+		back, err := tx.Exec(ctx, `DELETE FROM app.notifications WHERE id = $1::uuid AND params->'previousScore' = params->'score'`, id)
+		if err != nil {
+			return fmt.Errorf("notifications: take a change back: %w", err)
+		}
+		wrote = back.RowsAffected() == 0
+		return nil
+	})
+	return wrote, err
 }

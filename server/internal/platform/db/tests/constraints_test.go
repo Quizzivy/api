@@ -405,7 +405,7 @@ func TestAnOversizedAssetIsRejected(t *testing.T) {
 		rejectsWith(t, tx, "media_assets_bytes_by_kind",
 			`INSERT INTO app.media_assets
 			   (kind, storage_key, mime_type, bytes, duration_ms, original_filename, checksum_sha256, uploaded_by, owner_id)
-			 VALUES ('audio', 'media/big.mp3', 'audio/mpeg', 52428801, 1000, 'big.mp3', repeat('x',32)::bytea, $1, $1)`,
+			 VALUES ('audio', 'media/big.mp3', 'audio/mpeg', 99614721, 1000, 'big.mp3', repeat('x',32)::bytea, $1, $1)`,
 			f.adminID)
 	})
 	withTx(t, conn, func(tx *sql.Tx, f fixture) {
@@ -422,7 +422,7 @@ func TestAnAssetAtTheLimitOfItsKindIsAccepted(t *testing.T) {
 		mustExec(t, tx,
 			`INSERT INTO app.media_assets
 			   (kind, storage_key, mime_type, bytes, duration_ms, original_filename, checksum_sha256, uploaded_by, owner_id)
-			 VALUES ('audio', 'media/limit.mp3', 'audio/mpeg', 52428800, 1000, 'limit.mp3', repeat('x',32)::bytea, $1, $1)`,
+			 VALUES ('audio', 'media/limit.mp3', 'audio/mpeg', 99614720, 2700000, 'limit.mp3', repeat('x',32)::bytea, $1, $1)`,
 			f.adminID)
 		mustExec(t, tx,
 			`INSERT INTO app.media_assets
@@ -438,12 +438,12 @@ func TestAnAssetAtTheLimitOfItsKindIsAccepted(t *testing.T) {
 }
 
 func TestAnOverlongAssetIsRejected(t *testing.T) {
-	// §11.1: 5 minutes. 300001 ms is one millisecond over.
+	// T-V11.8: 45 minutes. 2700001 ms is one millisecond over.
 	withTx(t, migrated(t), func(tx *sql.Tx, f fixture) {
 		rejectsWith(t, tx, "media_assets_duration_by_kind",
 			`INSERT INTO app.media_assets
 			   (kind, storage_key, mime_type, bytes, duration_ms, original_filename, checksum_sha256, uploaded_by, owner_id)
-			 VALUES ('audio', 'media/long.mp3', 'audio/mpeg', 1024, 300001, 'long.mp3', repeat('x',32)::bytea, $1, $1)`,
+			 VALUES ('audio', 'media/long.mp3', 'audio/mpeg', 1024, 2700001, 'long.mp3', repeat('x',32)::bytea, $1, $1)`,
 			f.adminID)
 	})
 }

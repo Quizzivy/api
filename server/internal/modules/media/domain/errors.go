@@ -16,16 +16,13 @@ var (
 // the image limit, so the refusal can name that limit.
 var ErrImageTooLarge = fmt.Errorf("%w: an image over the image limit", ErrTooLarge)
 
-// ErrVideoTooLarge and ErrVideoTooLong are ErrTooLarge and ErrTooLong for a
-// video, so the refusal can name the video's own limits.
-var (
-	ErrVideoTooLarge = fmt.Errorf("%w: a video over the video limit", ErrTooLarge)
-	ErrVideoTooLong  = fmt.Errorf("%w: a video over the video limit", ErrTooLong)
-)
+// ErrVideoTooLong is ErrTooLong for a video, so the refusal can name the
+// video's own limit.
+var ErrVideoTooLong = fmt.Errorf("%w: a video over the video limit", ErrTooLong)
 
 // ErrUploadBusy refuses an upload larger than audio may be while this process
 // already takes one; nothing is wrong with the file.
-var ErrUploadBusy = errors.New("media: another large video is being uploaded")
+var ErrUploadBusy = errors.New("media: another large file is being uploaded")
 
 // ErrQuotaExceeded refuses a file that would take its owner's library past the quota.
 var ErrQuotaExceeded = errors.New("media: the owner's library would exceed its quota")

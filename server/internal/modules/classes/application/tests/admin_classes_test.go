@@ -288,7 +288,7 @@ func TestAChangeOfTeacherMovesTheClassAndItsAssignments(t *testing.T) {
 	for _, n := range sent {
 		params, ok := n.Params.(notificationsdomain.TeacherChanged)
 		if n.Kind != notificationsdomain.ClassTeacherChanged || !ok || params.ClassName != class.Name ||
-			n.DedupeKey != "teacher_changed:"+w.classA || n.Target == nil || n.Target.Route != notificationsdomain.RouteClasses {
+			n.DedupeKey != "teacher_changed:"+w.classA || n.Target == nil {
 			t.Errorf("notification %+v", n)
 		}
 		switch n.UserID {
@@ -296,9 +296,15 @@ func TestAChangeOfTeacherMovesTheClassAndItsAssignments(t *testing.T) {
 			if params.TeacherName != nil {
 				t.Errorf("B's item names %q, want no teacher", *params.TeacherName)
 			}
+			if *n.Target != (notificationsdomain.Target{Route: notificationsdomain.RouteClass, ClassID: w.classA}) {
+				t.Errorf("B's item opens %+v, want the class B now teaches", *n.Target)
+			}
 		case w.a:
 			if params.TeacherName == nil || *params.TeacherName != "Giáo viên B "+w.marker {
 				t.Errorf("A's item names %v, want B", params.TeacherName)
+			}
+			if *n.Target != (notificationsdomain.Target{Route: notificationsdomain.RouteClasses}) {
+				t.Errorf("A's item opens %+v, want A's own classes: A no longer reaches this one", *n.Target)
 			}
 		default:
 			t.Errorf("a notification for %s", n.UserID)

@@ -71,14 +71,14 @@ func TestAVideoPastItsLimitsStoresNothing(t *testing.T) {
 		size  int64
 		want  error
 	}{
-		"a byte over":             {scriptedVideo{durationMs: 1000}, domain.MaxVideoBytes + 1, domain.ErrVideoTooLarge},
+		"a byte over":             {scriptedVideo{durationMs: 1000}, domain.MaxVideoBytes + 1, domain.ErrTooLarge},
 		"a millisecond over":      {long, 4096, domain.ErrVideoTooLong},
 		"unreadable":              {scriptedVideo{err: domain.ErrUnmeasurable}, 4096, domain.ErrUnmeasurable},
 		"sound over audio's size": {scriptedVideo{sound: true}, domain.MaxAudioBytes + 1, domain.ErrTooLarge},
 	} {
 		b := videoBench(c.probe)
 		_, err := b.send(mp4Of(t, c.size), command.Arrival{})
-		if !errors.Is(err, c.want) || (c.want == domain.ErrTooLarge && errors.Is(err, domain.ErrVideoTooLarge)) {
+		if !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 		b.nothingStored(t)
@@ -95,13 +95,21 @@ func TestAnMP4OfSoundAloneIsStoredAsAudio(t *testing.T) {
 	}
 }
 
-func TestOnlyAFileThatMayBeAVideoIsGivenMoreTime(t *testing.T) {
+func TestOnlyAFileThatMayBeLongIsGivenMoreTime(t *testing.T) {
 	b := videoBench(scriptedVideo{durationMs: 1000})
-	if _, err := b.send(audioOf(t, 4096), command.Arrival{MoreTime: func() { t.Error("audio moved the deadline") }}); err != nil {
+	moreTime := 0
+	if _, err := b.send(audioOf(t, 4096), command.Arrival{MoreTime: func() { moreTime++ }}); err != nil || moreTime != 1 {
+		t.Fatalf("audio: %v with the deadline moved %d times, want it stored and once", err, moreTime)
+	}
+	still := command.Arrival{MoreTime: func() { t.Error("a file that is neither audio nor a video moved the deadline") }}
+	if _, err := b.send(imageOf(t, 4096), still); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.send(audioOf(t, domain.MaxAudioBytes+1), command.Arrival{}); !errors.Is(err, domain.ErrTooLarge) || errors.Is(err, domain.ErrVideoTooLarge) {
-		t.Errorf("audio a byte over: %v, want audio's own limit", err)
+	if _, err := b.send(unknownOf(t, 4096), still); err != nil && !errors.Is(err, domain.ErrUnsupportedType) {
+		t.Fatal(err)
+	}
+	if _, err := b.send(audioOf(t, domain.MaxAudioBytes+1), command.Arrival{}); !errors.Is(err, domain.ErrTooLarge) {
+		t.Errorf("audio a byte over: %v, want it refused as too large", err)
 	}
 }
 
@@ -126,10 +134,10 @@ func (h *held) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func TestOneUploadLargerThanAudioIsTakenAtATime(t *testing.T) {
+func TestOneLargeUploadIsTakenAtATime(t *testing.T) {
 	b := videoBench(scriptedVideo{durationMs: 1000})
-	const large = domain.MaxAudioBytes + 1<<20
-	first := &held{body: mp4Of(t, large), left: domain.MaxAudioBytes + 1<<19, reached: make(chan struct{}), open: make(chan struct{})}
+	const large = domain.LargeBytes + 1<<20
+	first := &held{body: audioOf(t, large), left: domain.LargeBytes + 1<<19, reached: make(chan struct{}), open: make(chan struct{})}
 	done := make(chan error, 1)
 	go func() {
 		_, err := b.send(first, command.Arrival{})
@@ -144,12 +152,17 @@ func TestOneUploadLargerThanAudioIsTakenAtATime(t *testing.T) {
 	if declared.read > copyBufferBytes {
 		t.Errorf("%d bytes of a declared large upload were read before it was refused", declared.read)
 	}
-	if _, err := b.send(mp4Of(t, large), command.Arrival{}); !errors.Is(err, domain.ErrUploadBusy) {
-		t.Errorf("a second large upload of undeclared length: %v, want it told the server is busy", err)
+	for name, body := range map[string]io.Reader{"a video": mp4Of(t, large), "a recording": audioOf(t, large)} {
+		if _, err := b.send(body, command.Arrival{}); !errors.Is(err, domain.ErrUploadBusy) {
+			t.Errorf("%s as a second large upload of undeclared length: %v, want it told the server is busy", name, err)
+		}
 	}
 	b.nothingStored(t)
-	if _, err := b.send(mp4Of(t, domain.MaxAudioBytes), command.Arrival{DeclaredBytes: domain.MaxAudioBytes + 4096}); err != nil {
-		t.Errorf("a video no larger than audio may be, beside a large one: %v, want it stored", err)
+	if _, err := b.send(mp4Of(t, domain.LargeBytes), command.Arrival{DeclaredBytes: domain.LargeBytes + 4096}); err != nil {
+		t.Errorf("a video that is not a large upload, beside one: %v, want it stored", err)
+	}
+	if _, err := b.send(imageOf(t, 4096), command.Arrival{DeclaredBytes: large}); err != nil {
+		t.Errorf("an image beside a large upload: %v, want it stored", err)
 	}
 	close(first.open)
 	if err := <-done; err != nil {
@@ -157,7 +170,7 @@ func TestOneUploadLargerThanAudioIsTakenAtATime(t *testing.T) {
 	}
 
 	// A refused large upload gives its place back as a stored one does.
-	if _, err := b.send(mp4Of(t, domain.MaxVideoBytes+1), command.Arrival{}); !errors.Is(err, domain.ErrVideoTooLarge) {
+	if _, err := b.send(mp4Of(t, domain.MaxVideoBytes+1), command.Arrival{}); !errors.Is(err, domain.ErrTooLarge) {
 		t.Fatalf("over the limit: %v", err)
 	}
 	if _, err := b.send(mp4Of(t, large), command.Arrival{DeclaredBytes: large + 4096}); err != nil {

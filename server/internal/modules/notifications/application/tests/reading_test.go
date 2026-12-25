@@ -84,14 +84,14 @@ func TestMarkAllReadMarksOnlyThroughTheCallersOwnStatement(t *testing.T) {
 	}
 }
 
-func TestPreferencesFillTheEightDefaults(t *testing.T) {
+func TestPreferencesFillEveryDefault(t *testing.T) {
 	store := only(t, "Preferences")
 	got, err := over(store).Queries.Preferences.Handle(context.Background(), query.Preferences{UserID: reader, Recipient: domain.Staff})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 8 || store.userID != reader {
-		t.Fatalf("%d preferences for %q, want the eight switches for the caller", len(got), store.userID)
+	if len(got) != len(domain.Events()) || store.userID != reader {
+		t.Fatalf("%d preferences for %q, want every switch for the caller", len(got), store.userID)
 	}
 	for i, event := range domain.Events() {
 		if got[i] != domain.DefaultPreference(event, domain.Staff) {
@@ -115,8 +115,8 @@ func TestPreferencesFillTheEightDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got[4] != (domain.Preference{Event: domain.EventResultReady, InApp: true, Email: true}) {
-		t.Errorf("a student's switch saved before R7 reads %+v, want its email to follow the app (DG-82)", got[4])
+	if got[5] != (domain.Preference{Event: domain.EventResultReady, InApp: true, Email: true}) {
+		t.Errorf("a student's switch saved before R7 reads %+v, want its email to follow the app (DG-82)", got[5])
 	}
 }
 
@@ -125,8 +125,8 @@ func TestPreferencesFillTheEightDefaults(t *testing.T) {
 // app, as the contract's NotificationPreference.email forbids (DG-82).
 func TestAStudentsWriteStoresEmailEqualToTheAppSwitch(t *testing.T) {
 	given := domain.WithDefaults(nil, domain.Staff)
-	given[3] = domain.Preference{Event: domain.EventAssignmentDueSoon, InApp: false, Email: true}
-	given[4] = domain.Preference{Event: domain.EventResultReady, InApp: true, Email: false}
+	given[4] = domain.Preference{Event: domain.EventAssignmentDueSoon, InApp: false, Email: true}
+	given[5] = domain.Preference{Event: domain.EventResultReady, InApp: true, Email: false}
 	store := only(t, "SavePreferences")
 	got, err := over(store).Commands.UpdatePreferences.Handle(context.Background(), command.UpdatePreferences{UserID: reader, Recipient: domain.Student, Preferences: given})
 	if err != nil {
@@ -161,7 +161,25 @@ func TestUpdatePreferencesStoresTheWholeSetInTheSwitchesOrder(t *testing.T) {
 	}
 }
 
-func TestUpdatePreferencesRefusesARepeatedAnUnknownAndAMissingEvent(t *testing.T) {
+// TestUpdatePreferencesStoresWhatIsGivenAndAnswersEverySwitch: a page that
+// knows only some of the switches saves those, and is answered all of them.
+func TestUpdatePreferencesStoresWhatIsGivenAndAnswersEverySwitch(t *testing.T) {
+	given := domain.Preference{Event: domain.EventMessageReceived, InApp: true, Email: false}
+	store := only(t, "SavePreferences")
+	got, err := over(store).Commands.UpdatePreferences.Handle(context.Background(), command.UpdatePreferences{UserID: reader, Recipient: domain.Staff, Preferences: []domain.Preference{given}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(store.saved, []domain.Preference{given}) {
+		t.Errorf("one switch was given and the store was handed %+v", store.saved)
+	}
+	want := domain.WithDefaults([]domain.Preference{given}, domain.Staff)
+	if !slices.Equal(got, want) || len(got) != len(domain.Events()) {
+		t.Errorf("the answer is %+v, want every switch: %+v", got, want)
+	}
+}
+
+func TestUpdatePreferencesRefusesARepeatedAnUnknownAndNoEvent(t *testing.T) {
 	repeated := domain.WithDefaults(nil, domain.Staff)
 	repeated[3].Event = domain.EventAttemptSubmitted
 	unknown := domain.WithDefaults(nil, domain.Staff)
@@ -170,9 +188,9 @@ func TestUpdatePreferencesRefusesARepeatedAnUnknownAndAMissingEvent(t *testing.T
 		given []domain.Preference
 		want  error
 	}{
-		"a repeated event": {repeated, domain.ErrEventsNotOnceEach},
+		"a repeated event": {repeated, domain.ErrEventRepeated},
 		"an unknown event": {unknown, domain.ErrUnknownEvent},
-		"a missing event":  {domain.WithDefaults(nil, domain.Staff)[:4], domain.ErrEventsNotOnceEach},
+		"no event":         {nil, domain.ErrEventRepeated},
 	} {
 		store := only(t, "")
 		_, err := over(store).Commands.UpdatePreferences.Handle(context.Background(), command.UpdatePreferences{UserID: reader, Preferences: c.given})

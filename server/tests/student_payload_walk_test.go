@@ -20,10 +20,10 @@ func theKeysOfEachNoticeKind() map[string][]string {
 		"attempt.flagged":     {"studentName", "title", "focusLost"},
 		"assignment.closing":  {"title", "notSubmitted"},
 		"class.joined":        {"studentName", "className"},
-		"join_codes.rotated":  {"count", "classNames"},
 		"assignment.opened":   {"title", "closesAt"},
 		"assignment.due_soon": {"title", "closesAt"},
-		"assignment.extended": {"title", "closesAt"},
+		"assignment.extended": {"title", "closesAt", "teacherName"},
+		"attempt.voided":      {"title", "teacherName"},
 		"result.ready":        {"title"},
 	}
 }
@@ -40,10 +40,10 @@ func TestNoNoticeOfAnyKindAnswersAKeyOutsideItsKindOrAGradingKey(t *testing.T) {
 		"attempt.flagged":     `"studentName":"Nam","title":"Đề","focusLost":3`,
 		"assignment.closing":  `"title":"Đề","notSubmitted":4`,
 		"class.joined":        `"studentName":"An","className":"Lớp"`,
-		"join_codes.rotated":  `"count":2,"classNames":["Lớp"]`,
 		"assignment.opened":   `"title":"Đề","closesAt":"2026-10-12T10:00:00Z"`,
 		"assignment.due_soon": `"title":"Đề","closesAt":"2026-10-12T10:00:00Z"`,
-		"assignment.extended": `"title":"Đề","closesAt":"2026-10-12T10:00:00Z"`,
+		"assignment.extended": `"title":"Đề","closesAt":"2026-10-12T10:00:00Z","teacherName":"Cô Thương"`,
+		"attempt.voided":      `"title":"Đề","teacherName":"Cô Thương"`,
 		"result.ready":        `"title":"Đề"`,
 	}
 	allowed := theKeysOfEachNoticeKind()
@@ -61,7 +61,7 @@ func TestNoNoticeOfAnyKindAnswersAKeyOutsideItsKindOrAGradingKey(t *testing.T) {
 		}
 	}
 
-	for audience, wantKinds := range map[string]int{"": 9, "?audience=teacher": 5, "?audience=student": 4} {
+	for audience, wantKinds := range map[string]int{"": 9, "?audience=teacher": 4, "?audience=student": 5} {
 		page := user.must(http.StatusOK, http.MethodGet, "/me/notifications"+audience, nil)
 		items := objects(page["items"])
 		if len(items) != wantKinds {

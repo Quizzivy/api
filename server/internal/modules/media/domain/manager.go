@@ -10,8 +10,7 @@ import (
 type AssetManager struct{}
 
 // CheckDuration refuses a file over the duration of its kind: ErrVideoTooLong
-// for a video, ErrTooLong for audio, which is never longer than the practice's
-// listening tasks are. An image has no duration.
+// for a video, ErrTooLong for audio. An image has no duration.
 func (AssetManager) CheckDuration(kind Kind, durationMs *int) error {
 	switch {
 	case durationMs == nil:
@@ -25,13 +24,13 @@ func (AssetManager) CheckDuration(kind Kind, durationMs *int) error {
 }
 
 // CheckSize refuses a file over the limit of its kind: ErrImageTooLarge for
-// an image, ErrVideoTooLarge for a video, ErrTooLarge for audio.
+// an image, ErrTooLarge for audio and a video.
 func (AssetManager) CheckSize(kind Kind, bytes int64) error {
 	switch {
 	case kind == KindImage && bytes > MaxImageBytes:
 		return ErrImageTooLarge
 	case kind == KindVideo && bytes > MaxVideoBytes:
-		return ErrVideoTooLarge
+		return ErrTooLarge
 	case kind != KindVideo && bytes > MaxAudioBytes:
 		return ErrTooLarge
 	}

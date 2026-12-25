@@ -215,8 +215,10 @@ func TestTheSummaryAndTheSwitchesAreTheCallersOwn(t *testing.T) {
 	}
 
 	const switches = `[{"email":false,"event":"attempt.submitted","inApp":true},{"email":true,"event":"attempt.flagged","inApp":false},` +
-		`{"email":false,"event":"assignment.closing","inApp":true},{"email":true,"event":"assignment.due_soon","inApp":true},` +
+		`{"email":false,"event":"assignment.closing","inApp":true},{"email":true,"event":"assignment.opened","inApp":true},` +
+		`{"email":true,"event":"assignment.due_soon","inApp":true},` +
 		`{"email":true,"event":"result.ready","inApp":true},{"email":true,"event":"message.received","inApp":true},` +
+		`{"email":true,"event":"session.changed","inApp":true},{"email":true,"event":"content.shared","inApp":true},` +
 		`{"email":true,"event":"summary.weekly","inApp":false},{"email":false,"event":"practice.reminder","inApp":true}]` + "\n"
 	preferences := answered(t, "", func(ctx context.Context, w http.ResponseWriter) error {
 		out, err := transport.GetNotificationPreferences(ctx, openapi.GetNotificationPreferencesRequestObject{})
@@ -251,7 +253,7 @@ func TestTheSummaryAndTheSwitchesAreTheCallersOwn(t *testing.T) {
 		t.Errorf("saving answered %d %s, want the stored switches", updated.Code, updated.Body.String())
 	}
 	if saved.UserID != caller || saved.Recipient != domain.Staff || !slices.Equal(saved.Preferences, stored) {
-		t.Errorf("the command was %+v, want the caller's eight switches as sent", saved)
+		t.Errorf("the command was %+v, want the caller's switches as sent", saved)
 	}
 
 	answeredAs(t, access.BuiltinStudent, "", func(ctx context.Context, _ http.ResponseWriter) error {

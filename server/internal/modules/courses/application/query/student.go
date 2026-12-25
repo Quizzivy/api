@@ -3,6 +3,7 @@ package query
 import (
 	"context"
 	"slices"
+	"time"
 
 	"quizzivy/internal/modules/courses/application/internal/support"
 	"quizzivy/internal/modules/courses/domain"
@@ -132,4 +133,36 @@ func (h AssetReachHandler) Handle(ctx context.Context, q AssetReach) (bool, erro
 		}
 	}
 	return false, nil
+}
+
+// OpenedToday asks which units of a student's courses the day Now falls on
+// opened to them (domain.Taken.OpenedToday).
+type OpenedToday struct {
+	StudentID string
+	Now       time.Time
+}
+
+// Opened is how many units opened, and the first one's title and course.
+type Opened struct {
+	Units    int
+	Title    string
+	CourseID string
+}
+
+type OpenedTodayHandler struct{ *support.Service }
+
+func (h OpenedTodayHandler) Handle(ctx context.Context, q OpenedToday) (Opened, error) {
+	courses, err := h.Repo.StudentCourses(ctx, q.StudentID)
+	if err != nil {
+		return Opened{}, err
+	}
+	var out Opened
+	for _, course := range courses {
+		titles := course.OpenedToday(q.Now)
+		if len(titles) > 0 && out.Units == 0 {
+			out.Title, out.CourseID = titles[0], course.ID
+		}
+		out.Units += len(titles)
+	}
+	return out, nil
 }

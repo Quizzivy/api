@@ -41,10 +41,9 @@ func (m *staffMedia) Get(_ context.Context, id string) (mediadomain.Asset, error
 func (*staffMedia) SignedURL(_ context.Context, asset mediadomain.Asset) (string, error) {
 	return "https://assets.example/staff/" + asset.ID, nil
 }
-func (*staffMedia) MintForStudent(context.Context, string, string) (mediamodel.SignedURLResult, error) {
+func (*staffMedia) MintForStudent(context.Context, string, string, time.Time) (mediamodel.SignedURLResult, error) {
 	return mediamodel.SignedURLResult{}, mediadomain.ErrForbidden
 }
-func (*staffMedia) SignedURLTTL() time.Duration { return time.Minute }
 
 func essayWithMedia() domain.ReviewQuestion {
 	return domain.ReviewQuestion{

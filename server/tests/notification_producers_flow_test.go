@@ -86,7 +86,7 @@ func TestTheNoticesTheProductMakesReachTheRightPeopleAndNoOneElse(t *testing.T) 
 	}
 	teacherItems := teacher.inbox(t)
 	if joined := ofKind(teacherItems, "class.joined"); len(joined) != 1 || joined[0]["params"].(map[string]any)["studentName"] != "Nguyễn Văn An" ||
-		joined[0]["target"].(map[string]any)["route"] != "classes" {
+		joined[0]["target"].(map[string]any)["route"] != "class" || joined[0]["target"].(map[string]any)["classId"] != classID {
 		t.Errorf("the join notice is %v", joined)
 	}
 	if soon := ofKind(teacherItems, "assignment.closing"); len(soon) != 1 || soon[0]["params"].(map[string]any)["notSubmitted"] != float64(1) ||
@@ -123,6 +123,9 @@ func TestTheNoticesTheProductMakesReachTheRightPeopleAndNoOneElse(t *testing.T) 
 		t.Errorf("an extension the teacher asked to announce left the student with %v unread, want %v", got, before+1)
 	}
 	told := ofKind(student.inbox(t), "assignment.extended")
+	if len(told) == 1 && told[0]["params"].(map[string]any)["teacherName"] != teacher.must(http.StatusOK, http.MethodGet, "/auth/me", nil)["fullName"] {
+		t.Errorf("the extension names %v, want the teacher who gave it", told[0]["params"])
+	}
 	if len(told) != 1 || told[0]["params"].(map[string]any)["closesAt"] == nil {
 		t.Fatalf("the extension notice is %v", told)
 	}

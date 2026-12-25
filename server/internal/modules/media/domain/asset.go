@@ -44,15 +44,20 @@ const (
 // Vietnamese message, the constraints keep the rule true if a code path is
 // added later that skips this one.
 const (
-	MaxAudioBytes int64 = 50 << 20
+	// Audio holds a whole listening section in one file (T-V11.8). With the
+	// multipart framing its size and a video's stay under the 100 MB request
+	// body the edge lets through.
+	MaxAudioBytes int64 = 95 << 20
 	MaxImageBytes int64 = 10 << 20
-	MaxDurationMs       = 5 * 60 * 1000
+	MaxDurationMs       = 45 * 60 * 1000
 
-	// A video's limits (DG-94, O-R10.1). With the multipart framing the size
-	// stays under the 100 MB request body the edge lets through.
+	// A video's limits (DG-94, O-R10.1).
 	MaxVideoBytes      int64 = 95 << 20
 	MaxVideoDurationMs       = 30 * 60 * 1000
 )
+
+// LargeBytes is the size past which the server takes one upload at a time.
+const LargeBytes int64 = 50 << 20
 
 // MaxDisplayNameLength is the longest name the library stores, in characters.
 const MaxDisplayNameLength = 200

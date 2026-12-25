@@ -201,7 +201,7 @@ func TestAttemptRefusalsSpeakTheCallersLanguage(t *testing.T) {
 		unwrittenEN = "The log for this attempt could not be written."
 	)
 	deadline := time.Date(2026, 10, 1, 15, 30, 0, 0, time.UTC)
-	waitFor := map[string]interface{}{"deadlineAt": "2026-10-01T15:30:00Z"}
+	waitFor := map[string]interface{}{"deadlineAt": "2026-10-01T15:30:00Z", "serverTime": "2026-10-01T15:18:00Z"}
 	aboveCeiling, unanswered, notOnPaper, repeated := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
 	for _, c := range []struct {
 		name      string
@@ -244,11 +244,11 @@ func TestAttemptRefusalsSpeakTheCallersLanguage(t *testing.T) {
 		{
 			name:      "a timer's submit before the extended deadline",
 			in:        refusedIn,
-			serve:     submitting(&domain.DeadlineNotReachedError{DeadlineAt: deadline}),
+			serve:     submitting(&domain.DeadlineNotReachedError{DeadlineAt: deadline, ServerTime: deadline.Add(-12 * time.Minute)}),
 			status:    http.StatusConflict,
 			code:      openapi.DEADLINENOTREACHED,
-			vi:        "Chưa hết giờ: thời gian làm bài đã được gia hạn.",
-			en:        "Time is not up yet: the attempt has been extended.",
+			vi:        "Bài làm này chưa hết giờ.",
+			en:        "This attempt still has time left.",
 			detailsVI: waitFor,
 			detailsEN: waitFor,
 		},

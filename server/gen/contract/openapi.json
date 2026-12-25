@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Quizzivy API",
-    "version": "0.17.0",
+    "version": "1.1.0",
     "contact": {
       "name": "Thuong",
       "url": "https://github.com/SekiroKenjii/Quizzivy"
@@ -2836,7 +2836,7 @@
         "properties": {
           "includeAnswers": {
             "type": "boolean",
-            "description": "Whether the ZIP also holds `answers.csv`, every answer of every attempt."
+            "description": "Whether the ZIP also holds `answers.csv`, every answer of every attempt, and `late_answers.csv`, the ones that arrived after the time ran out."
           }
         }
       },
@@ -7637,6 +7637,16 @@
           },
           "endsOn": {
             "$ref": "#/components/schemas/LocalDate"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "A short note for the class, trimmed by the server. A one-off keeps it\nas `ClassSession.note`; a weekly series keeps none, and the note goes\nonly with the notice `notify` sends.\n"
+          },
+          "notify": {
+            "type": "boolean",
+            "description": "Tell the class (`session.changed`): its students, and its teacher\nwhen somebody else makes the change. Absent means false. Nobody is\ntold about a session that is over.\n"
           }
         }
       },
@@ -7674,13 +7684,17 @@
             ],
             "minLength": 1,
             "maxLength": 200,
-            "description": "As `ClassSession.note`; `null` removes it.",
+            "description": "As `ClassSession.note`; `null` removes it. The notice `notify` sends carries the note the session then has.",
             "x-go-type": "json.RawMessage",
             "x-go-type-skip-optional-pointer": true
           },
           "cancelled": {
             "type": "boolean",
             "description": "true cancels the session, false restores it; either is idempotent."
+          },
+          "notify": {
+            "type": "boolean",
+            "description": "Tell the class (`session.changed`): its students, and its teacher\nwhen somebody else makes the change. Absent means false. Nobody is\ntold about a session that is over.\n"
           }
         }
       },
@@ -7716,6 +7730,16 @@
             "description": "Trimmed by the server; `null` meets in no room.",
             "x-go-type": "json.RawMessage",
             "x-go-type-skip-optional-pointer": true
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "A short note that goes with the notice `notify` sends and is kept nowhere else. Trimmed by the server."
+          },
+          "notify": {
+            "type": "boolean",
+            "description": "Tell the class (`session.changed`): its students, and its teacher\nwhen somebody else makes the change. Absent means false. Nobody is\ntold about a session that is over.\n"
           }
         }
       },
@@ -7748,6 +7772,16 @@
           "lastDate": {
             "$ref": "#/components/schemas/LocalDate",
             "description": "The last day the series meets, in its zone. A date before its\n`startsOn` removes the series, since none of it has happened; one\nmore than 731 days after `startsOn` is refused with\n`VALIDATION_FAILED` naming `lastDate`.\n"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "A short note that goes with the notice `notify` sends and is kept nowhere else. Trimmed by the server."
+          },
+          "notify": {
+            "type": "boolean",
+            "description": "Tell the class (`session.changed`): its students, and its teacher\nwhen somebody else makes the change. Absent means false. Nobody is\ntold about a session that is over.\n"
           }
         }
       },
@@ -8338,9 +8372,9 @@
         ],
         "additionalProperties": false,
         "x-media-limits": {
-          "audioBytes": 52428800,
+          "audioBytes": 99614720,
           "imageBytes": 10485760,
-          "durationMs": 300000,
+          "durationMs": 2700000,
           "videoBytes": 99614720,
           "videoDurationMs": 1800000
         },
@@ -8380,7 +8414,7 @@
               "null"
             ],
             "minimum": 1,
-            "maximum": 1800000,
+            "maximum": 2700000,
             "description": "Audio and video only, and always present for them: at most\n`durationMs` for audio and `videoDurationMs` for a video. Probed\nserver-side (§11.1).\n"
           },
           "originalFilename": {
@@ -10986,6 +11020,9 @@
             "type": "boolean",
             "description": "Present and true when the answer was removed under the centre's\nretention policy (T-R5.17a): `answer` is then `null` and no response\ncontent is sent. Scores and the grader's comment are unchanged.\n"
           },
+          "lateAnswer": {
+            "$ref": "#/components/schemas/ResultLateAnswer"
+          },
           "earned": {
             "oneOf": [
               {
@@ -13521,6 +13558,123 @@
               "$ref": "#/components/schemas/Uuid"
             },
             "description": "The choice the student picked for each item: keyed by match item id,\nvalued by option id. An item left unanswered is absent.\n"
+          }
+        }
+      },
+      "LateAnswerInput": {
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/Answer"
+          },
+          "typedAt": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the student last changed the answer, by the device's clock\ncorrected with the last `serverTime` the tab read. The server cannot\ncheck it: it is stored and shown as the device's word.\n"
+          }
+        }
+      },
+      "LateAnswer": {
+        "type": "object",
+        "description": "An answer that arrived after the paper's time ran out, as the teacher\nreads it. `receivedAt`, `lastHeardAt` and `resultReleased` are the\nserver's own; `typedAt` is what the student's device says, and nothing\nchecked it.\n",
+        "required": [
+          "answer",
+          "typedAt",
+          "receivedAt",
+          "lastHeardAt",
+          "resultReleased",
+          "acceptedAt"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Answer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` once removed under the retention policy."
+          },
+          "answerRemoved": {
+            "type": "boolean",
+            "description": "Present and true when the answer was removed under the retention policy; it can no longer be accepted."
+          },
+          "typedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the device says the answer was last changed, before the\ndeadline. `null` when it said nothing, or named a moment before the\nattempt began.\n"
+          },
+          "receivedAt": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the answer reached the server, after the deadline."
+          },
+          "lastHeardAt": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "The last sign of the paper before its deadline that the server\nstill holds: when an answer that counts was last saved, time on the\npaper reported or an integrity event received, or the start when\nthere was none. A device that was offline leaves a gap from here to\nthe deadline.\n"
+          },
+          "resultReleased": {
+            "type": "boolean",
+            "description": "Whether the student could already read something of this paper's\nresult when the answer arrived: the attempt had been closed before,\nand the review policy showed the score of each question, the correct\nanswers or the explanations, or a recording's transcript was out.\nWhether they did read it is not known.\n"
+          },
+          "acceptedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a teacher let the answer count; `null` while it does not."
+          },
+          "acceptedBy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The name of who accepted it. Absent until then, and once that account was anonymised."
+          },
+          "replaced": {
+            "$ref": "#/components/schemas/Answer",
+            "description": "The answer that counted before this one was accepted. Absent until\nthen, when the question had been left blank, and once removed under\nthe retention policy.\n"
+          }
+        }
+      },
+      "ResultLateAnswer": {
+        "type": "object",
+        "description": "The student's own answer to this question that arrived after the time\nran out. Present whatever the review policy says, until the attempt has\nnone: it is what the student wrote, and says nothing of the key. While\n`accepted` is false it does not count and `answer` is still the one that\ndoes; once a teacher accepts it, `answer` is this one.\n",
+        "required": [
+          "answer",
+          "receivedAt",
+          "accepted"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Answer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` once removed under the retention policy."
+          },
+          "answerRemoved": {
+            "type": "boolean",
+            "description": "Present and true when the answer was removed under the retention policy."
+          },
+          "receivedAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "accepted": {
+            "type": "boolean"
           }
         }
       },
@@ -16179,17 +16333,30 @@
       },
       "NotificationKind": {
         "type": "string",
-        "description": "What a notification is about. The server sends no sentence: the client\nwords the item from `kind` and `params` in the reader's language.\n\nEach kind carries exactly these `params`:\n\n| Kind | For | Params |\n|---|---|---|\n| `attempt.submitted` | a teacher | `title`, `count`, `toGrade` |\n| `attempt.flagged` | a teacher | `studentName`, `title`, `focusLost` (under a `flexible` assignment, written again with the new count at most once per attempt every 15 minutes) |\n| `assignment.closing` | a teacher | `title`, `notSubmitted` |\n| `class.joined` | a teacher | `studentName`, `className` |\n| `join_codes.rotated` | a teacher | `count`, `classNames` |\n| `assignment.opened` | a student | `title`, `closesAt` |\n| `assignment.due_soon` | a student | `title`, `closesAt` |\n| `assignment.extended` | a student | `title`, `closesAt` |\n| `result.ready` | a student | `title` |\n| `ai.allowance_warning` | a teacher | `used`, `allowance` |\n| `ai.credit_request` | a teacher | `teacherName`, `credits` |\n| `ai.credit_request.decided` | a teacher | `credits`, `decision` |\n| `content.transferred` | a teacher | `teacherName`, `count` |\n| `class.teacher_changed` | a teacher | `className`, and `teacherName` for the class's previous teacher |\n| `content.shared` | a teacher | `sharerName`, `contentKind`, `name`, `access`, and `message` when the sharer wrote one |\n| `test.published_by_collaborator` | a teacher | `editorName`, `title`, `version` |\n| `message.received` | a teacher | `senderName`, `count`, `excerpt`, for a student's thread or a colleague's; never `className` |\n| `message.from_teacher` | a student | `senderName`, `count`, `excerpt`, and `className` for an announcement |\n| `summary.weekly` | a teacher | `count`, `toGrade`, `flagged`, `classNames` |\n| `practice.reminder` | a student | `count` |\n\nA message item is one per reader per thread: it is written again,\nunread, with the new `count` while the thread stays unread, and marked\nread when the reader's pointer passes it. Each write gives it a new\n`id` and `createdAt`, so it lists first, and once it was read its\n`count` starts again from the next message. `excerpt` is the newest\nmessage's first 80 characters; it lives only in the reader's own bell.\n\n`practice.reminder` is written at most once on each of the student's own\ndays, from 19:00 on, when they have flashcards due, have graded none that\nday, and a class of theirs has the reminder on for one of those lists\n(`WordListClass.dailyReminder`).\n\nThe three `ai.*` kinds are for the teacher's bell. `ai.credit_request`\nis written for every holder of `ai.credits.manage`, who reads it in the\nteacher workspace until the Admin console has a bell of its own.\n\n`join_codes.rotated` was written by the one-time start-up rotation of\npre-v0.8.0 join codes, which v0.12.0 removed. Nothing writes it now;\nthe kind stays so that the notifications it wrote still read.\n",
+        "description": "What a notification is about. The server sends no sentence: the client\nwords the item from `kind` and `params` in the reader's language.\n\nEach kind carries exactly these `params`:\n\n| Kind | For | Params |\n|---|---|---|\n| `attempt.submitted` | a teacher | `title`, `count`, `toGrade` |\n| `attempt.flagged` | a teacher | `studentName`, `title`, `focusLost` (under a `flexible` assignment, written again with the new count at most once per attempt every 15 minutes) |\n| `attempt.late_answers` | a teacher | `studentName`, `title`, `count` |\n| `assignment.closing` | a teacher | `title`, `notSubmitted` |\n| `class.joined` | a teacher | `studentName`, `className` |\n| `assignment.opened` | a student | `title`, `closesAt` |\n| `assignment.due_soon` | a student | `title`, `closesAt` |\n| `assignment.extended` | a student | `title`, `closesAt`, `teacherName` |\n| `assignment.rescheduled` | a student | `title`, `opensAt`, `closesAt`, `teacherName` |\n| `assignment.reopened` | a student | `title`, `closesAt`, `teacherName` |\n| `assignment.deleted` | a student | `title`, `teacherName` |\n| `assignment.missed` | a student | `title`, `closesAt`, `teacherName` |\n| `attempt.extended` | a student | `title`, `minutes`, `teacherName` |\n| `attempt.reset` | a student | `title`, `teacherName` |\n| `attempt.voided` | a student | `title`, `teacherName` |\n| `result.ready` | a student | `title` |\n| `result.changed` | a student | `title`, `previousScore`, `score`, `maxScore`, `teacherName` |\n| `course.assigned` | a student | `name`, `className`, `teacherName` |\n| `class.enrolled` | a student | `className`, `teacherName` |\n| `class.removed` | a student | `className`, `teacherName` |\n| `session.changed` | a student | `className`, `teacherName`, `count`, `changes` |\n| `session.changed_by_colleague` | a teacher | `className`, `teacherName`, `count`, `changes` |\n| `ai.allowance_warning` | a teacher | `used`, `allowance` |\n| `ai.credit_request` | a teacher | `teacherName`, `credits` |\n| `ai.credit_request.decided` | a teacher | `credits`, `decision` |\n| `content.transferred` | a teacher | `teacherName`, `count` |\n| `class.teacher_changed` | a teacher | `className`, and `teacherName` for the class's previous teacher |\n| `content.shared` | a teacher | `sharerName`, `contentKind`, `name`, `access`, and `message` when the sharer wrote one |\n| `test.published_by_collaborator` | a teacher | `editorName`, `title`, `version` |\n| `message.received` | a teacher | `senderName`, `count`, `excerpt`, for a student's thread or a colleague's; never `className` |\n| `message.from_teacher` | a student | `senderName`, `count`, `excerpt`, and `className` for an announcement |\n| `summary.weekly` | a teacher | `count`, `toGrade`, `flagged`, `classNames` |\n| `practice.reminder` | a student | `count`, and `unitCount` with `unitName` when units of the student's courses opened that day |\n\nA message item is one per reader per thread: it is written again,\nunread, with the new `count` while the thread stays unread, and marked\nread when the reader's pointer passes it. Each write gives it a new\n`id` and `createdAt`, so it lists first, and once it was read its\n`count` starts again from the next message. `excerpt` is the newest\nmessage's first 80 characters; it lives only in the reader's own bell.\n\n`practice.reminder` is written at most once on each of the student's own\ndays, from 19:00 on, when they have flashcards due, have graded none that\nday, and a class of theirs has the reminder on for one of those lists\n(`WordListClass.dailyReminder`), or when a unit of a course given to a\nclass of theirs opened that day. `count` is 0 when only a unit opened.\n\n`session.changed` is one item per class for every change its teacher\nchose to tell within ten minutes of the first (`SessionChange`), and\n`session.changed_by_colleague` the same item for the class's teacher when\nsomebody else made the change. A session changed twice in that time is\none entry, and one put back as it was is none: the item goes when no\nentry is left. A change to a session that is over is never told.\n\n`assignment.rescheduled`, `assignment.reopened` and `assignment.deleted`\ngo to the assignment's students who have not handed in, once it is\npublished: a move is told with the open and the close the student now\nhas, and a deletion only when the assignment had opened. The same item is\nwritten again when the assignment moves again.\n\n`attempt.late_answers` is one item per attempt: answers arrived after\nthe paper's time ran out and do not count (`sendLateAnswers`). It is\nwritten again, unread, when more of them arrive, and `count` is how many\ncame since its reader last read it.\n\n`assignment.missed` is written once, at 07:00 on the student's own\nmorning after their close, when they handed nothing in.\n\n`result.changed` is written only while the review policy shows the\nstudent the score, and is the only kind that carries one.\n\n`class.enrolled` and `class.removed` are written when somebody other than\nthe student does it.\n\nThe three `ai.*` kinds are for the teacher's bell. `ai.credit_request`\nis written for every holder of `ai.credits.manage`, who reads it in the\nteacher workspace until the Admin console has a bell of its own.\n",
         "enum": [
           "attempt.submitted",
           "attempt.flagged",
+          "attempt.late_answers",
           "assignment.closing",
           "class.joined",
-          "join_codes.rotated",
           "assignment.opened",
           "assignment.due_soon",
           "assignment.extended",
+          "assignment.rescheduled",
+          "assignment.reopened",
+          "assignment.deleted",
+          "assignment.missed",
+          "attempt.extended",
+          "attempt.reset",
+          "attempt.voided",
           "result.ready",
+          "result.changed",
+          "course.assigned",
+          "class.enrolled",
+          "class.removed",
+          "session.changed",
+          "session.changed_by_colleague",
           "ai.allowance_warning",
           "ai.credit_request",
           "ai.credit_request.decided",
@@ -16213,21 +16380,107 @@
       },
       "NotificationEvent": {
         "type": "string",
-        "description": "One switch of the notification settings. `attempt.submitted`,\n`attempt.flagged` and `assignment.closing` are the teacher's;\n`assignment.due_soon`, `result.ready` and `practice.reminder` the\nstudent's;\n`message.received` both (\"New message\" for a teacher, covering a\nstudent's and a colleague's messages, \"Messages from teachers\" for a\nstudent). A switch governs the kind of the same name,\n`assignment.due_soon` also governs `assignment.opened` and\n`assignment.extended`, and `message.received` also governs\n`message.from_teacher`. `summary.weekly` is the teacher's Monday\nsummary, by email and, when its in-app switch is on, in the bell.\n`practice.reminder` has no email: its `email` is kept as any other\nswitch's is, and nothing is ever sent for it.\n\nEach switch covers both channels for a student (DG-82): a student's\n`inApp` and `email` are always equal. A teacher's two columns are\nseparate, with the deck's defaults: in app on and email off for\n`attempt.submitted` and `assignment.closing`, both on for\n`attempt.flagged` and `message.received`, in app off and email on\nfor `summary.weekly`, and in app on and email off for\n`practice.reminder`, which a teacher is not asked about. `class.joined`\n`join_codes.rotated`, `class.teacher_changed`, `content.shared` and\n`test.published_by_collaborator` have no switch: the sharer's \"Send a\nnotification\" decides the first, and the owner always hears of the\nsecond.\n",
+        "description": "One switch of the notification settings. It governs the kind of the same\nname and the kinds beside it:\n\n| Switch | For | Also governs |\n|---|---|---|\n| `attempt.submitted` | a teacher | `attempt.late_answers` |\n| `attempt.flagged` | a teacher | |\n| `assignment.closing` | a teacher | |\n| `assignment.opened` | a student | `assignment.extended`, `assignment.rescheduled`, `assignment.reopened`, `assignment.deleted`, `attempt.extended`, `course.assigned` |\n| `assignment.due_soon` | a student | `assignment.missed` |\n| `result.ready` | a student | `result.changed` |\n| `message.received` | both | `message.from_teacher` |\n| `session.changed` | a student | |\n| `content.shared` | a teacher | `content.transferred`, `test.published_by_collaborator`, `class.teacher_changed`, `session.changed_by_colleague` |\n| `summary.weekly` | a teacher | |\n| `practice.reminder` | a student | |\n\n`message.received` is \"New message\" for a teacher, covering a student's\nand a colleague's messages, and \"Messages from teachers\" for a student.\n`content.shared` is the teacher's \"Work with colleagues\".\n`summary.weekly` is the teacher's Monday summary, by email and, when its\nin-app switch is on, in the bell. `practice.reminder` has no email, and\nneither has `course.assigned` or `attempt.late_answers`: the switch's\n`email` is kept as any other's is, and nothing is ever sent for them.\n\nEach switch covers both channels for a student (DG-82): a student's\n`inApp` and `email` are always equal. `session.changed` is the\nexception in what it stops: a class's session cancelled, moved or added\nis always written in the student's bell, and the switch stops the email\nalone.\n\nA teacher's two columns are separate, with the deck's defaults: in app\non and email off for `attempt.submitted` and `assignment.closing`, both\non for `attempt.flagged`, `message.received` and `content.shared`, in app\noff and email on for `summary.weekly`, in app on and email off for\n`practice.reminder`, and both on for the student's others, which a teacher\nis not asked about.\n\nThe kinds with no switch are `attempt.reset`, `attempt.voided`,\n`class.joined`, `class.enrolled`, `class.removed` and the three `ai.*`.\n",
         "enum": [
           "attempt.submitted",
           "attempt.flagged",
           "assignment.closing",
+          "assignment.opened",
           "assignment.due_soon",
           "result.ready",
           "message.received",
+          "session.changed",
+          "content.shared",
           "summary.weekly",
           "practice.reminder"
         ]
       },
+      "SessionChange": {
+        "type": "object",
+        "description": "One change to a class's sessions, as `session.changed` tells it, with\nthe old and the new time. `changed` is one session or one date of a\nweekly one; the `weekly_*` changes are the whole repeating session, told\nonce and never week by week.\n",
+        "required": [
+          "change",
+          "startsAt",
+          "durationMinutes",
+          "room",
+          "previousStartsAt",
+          "previousRoom",
+          "fields",
+          "lastDate",
+          "note"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "type": "string",
+            "enum": [
+              "added",
+              "changed",
+              "cancelled",
+              "restored",
+              "weekly_added",
+              "weekly_changed",
+              "weekly_ended"
+            ],
+            "description": "`cancelled` is also a one-off session that was deleted, and\n`weekly_ended` a repeating session that was stopped or removed.\n"
+          },
+          "startsAt": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the session meets as it now stands. For `weekly_added` and\n`weekly_changed`, its first date under the change; for `weekly_ended`,\nthe first date that no longer meets.\n"
+          },
+          "durationMinutes": {
+            "$ref": "#/components/schemas/SessionMinutes"
+          },
+          "room": {
+            "$ref": "#/components/schemas/SessionRoom"
+          },
+          "previousStartsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it met before a `changed` or `weekly_changed`; `null` for every other change."
+          },
+          "previousRoom": {
+            "$ref": "#/components/schemas/SessionRoom",
+            "description": "The room before a `changed` or `weekly_changed`; `null` when there was none and for every other change."
+          },
+          "fields": {
+            "type": "array",
+            "maxItems": 4,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "time",
+                "length",
+                "room",
+                "note"
+              ]
+            },
+            "description": "What a `changed` or `weekly_changed` altered, `time` for a new date or start; empty for every other change."
+          },
+          "lastDate": {
+            "description": "The last date a `weekly_ended` session meets, in its own zone; `null` when it never met, and for every other change.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LocalDate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "$ref": "#/components/schemas/SessionNote",
+            "description": "The teacher's short note with this change, as they wrote it; `null` for none."
+          }
+        }
+      },
       "NotificationParams": {
         "type": "object",
-        "description": "What the client builds a notification's sentence from. One closed set\nof fields for every kind; `NotificationKind` says which of them a kind\ncarries. Plain values only: never markup, never a score, a band or an\nanswer. A name is a copy taken when the notification was written.\n",
+        "description": "What the client builds a notification's sentence from. One closed set\nof fields for every kind; `NotificationKind` says which of them a kind\ncarries. Plain values only: never markup, never an answer or a band, and\nnever a score but in `result.changed`. A name is a copy taken when the\nnotification was written.\n",
         "additionalProperties": false,
         "properties": {
           "title": {
@@ -16239,7 +16492,7 @@
           "count": {
             "type": "integer",
             "minimum": 0,
-            "description": "Papers handed in (`attempt.submitted`, and last week's on the teacher's classes for `summary.weekly`), classes whose pre-v0.8.0 join code was replaced at start-up (`join_codes.rotated`, no longer written), or classes, tests, questions, question groups, media and assignments given to the reader (`content.transferred`), or flashcards due today (`practice.reminder`)."
+            "description": "Papers handed in (`attempt.submitted`, and last week's on the teacher's classes for `summary.weekly`), answers that arrived after the time ran out (`attempt.late_answers`), classes, tests, questions, question groups, media and assignments given to the reader (`content.transferred`), flashcards due today (`practice.reminder`), or the changes to a class's sessions, of which `changes` lists the first ten (`session.*`)."
           },
           "toGrade": {
             "type": "integer",
@@ -16274,10 +16527,53 @@
               "minLength": 1,
               "maxLength": 200
             },
-            "description": "At most five names. For `join_codes.rotated`, `count` holds how many classes there are; for `summary.weekly`, they are the classes the week's figures cover."
+            "description": "The classes the week's figures cover (`summary.weekly`), at most five."
+          },
+          "opensAt": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the assignment opens for the reader (`assignment.rescheduled`)."
           },
           "closesAt": {
-            "$ref": "#/components/schemas/Timestamp"
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When the assignment closes, or closed, for the reader."
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 600,
+            "description": "The minutes given to one attempt (`attempt.extended`)."
+          },
+          "previousScore": {
+            "$ref": "#/components/schemas/Points",
+            "description": "The mark before the change (`result.changed`)."
+          },
+          "score": {
+            "$ref": "#/components/schemas/Points",
+            "description": "The mark now (`result.changed`)."
+          },
+          "maxScore": {
+            "$ref": "#/components/schemas/Points",
+            "description": "The most the paper can earn (`result.changed`)."
+          },
+          "changes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/SessionChange"
+            },
+            "description": "What changed in the class's sessions, by when each one meets (`session.*`)."
+          },
+          "unitCount": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Course units that opened for the reader today (`practice.reminder`)."
+          },
+          "unitName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The first of those units' titles (`practice.reminder`)."
           },
           "used": {
             "type": "integer",
@@ -16298,7 +16594,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "The teacher who asked for credits (`ai.credit_request`), whose content was given to the reader (`content.transferred`), or who now teaches a class the reader taught (`class.teacher_changed`, on the previous teacher's item only: the new teacher's item has no `teacherName`)."
+            "description": "The teacher who asked for credits (`ai.credit_request`), whose content was given to the reader (`content.transferred`), or who now teaches a class the reader taught (`class.teacher_changed`, on the previous teacher's item only: the new teacher's item has no `teacherName`). On a student's items and `session.changed_by_colleague`, the staff member who made the change; on `assignment.missed`, whose assignment it is."
           },
           "decision": {
             "type": "string",
@@ -16321,7 +16617,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 300,
-            "description": "The shared test's title or set's name (`content.shared`)."
+            "description": "The shared test's title or set's name (`content.shared`), or the course's title (`course.assigned`)."
           },
           "access": {
             "$ref": "#/components/schemas/ShareAccess"
@@ -16364,7 +16660,7 @@
       },
       "NotificationTarget": {
         "type": "object",
-        "description": "Where a click on the notification goes: a page the client resolves from\n`route`, never a URL. `assignmentId` is present for `assignment` and\n`studentAssignment`, `attemptId` for `attempt` and `result`, and\n`testId` for `test`; any of them may accompany any other route.\n`messages` carries `studentId` for a direct thread or `colleagueId`\nfor a colleague thread, never both.\n",
+        "description": "Where a click on the notification goes: a page the client resolves from\n`route`, never a URL. `assignmentId` is present for `assignment` and\n`studentAssignment`, `attemptId` for `attempt` and `result`,\n`testId` for `test`, `classId` for `class`, `courseId` for `course`, and\n`date` for `calendar` and `studentWeek`; any of them may accompany any\nother route.\n`messages` carries `studentId` for a direct thread or `colleagueId`\nfor a colleague thread, never both.\n",
         "required": [
           "route"
         ],
@@ -16372,20 +16668,27 @@
         "properties": {
           "route": {
             "type": "string",
-            "description": "`assignment`, `attempt`, `grading`, `classes`, `sharedWithMe`,\n`test`, `messages` and `dashboard` are pages of the teaching workspace;\n`result`, `studentAssignment`, `studentMessages` and `flashcards` are\nthe student's result, the student's page of an assignment, the\nstudent's Messages and the student's flashcards.\n",
+            "description": "`assignment`, `attempt`, `grading`, `class`, `classes`, `calendar`,\n`sharedWithMe`, `test`, `messages`, `dashboard` and `aiUsage` (the\nteacher's own AI use) are pages of the teaching workspace, and\n`aiCredits` is the Admin's page of AI credits. `result`,\n`studentAssignment`, `studentClasses`, `studentMessages`,\n`studentWeek`, `course` and `flashcards` are the student's result,\npage of an assignment, classes, Messages, week, course and\nflashcards.\n",
             "enum": [
               "assignment",
               "attempt",
               "grading",
+              "class",
               "classes",
+              "calendar",
               "result",
               "studentAssignment",
+              "studentClasses",
+              "studentWeek",
               "sharedWithMe",
               "test",
               "messages",
               "studentMessages",
               "dashboard",
-              "flashcards"
+              "course",
+              "flashcards",
+              "aiUsage",
+              "aiCredits"
             ]
           },
           "assignmentId": {
@@ -16412,7 +16715,15 @@
           },
           "classId": {
             "$ref": "#/components/schemas/Uuid",
-            "description": "`studentMessages`: the channel of this class."
+            "description": "`studentMessages`: the channel of this class. `class`: the class."
+          },
+          "courseId": {
+            "$ref": "#/components/schemas/Uuid",
+            "description": "Present for `course`."
+          },
+          "date": {
+            "$ref": "#/components/schemas/LocalDate",
+            "description": "`calendar` and `studentWeek`: a day of the week to open, in the reader's zone."
           }
         }
       },
@@ -16475,19 +16786,28 @@
           },
           "inApp": {
             "type": "boolean",
-            "description": "While false, no notification this switch governs is written for the caller."
+            "description": "While false, no notification this switch governs is written for the caller, except `session.changed` for a student."
           },
           "email": {
             "type": "boolean",
-            "description": "While false, no email this switch governs is sent to the caller.\nA student's write stores it equal to `inApp`, whatever it says\n(DG-82). An email never carries a message's body, a join code, a\npassword or a score the review policy does not yet show.\n"
+            "description": "While false, no email this switch governs is sent to the caller.\nA student's write stores it equal to `inApp`, whatever it says\n(DG-82). An email never carries a message's body, a join code, a\npassword or a score the review policy does not yet show.\n\nA student gets at most three of these emails on one of their own\ndays. The rest wait for one email the next morning that lists them,\nexcept one that would come too late there: a session or a close\nbefore that morning is sent at once.\n"
           }
         }
       },
       "NotificationPreferences": {
         "type": "array",
         "description": "Every `NotificationEvent` once. The server answers them in the enum's order.",
-        "minItems": 8,
-        "maxItems": 8,
+        "minItems": 11,
+        "maxItems": 11,
+        "items": {
+          "$ref": "#/components/schemas/NotificationPreference"
+        }
+      },
+      "NotificationPreferencesUpdate": {
+        "type": "array",
+        "description": "The switches to store, each `NotificationEvent` at most once. One left out keeps its value, so a page opened before a switch existed still saves.",
+        "minItems": 1,
+        "maxItems": 11,
         "items": {
           "$ref": "#/components/schemas/NotificationPreference"
         }
@@ -27834,7 +28154,7 @@
           "teacher-courses"
         ],
         "summary": "Give a course to classes",
-        "description": "For anyone who can read the course, and for their own classes. Every class\nnamed starts on the same day at the same pace. One that has the course\nalready keeps its own, and no other class changes. Either every class gets\nthe course or none does.\n\nEach published test lesson becomes an assignment of the caller's for their\nclasses that have the course. Audited as `course.class_added`, once for\neach class that got it.\n",
+        "description": "For anyone who can read the course, and for their own classes. Every class\nnamed starts on the same day at the same pace. One that has the course\nalready keeps its own, and no other class changes. Either every class gets\nthe course or none does.\n\nEach published test lesson becomes an assignment of the caller's for their\nclasses that have the course. Audited as `course.class_added`, once for\neach class that got it.\n\nThe students of each class that got it find it in their bell\n(`course.assigned`).\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -31581,7 +31901,7 @@
           "teacher-media"
         ],
         "summary": "Upload an audio, image or video asset",
-        "description": "Upload goes **through the backend** in v1 — volume is low, and the\nbackend must validate anyway. Presigned direct-to-R2 is the P1\noptimisation, and the client contract will not change beyond this one\ncall (§11.1).\n\nThe file part is streamed to disk and never held in memory.\nAudio is mp3 or m4a, at most 50 MB and 5 minutes; an image is png,\njpg or webp, at most 10 MB; a video is mp4, at most 95 MB and 30\nminutes (`MediaAsset`'s `x-media-limits`). An mp4 file is a video when\nit has a picture track, and audio when it has none. Validation order is\nthe transport size → magic bytes → the size of the kind → duration, so\nan oversized upload is cut off before anything is parsed.\n\nAn mp4 may take 15 minutes to arrive. One upload larger than audio may\nbe is taken at a time; another answers `429 UPLOAD_BUSY`.\n\n**Never trusts the `Content-Type` header or the file extension**\n(§11.1): the type comes from sniffing, and the duration from probing\nthe container. An image's pixel size is read from its header; an image\nwhose header cannot be read is stored without one.\n\nThe file joins the caller's library, which may hold at most the\ndeployment's quota (`listMedia`'s `usage.quotaBytes`); a file that\nwould take it past the quota is not kept. The quota counts the files\nin the library and the replaced or deleted files that something still\nuses (`usage.heldBytes`).\n\nAssets are immutable. Re-uploading the same file creates a new row with\na new key; it never overwrites (§11.1). That is what lets a version\nsnapshot reference an asset without copying the file.\n",
+        "description": "Upload goes **through the backend** in v1 — volume is low, and the\nbackend must validate anyway. Presigned direct-to-R2 is the P1\noptimisation, and the client contract will not change beyond this one\ncall (§11.1).\n\nThe file part is streamed to disk and never held in memory.\nAudio is mp3 or m4a, at most 95 MB and 45 minutes; an image is png,\njpg or webp, at most 10 MB; a video is mp4, at most 95 MB and 30\nminutes (`MediaAsset`'s `x-media-limits`). An mp4 file is a video when\nit has a picture track, and audio when it has none. Validation order is\nthe transport size → magic bytes → the size of the kind → duration, so\nan oversized upload is cut off before anything is parsed.\n\nAudio and mp4 may take 15 minutes to arrive. One upload over 50 MB is\ntaken at a time; another answers `429 UPLOAD_BUSY`.\n\n**Never trusts the `Content-Type` header or the file extension**\n(§11.1): the type comes from sniffing, and the duration from probing\nthe container. An image's pixel size is read from its header; an image\nwhose header cannot be read is stored without one.\n\nThe file joins the caller's library, which may hold at most the\ndeployment's quota (`listMedia`'s `usage.quotaBytes`); a file that\nwould take it past the quota is not kept. The quota counts the files\nin the library and the replaced or deleted files that something still\nuses (`usage.heldBytes`).\n\nAssets are immutable. Re-uploading the same file creates a new row with\na new key; it never overwrites (§11.1). That is what lets a version\nsnapshot reference an asset without copying the file.\n",
         "x-max-body-bytes": 99745792,
         "parameters": [
           {
@@ -31640,7 +31960,7 @@
             }
           },
           "413": {
-            "description": "`MEDIA_TOO_LARGE` — audio over 50 MB, an image over 10 MB or a\nvideo over 95 MB (§11.1). The message names the limit that was\npassed.\n",
+            "description": "`MEDIA_TOO_LARGE` — audio or a video over 95 MB, or an image over\n10 MB (§11.1). The message names the limit that was\npassed.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -31650,7 +31970,7 @@
             }
           },
           "415": {
-            "description": "`MEDIA_TYPE_UNSUPPORTED` (none of the types above — §11.1 and\n§17.3), `MEDIA_TOO_LONG` (audio over 5 minutes, or a video over\n30), or `MEDIA_UNREADABLE` (sniffed\ncorrectly but the duration could not be probed — rejected rather\nthan stored with an unknown duration).\n",
+            "description": "`MEDIA_TYPE_UNSUPPORTED` (none of the types above — §11.1 and\n§17.3), `MEDIA_TOO_LONG` (audio over 45 minutes, or a video over\n30), or `MEDIA_UNREADABLE` (sniffed\ncorrectly but the duration could not be probed — rejected rather\nthan stored with an unknown duration).\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -31660,7 +31980,7 @@
             }
           },
           "429": {
-            "description": "`UPLOAD_BUSY` — the server is taking another large video. Nothing\nwas stored; the same upload may be sent again after `Retry-After`.\n",
+            "description": "`UPLOAD_BUSY` — the server is taking another large file. Nothing\nwas stored; the same upload may be sent again after `Retry-After`.\n",
             "headers": {
               "Retry-After": {
                 "required": true,
@@ -31751,7 +32071,7 @@
             }
           },
           "413": {
-            "description": "`MEDIA_TOO_LARGE` — audio over 50 MB, an image over 10 MB or a\nvideo over 95 MB (§11.1). The message names the limit that was\npassed.\n",
+            "description": "`MEDIA_TOO_LARGE` — audio or a video over 95 MB, or an image over\n10 MB (§11.1). The message names the limit that was\npassed.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -31761,7 +32081,7 @@
             }
           },
           "415": {
-            "description": "`MEDIA_TYPE_UNSUPPORTED` (none of the types above — §11.1 and\n§17.3), `MEDIA_TOO_LONG` (audio over 5 minutes, or a video over\n30), or `MEDIA_UNREADABLE` (sniffed\ncorrectly but the duration could not be probed — rejected rather\nthan stored with an unknown duration). `MEDIA_KIND_MISMATCH` means\nthe identified file differs from the old asset's kind.\n",
+            "description": "`MEDIA_TYPE_UNSUPPORTED` (none of the types above — §11.1 and\n§17.3), `MEDIA_TOO_LONG` (audio over 45 minutes, or a video over\n30), or `MEDIA_UNREADABLE` (sniffed\ncorrectly but the duration could not be probed — rejected rather\nthan stored with an unknown duration). `MEDIA_KIND_MISMATCH` means\nthe identified file differs from the old asset's kind.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -32126,7 +32446,7 @@
         "tags": [
           "teacher-assignments"
         ],
-        "description": "Permanently deletes a draft or closed assignment with no attempts. Open or scheduled assignments and any historical attempts block deletion.",
+        "description": "Permanently deletes a draft or closed assignment with no attempts. Open or\nscheduled assignments and any historical attempts block deletion.\n\nThe students of a published one that had opened are told\n(`assignment.deleted`).\n",
         "responses": {
           "204": {
             "description": "Deleted."
@@ -32210,7 +32530,7 @@
         "tags": [
           "teacher-assignments"
         ],
-        "description": "`testVersionId` may be changed **only while no attempt exists**.\nRe-pointing an untouched assignment at a corrected version is a\nlegitimate workflow; doing it once students have started is not.\nExisting attempts always carry their own version regardless (§7).\n\nWhile the assignment is `open`, a **change** to `testVersionId`,\n`durationMinutes` or `maxAttempts` is refused with `ASSIGNMENT_LOCKED`\n(DG-65: only \"Test \u0026 timing\" locks); sending the stored value passes,\nand every other field stays editable. Outside `open` the version check\nabove is the only one, except for `mode`: a change to it is refused\nwith `ASSIGNMENT_LOCKED` while the assignment is open **or** once any\nattempt exists, so an attempt never changes mode under a student (F1).\n\nA **closed** assignment, by its window or by an early close, at the\nmoment of the request, stays closed: a `window` that would make it\n`scheduled` or `open` again, or that opens after the early close the\nassignment keeps, is refused with `ASSIGNMENT_CLOSED`, because that is\na reopening and `reopenAssignment` does it, asking for a reason and\nwriting its own audit entry. A request that leaves it closed passes:\nthe stored window, an earlier `closesAt`, `closeNow` (while `opensAt`\nis not ahead of now) and every other field. An early close is never\nlifted here.\n\n`review.release`, `review.showClassAverage` and `studentNote` are\npartial: omitted, they keep what is stored. `studentNote: null` clears\nthe note. Every other field is replaced as before.\n\nAn attempt already in progress moves with a later close, in the same\ntransaction: its deadline becomes the earlier of its start plus the\nstudent's time limit and the student's own close (under `flexible`,\nthe student's own close), when that is later\nthan the deadline it has. A deadline never moves earlier, so a shorter\nclose, or `closeNow`, leaves every attempt in progress where it is, and\nan attempt whose deadline has already passed is over and is not\nrevived. Each attempt moved is audited as `attempt.extended`.\n\nAn assignment with `courseLesson` follows its course: a change to the\nversion, the targets, the window, the mode, the duration, the attempts or\nthe shuffling is refused with `ASSIGNMENT_MANAGED_BY_COURSE`. Sending the\nstored values passes, and every other field stays editable.\n",
+        "description": "`testVersionId` may be changed **only while no attempt exists**.\nRe-pointing an untouched assignment at a corrected version is a\nlegitimate workflow; doing it once students have started is not.\nExisting attempts always carry their own version regardless (§7).\n\nWhile the assignment is `open`, a **change** to `testVersionId`,\n`durationMinutes` or `maxAttempts` is refused with `ASSIGNMENT_LOCKED`\n(DG-65: only \"Test \u0026 timing\" locks); sending the stored value passes,\nand every other field stays editable. Outside `open` the version check\nabove is the only one, except for `mode`: a change to it is refused\nwith `ASSIGNMENT_LOCKED` while the assignment is open **or** once any\nattempt exists, so an attempt never changes mode under a student (F1).\n\nA **closed** assignment, by its window or by an early close, at the\nmoment of the request, stays closed: a `window` that would make it\n`scheduled` or `open` again, or that opens after the early close the\nassignment keeps, is refused with `ASSIGNMENT_CLOSED`, because that is\na reopening and `reopenAssignment` does it, asking for a reason and\nwriting its own audit entry. A request that leaves it closed passes:\nthe stored window, an earlier `closesAt`, `closeNow` (while `opensAt`\nis not ahead of now) and every other field. An early close is never\nlifted here.\n\n`review.release`, `review.showClassAverage` and `studentNote` are\npartial: omitted, they keep what is stored. `studentNote: null` clears\nthe note. Every other field is replaced as before.\n\nAn attempt already in progress moves with a later close, in the same\ntransaction: its deadline becomes the earlier of its start plus the\nstudent's time limit and the student's own close (under `flexible`,\nthe student's own close), when that is later\nthan the deadline it has. A deadline never moves earlier, so a shorter\nclose, or `closeNow`, leaves every attempt in progress where it is, and\nan attempt whose deadline has already passed is over and is not\nrevived. Each attempt moved is audited as `attempt.extended`.\n\nAn assignment with `courseLesson` follows its course: a change to the\nversion, the targets, the window, the mode, the duration, the attempts or\nthe shuffling is refused with `ASSIGNMENT_MANAGED_BY_COURSE`. Sending the\nstored values passes, and every other field stays editable.\n\nA change to the window of a published assignment tells its enabled\nstudents who have not handed in (`assignment.rescheduled`), which is\n`targetCount` less `submittedCount`: at once in the bell, and in one email\nwhen ten minutes have passed since the first change, with the dates as\nthey then stand. `closeNow` and a change of anything else tell nobody.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -32557,7 +32877,7 @@
         "tags": [
           "teacher-assignments"
         ],
-        "description": "G-09's \"Gia hạn cho tất cả\": a closed assignment gets a later\n`closesAt` and its early close, if any, is lifted, so every student\nwith attempts left can go back in. Only a closed assignment can be\nreopened, and only to a moment still ahead. Audited with the reason.\n\nAn attempt still in progress moves with it, in the same transaction,\nas it does on `extendAssignment`: its deadline becomes the earlier of\nits start plus the student's time limit and the student's own close,\nwhen that is later than the deadline it has. An attempt whose deadline\nhas already passed is over and is not revived.\n",
+        "description": "G-09's \"Gia hạn cho tất cả\": a closed assignment gets a later\n`closesAt` and its early close, if any, is lifted, so every student\nwith attempts left can go back in. Only a closed assignment can be\nreopened, and only to a moment still ahead. Audited with the reason.\n\nAn attempt still in progress moves with it, in the same transaction,\nas it does on `extendAssignment`: its deadline becomes the earlier of\nits start plus the student's time limit and the student's own close,\nwhen that is later than the deadline it has. An attempt whose deadline\nhas already passed is over and is not revived.\n\nThe students who have not handed in are told\n(`assignment.reopened`). The reason is for the audit log and is not sent.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -33154,6 +33474,17 @@
                         }
                       }
                     },
+                    "lateAnswers": {
+                      "type": "object",
+                      "minProperties": 1,
+                      "propertyNames": {
+                        "$ref": "#/components/schemas/Uuid"
+                      },
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/LateAnswer"
+                      },
+                      "description": "The answers that arrived after the paper's time ran out,\nkeyed by question id; absent when there is none. None is\nin `answers` or in the score until the teacher accepts it.\n"
+                    },
                     "audioPlays": {
                       "type": "object",
                       "additionalProperties": {
@@ -33271,7 +33602,7 @@
         "tags": [
           "teacher-attempts"
         ],
-        "description": "May push the deadline past the assignment's `closesAt` — that is the\npoint of an accommodation. Audited in the same statement as the update,\nvia an `OLD`/`NEW` data-modifying CTE (§13.4).\n",
+        "description": "May push the deadline past the assignment's `closesAt` — that is the\npoint of an accommodation. Audited in the same statement as the update,\nvia an `OLD`/`NEW` data-modifying CTE (§13.4).\n\nThe student is told how many minutes they were given\n(`attempt.extended`), not the reason.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -33348,7 +33679,7 @@
         "tags": [
           "teacher-attempts"
         ],
-        "description": "**Voids** the existing attempt and permits a new one at `attemptNo + 1`.\nNothing is deleted — §6.4's retention principle, and deleting would lose\nthe record §13.4 exists to keep (O-08).\n",
+        "description": "**Voids** the existing attempt and permits a new one at `attemptNo + 1`.\nNothing is deleted — §6.4's retention principle, and deleting would lose\nthe record §13.4 exists to keep (O-08).\n\nThe student is told that they may take the test again (`attempt.reset`),\nnot the reason.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -33416,7 +33747,7 @@
           }
         ],
         "x-permission": "teaching.attempts.intervene",
-        "description": "Marks an attempt void with a required reason. Nothing is deleted, and the audit row is written in the same statement (§13.4).",
+        "description": "Marks an attempt void with a required reason. Nothing is deleted, and the\naudit row is written in the same statement (§13.4). The student is told\nthat the attempt no longer counts (`attempt.voided`), not the reason.\n",
         "tags": [
           "teacher-attempts"
         ],
@@ -33649,7 +33980,7 @@
           "teacher-attempts"
         ],
         "summary": "Save manual grades",
-        "description": "Saved per call rather than as one giant submit, so a half-graded attempt\nsurvives a refresh. `points` is rejected above the question's ceiling,\nand a question named by more than one item is rejected: both are 400\n`VALIDATION_FAILED` with `details` keyed by the question's id. The\nrefusals are answered in this order: 409, then 422, then 400.\n\nAn item for an `essay` takes a `band` when the question has no rubric\ncriteria, or `criteria` naming every one of them, and no `points`: the\nserver derives `manual_score = round(band × points ÷ 9, 2)`, with the\nband of a rubric the mean of its criteria rounded half up to 0.5. An\nitem for any other type takes `points` and neither of the others. The\nschema cannot express that rule, so the handler applies it and answers\n422 (see below). G-04's by-question grading writes through this\noperation too.\n",
+        "description": "Saved per call rather than as one giant submit, so a half-graded attempt\nsurvives a refresh. `points` is rejected above the question's ceiling,\nand a question named by more than one item is rejected: both are 400\n`VALIDATION_FAILED` with `details` keyed by the question's id. The\nrefusals are answered in this order: 409, then 422, then 400.\n\nAn item for an `essay` takes a `band` when the question has no rubric\ncriteria, or `criteria` naming every one of them, and no `points`: the\nserver derives `manual_score = round(band × points ÷ 9, 2)`, with the\nband of a rubric the mean of its criteria rounded half up to 0.5. An\nitem for any other type takes `points` and neither of the others. The\nschema cannot express that rule, so the handler applies it and answers\n422 (see below). G-04's by-question grading writes through this\noperation too.\n\nOn a paper that is graded already, a new total tells the student the old\nand the new mark (`result.changed`) while the review policy shows them the\nscore. Several saves within ten minutes make one notice, from the mark\nbefore the first to the mark after the last.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -33793,6 +34124,94 @@
           },
           "409": {
             "description": "`GRADING_INCOMPLETE` — a `short_answer` or `essay` is still ungraded; `ATTEMPT_IN_PROGRESS` / `ATTEMPT_VOIDED` as for grade.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teacher/attempts/{id}/accept-late-answers": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdPath"
+        }
+      ],
+      "post": {
+        "operationId": "acceptLateAnswers",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "attempt"
+          },
+          {
+            "in": "body",
+            "name": "/questionIds/-",
+            "kind": "version-question"
+          }
+        ],
+        "x-permission": "teaching.grading",
+        "tags": [
+          "teacher-attempts"
+        ],
+        "summary": "Let answers that arrived after the deadline count",
+        "description": "The named late answers take the place of the answers that count and are\nmarked as they would have been at hand-in: a machine marks what it can,\nand a `short_answer` or `essay` waits for a mark. The answer each one\nreplaces is kept as `LateAnswer.replaced`; a mark, band or comment a\nteacher gave to it goes, since it was given to other words. The other\nanswers keep theirs.\n\nThe body names the questions the teacher has seen, so an answer that\narrives meanwhile is never accepted unread. One already accepted is\nleft as it is.\n\nA paper that was graded and now holds an answer waiting for a mark is\nno longer graded: it goes back to be marked and finished again. When no\nanswer waits for a mark, before or after, and the mark changes, the\nstudent is told the old and the new one (`result.changed`), as by\n`gradeAttempt`, whether or not the paper was graded. Audited in the same\ntransaction as `attempt.late_answers_accepted`, with the questions and\nthe score before and after, never an answer (§13.4).\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "questionIds"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "questionIds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "uniqueItems": true,
+                    "items": {
+                      "$ref": "#/components/schemas/Uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted; the paper's score as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttemptScore"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`VALIDATION_FAILED`, with `details` keyed by the question's id: a\nquestion of the body has no late answer on this attempt. Nothing was\naccepted.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "`ATTEMPT_VOIDED` — the attempt no longer counts. `ANSWER_REMOVED` —\na named answer was removed under the retention policy;\n`details.questionIds` lists them and nothing was accepted.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -36642,7 +37061,7 @@
           "admin-exports"
         ],
         "summary": "Ask for a full export of the centre's data",
-        "description": "Queues one export for the worker and answers at once. It builds a ZIP\nof `users.csv` (no password hashes or tokens), `roles.csv`,\n`classes.csv` (no join codes), `class_members.csv`, `tests.csv`,\n`test_versions.csv`, `assignments.csv`, `attempts.csv`, `leads.csv`,\n`messages_summary.csv` (one row per conversation: its kind, `class`,\n`direct` or `colleague`, its class or its two participants, message\ncount and first and last message times, never a message's text, a\nfile's name or an attachment), with\n`answers.csv` when `includeAnswers` is true, and a `README.txt` in\nVietnamese and English that describes each file. Every CSV is UTF-8\nwith a byte-order mark and CRLF line ends, and a cell that a\nspreadsheet would run as a formula is written with a leading `'`.\n\nOnly one export runs at a time for the whole centre: while any is\nqueued or running, another request answers `409 EXPORT_IN_PROGRESS`.\nWhen the file is ready the requester gets an email that links to the\napp page `/admin/exports/{id}`, never to the file. The file can be\nfetched up to three times, by the requester, within 24 hours\n(`downloadDataExport`).\nThe request is audited as `data_export.requested`. A caller who has an\nexport from the last hour that has not failed (queued, running, ready\nor fetched) is refused with `429 RATE_LIMITED` and `Retry-After`, the\nseconds until that export is an hour old. A failed export, a request\nrefused with `409` and a request refused with `429` do not count.\nWithout object storage and the worker the answer is `501 EXPORT_OFF`.\n",
+        "description": "Queues one export for the worker and answers at once. It builds a ZIP\nof `users.csv` (no password hashes or tokens), `roles.csv`,\n`classes.csv` (no join codes), `class_members.csv`, `tests.csv`,\n`test_versions.csv`, `assignments.csv`, `attempts.csv`, `leads.csv`,\n`messages_summary.csv` (one row per conversation: its kind, `class`,\n`direct` or `colleague`, its class or its two participants, message\ncount and first and last message times, never a message's text, a\nfile's name or an attachment), with\n`late_answers.csv` and `answers.csv` when `includeAnswers` is true, and\na `README.txt` in Vietnamese and English that describes each file. Every CSV is UTF-8\nwith a byte-order mark and CRLF line ends, and a cell that a\nspreadsheet would run as a formula is written with a leading `'`.\n\nOnly one export runs at a time for the whole centre: while any is\nqueued or running, another request answers `409 EXPORT_IN_PROGRESS`.\nWhen the file is ready the requester gets an email that links to the\napp page `/admin/exports/{id}`, never to the file. The file can be\nfetched up to three times, by the requester, within 24 hours\n(`downloadDataExport`).\nThe request is audited as `data_export.requested`. A caller who has an\nexport from the last hour that has not failed (queued, running, ready\nor fetched) is refused with `429 RATE_LIMITED` and `Retry-After`, the\nseconds until that export is an hour old. A failed export, a request\nrefused with `409` and a request refused with `429` do not count.\nWithout object storage and the worker the answer is `501 EXPORT_OFF`.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -37941,7 +38360,7 @@
           }
         ],
         "x-permission": "teaching.classes.write",
-        "description": "Enrols an existing user directly, bypassing the join code. Recorded as\n`joinedVia: admin` so the teacher can tell the two apart.\n\n`userId` must be an active student the caller reaches. Anything else\nanswers 404, whatever the reason, so the answer reveals nothing about\naccounts beyond the caller's reach.\n",
+        "description": "Enrols an existing user directly, bypassing the join code. Recorded as\n`joinedVia: admin` so the teacher can tell the two apart.\n\n`userId` must be an active student the caller reaches. Anything else\nanswers 404, whatever the reason, so the answer reveals nothing about\naccounts beyond the caller's reach.\n\nThe student finds it in their bell (`class.enrolled`).\n",
         "tags": [
           "teacher-classes"
         ],
@@ -38016,7 +38435,7 @@
         "tags": [
           "teacher-classes"
         ],
-        "description": "Revokes access. **Attempts are retained, not deleted** (§6.4), and an\nin-flight attempt is not revoked — eligibility is evaluated at attempt\ncreation.\n\nIdempotent for a user who is not a member: the class ends up in the\nrequested state either way. A class that does not exist is still a 404,\nso a typo in the URL does not look like it worked.\n",
+        "description": "Revokes access. **Attempts are retained, not deleted** (§6.4), and an\nin-flight attempt is not revoked — eligibility is evaluated at attempt\ncreation.\n\nIdempotent for a user who is not a member: the class ends up in the\nrequested state either way. A class that does not exist is still a 404,\nso a typo in the URL does not look like it worked.\n\nA student who was a member finds it in their bell (`class.removed`).\n",
         "responses": {
           "204": {
             "$ref": "#/components/responses/NoContent"
@@ -38233,7 +38652,7 @@
           "teacher-schedule"
         ],
         "summary": "Add a session to a class, once or every week",
-        "description": "Adds a one-off session, or with `repeatWeekly` a weekly series\n(`SessionCreate`), to a class in the caller's class scope. A series\nstores no occurrences: they are computed when read. The room defaults\nto the class's own room.\n\nAn archived class is refused with `409 CLASS_ARCHIVED` once it has been\nfound for the caller, so another teacher's archived class answers 404\nas a missing one does. One audit row, `session.created`, whose entity\nis the one-off (`class_session`) or the series\n(`class_session_series`).\n",
+        "description": "Adds a one-off session, or with `repeatWeekly` a weekly series\n(`SessionCreate`), to a class in the caller's class scope. A series\nstores no occurrences: they are computed when read. The room defaults\nto the class's own room.\n\nAn archived class is refused with `409 CLASS_ARCHIVED` once it has been\nfound for the caller, so another teacher's archived class answers 404\nas a missing one does. One audit row, `session.created`, whose entity\nis the one-off (`class_session`) or the series\n(`class_session_series`).\n\nWith `notify`, the class is told once the change has committed:\n`session.changed` in the bell at once, and one email when ten minutes have\npassed since the first change told, which says how things then stand. A\nchange sent without it corrects what a notice still waiting says and\nsends nothing of its own. A failure to tell is logged and never fails the\nrequest.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -38306,7 +38725,7 @@
           "teacher-schedule"
         ],
         "summary": "Change one session, or one date of a weekly series",
-        "description": "Moves a session, changes its length, room or note, or cancels and\nrestores it (`SessionPatch`). On an occurrence that has no row yet the\nrow is written first, in the same transaction; the series itself is\nnot changed. A session with attendance may be changed too: its marks\nstay with it.\n\nOne audit row: `session.cancelled` when the request cancels it, else\n`session.updated`, entity `class_session`.\n",
+        "description": "Moves a session, changes its length, room or note, or cancels and\nrestores it (`SessionPatch`). On an occurrence that has no row yet the\nrow is written first, in the same transaction; the series itself is\nnot changed. A session with attendance may be changed too: its marks\nstay with it.\n\nOne audit row: `session.cancelled` when the request cancels it, else\n`session.updated`, entity `class_session`.\n\n`notify` tells the class, as `createClassSession` does.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -38350,7 +38769,18 @@
           "teacher-schedule"
         ],
         "summary": "Remove a one-off session",
-        "description": "Removes a one-off session that has no attendance. An occurrence of a\nweekly series is cancelled with `updateClassSession` instead, or the\nseries is ended with `endSessionSeries`. One audit row,\n`session.deleted`, entity `class_session`.\n",
+        "description": "Removes a one-off session that has no attendance. An occurrence of a\nweekly series is cancelled with `updateClassSession` instead, or the\nseries is ended with `endSessionSeries`. One audit row,\n`session.deleted`, entity `class_session`.\n\n`notify` tells the class that it is `cancelled`, as `createClassSession`\ndoes.\n",
+        "parameters": [
+          {
+            "name": "notify",
+            "in": "query",
+            "required": false,
+            "description": "Tell the class. Absent means false.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "204": {
             "$ref": "#/components/responses/NoContent"
@@ -38514,7 +38944,7 @@
           "teacher-schedule"
         ],
         "summary": "Change a weekly session from a date on",
-        "description": "Splits the series at the effective `fromDate` (`SeriesPatch`): the old\nseries ends the day before and keeps every date before it as it was,\nattendance included, and a new series carries the change from then\non. One audit row, `session_series.updated`, entity\n`class_session_series`, naming both series and `droppedChanges`.\n",
+        "description": "Splits the series at the effective `fromDate` (`SeriesPatch`): the old\nseries ends the day before and keeps every date before it as it was,\nattendance included, and a new series carries the change from then\non. One audit row, `session_series.updated`, entity\n`class_session_series`, naming both series and `droppedChanges`.\n\n`notify` tells the class once, as `createClassSession` does, however many\nweeks the change covers.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -38577,7 +39007,7 @@
           "teacher-schedule"
         ],
         "summary": "Stop repeating a weekly session",
-        "description": "Sets the series' last date (`SeriesEnd`) and removes its single-date\nchanges that happen after it, judged by when each one happens, not by\nthe date it was scheduled for. The past is never rewritten: a\n`lastDate` before yesterday in the series' zone, or after the series'\ncurrent last date, answers `400 VALIDATION_FAILED` naming `lastDate`.\nA series that has not started yet (`startsOn` today or later) is\nremoved when `lastDate` is before `startsOn`.\nOne audit row, `session_series.ended`, entity `class_session_series`,\nwhether the series ended or was removed.\n",
+        "description": "Sets the series' last date (`SeriesEnd`) and removes its single-date\nchanges that happen after it, judged by when each one happens, not by\nthe date it was scheduled for. The past is never rewritten: a\n`lastDate` before yesterday in the series' zone, or after the series'\ncurrent last date, answers `400 VALIDATION_FAILED` naming `lastDate`.\nA series that has not started yet (`startsOn` today or later) is\nremoved when `lastDate` is before `startsOn`.\nOne audit row, `session_series.ended`, entity `class_session_series`,\nwhether the series ended or was removed.\n\n`notify` tells the class once, as `createClassSession` does.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -40418,7 +40848,135 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "409": {
-            "description": "`SESSION_SUPERSEDED` — opened elsewhere; the client goes read-only\nwith a plain explanation rather than throwing.\n`DEADLINE_PASSED` — the client should submit.\n`ATTEMPT_CLOSED` — already submitted or voided.\n",
+            "description": "`SESSION_SUPERSEDED` — opened elsewhere; the client goes read-only\nwith a plain explanation rather than throwing.\n`DEADLINE_PASSED` — the client should submit.\n`ATTEMPT_CLOSED` — already submitted or voided.\nAfter either of the last two the client hands the answers it still\nholds to `sendLateAnswers`, so that they are not lost.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Maintenance"
+          }
+        }
+      }
+    },
+    "/app/attempts/{id}/late-answers": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/IdPath"
+        }
+      ],
+      "post": {
+        "operationId": "sendLateAnswers",
+        "x-resource": [
+          {
+            "in": "path",
+            "name": "id",
+            "kind": "attempt"
+          },
+          {
+            "in": "body",
+            "name": "/sessionId",
+            "kind": "none"
+          },
+          {
+            "in": "body",
+            "name": "/answers/+",
+            "kind": "version-question"
+          },
+          {
+            "in": "body",
+            "name": "/answers/*/answer/optionIds/-",
+            "kind": "none"
+          },
+          {
+            "in": "body",
+            "name": "/answers/*/answer/pairs/*",
+            "kind": "none"
+          }
+        ],
+        "x-permission": "learning.take_tests",
+        "tags": [
+          "take-test"
+        ],
+        "summary": "Hand over answers that could not be sent before the time ran out",
+        "description": "For the answers a tab still holds after `saveAnswers` answered\n`DEADLINE_PASSED` or `ATTEMPT_CLOSED`: typed while the connection was\ngone, and never saved. They are kept **apart from the answers that\ncount** and change no mark. The teacher sees them on the paper and may\naccept them (`acceptLateAnswers`); the student reads them on the result\n(`ResultQuestion.lateAnswer`).\n\nTaken only once the paper's time ran out and nobody handed the paper in\nbefore that, and only from the attempt's current session. An attempt\nstill in progress past its deadline is closed first.\n\nThe first late answer to a question that arrives stands: sending it\nagain, or another one, changes nothing, so a lost response may be\nretried. An answer equal to the one that counts is not kept, nor is one\nthat says nothing, one the device itself says was typed after the\ndeadline, or one that does not fit the paper.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "sessionId",
+                  "answers"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "sessionId": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "answers": {
+                    "type": "object",
+                    "description": "Keyed by the version question's id.",
+                    "minProperties": 1,
+                    "propertyNames": {
+                      "$ref": "#/components/schemas/Uuid"
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/LateAnswerInput"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Taken. `late` names the questions whose answer in this request is\nkept for the teacher and does not count, whether this request or an\nearlier one brought it. `notKept` names those whose answer neither\ncounts nor is kept: the device itself says it was typed after the\ndeadline, another late answer to the question arrived first, or it\ndoes not fit the paper. The client tells the student of both. A\nquestion in neither lost nothing: its answer already counts, or says\nnothing.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "receivedAt",
+                    "late",
+                    "notKept"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "receivedAt": {
+                      "$ref": "#/components/schemas/Timestamp"
+                    },
+                    "late": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Uuid"
+                      }
+                    },
+                    "notKept": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Uuid"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "Nothing was kept.\n`DEADLINE_NOT_REACHED` — the time was extended meanwhile and the\npaper is open, or the device's clock runs ahead: the client saves\nthe answers with `saveAnswers`. `details.deadlineAt` is the deadline\nas it stands and `details.serverTime` the server's clock, which is\nthe one to count down on.\n`ATTEMPT_CLOSED` — the paper is over and takes none from this tab:\nit was handed in before its deadline, or the student went on with it\nin another tab or device and it has ended there.\n`details.questionIds` names the questions whose answer in this\nrequest is not the one that counts; the others lost nothing.\n`SESSION_SUPERSEDED` — the student went on with the paper in another\ntab or device and it is still open there. Whether they gave these\nanswers again is not known, so the client names the questions and\nasks the student to check them.\n`ATTEMPT_VOIDED` — the attempt no longer counts, whatever was\nanswered; the student is told that by its own notice.\nAfter any of the last three the client forgets the answers.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -40764,7 +41322,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "409": {
-            "description": "`ATTEMPT_CLOSED`.\n\n`DEADLINE_NOT_REACHED` — `reason` was `timer_expired` while the\nattempt's deadline is still more than five seconds away, which\nhappens when the deadline moved after the client last saved.\n`details.deadlineAt` is the deadline to wait for; nothing changed.\n",
+            "description": "`ATTEMPT_CLOSED`.\n\n`DEADLINE_NOT_REACHED` — `reason` was `timer_expired` while the\nattempt's deadline is still more than five seconds away, which\nhappens when the deadline moved after the client last saved, or when\nthe device's clock runs ahead. `details.deadlineAt` is the deadline\nto wait for and `details.serverTime` the server's clock, which is the\none to count down on; nothing changed.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -42120,14 +42678,14 @@
         "tags": [
           "me"
         ],
-        "summary": "Replace the caller's notification switches",
-        "description": "Takes every switch at once, each event exactly once and in any\norder, and stores them for the caller. A client that draws only some\nof them sends the others back as it read them.\n",
+        "summary": "Set the caller's notification switches",
+        "description": "Takes the switches to store, each event at most once and in any order.\nOne the request leaves out keeps its value. Answers every switch.\n",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NotificationPreferences"
+                "$ref": "#/components/schemas/NotificationPreferencesUpdate"
               }
             }
           }
@@ -42144,7 +42702,7 @@
             }
           },
           "400": {
-            "description": "`VALIDATION_FAILED`: an event is unknown, repeated or missing, or the body is not the whole set.",
+            "description": "`VALIDATION_FAILED`: an event is unknown or repeated, or the body holds none.",
             "content": {
               "application/json": {
                 "schema": {

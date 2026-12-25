@@ -7,6 +7,7 @@ import (
 	"quizzivy/internal/modules/classes/domain"
 	"quizzivy/internal/platform/db"
 	"quizzivy/internal/shared/access"
+	"quizzivy/internal/shared/actor"
 	"quizzivy/internal/shared/audit"
 	"quizzivy/internal/shared/opt"
 	"quizzivy/internal/shared/paging"
@@ -281,10 +282,10 @@ func scanMember(row pgx.Row) (domain.Member, error) {
 
 // RemoveMember revokes access to a class the actor teaches. It does NOT touch
 // attempts (§6.4).
-func (s *Postgres) RemoveMember(ctx context.Context, in domain.RemoveMemberInput) error {
+func (s *Postgres) RemoveMember(ctx context.Context, in domain.RemoveMemberInput) (bool, error) {
 	tx, err := s.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("begin remove member: %w", err)
+		return false, fmt.Errorf("begin remove member: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
@@ -294,10 +295,10 @@ func (s *Postgres) RemoveMember(ctx context.Context, in domain.RemoveMemberInput
 		    AND ($2::boolean OR c.teacher_id = $3::uuid)`,
 		in.ClassID, in.All, opt.String(in.ActorUserID), in.UserID)
 	if err != nil {
-		return fmt.Errorf("remove member: %w", err)
+		return false, fmt.Errorf("remove member: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return nil
+		return false, nil
 	}
 
 	if err := audit.Write(ctx, tx, audit.Entry{
@@ -309,9 +310,27 @@ func (s *Postgres) RemoveMember(ctx context.Context, in domain.RemoveMemberInput
 		IP:          in.IP,
 		UserAgent:   in.UserAgent,
 	}); err != nil {
-		return err
+		return false, err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return false, fmt.Errorf("remove member: %w", err)
+	}
+	return true, nil
+}
+
+// MemberNotice implements domain.Repository.
+func (s *Postgres) MemberNotice(ctx context.Context, classID, userID, actorID string) (domain.MemberNotice, bool, error) {
+	var n domain.MemberNotice
+	err := s.QueryRow(ctx, `SELECT c.name, `+actor.NameSQL(3)+` FROM app.classes c
+		 WHERE c.id = $1::uuid AND c.archived_at IS NULL AND EXISTS (SELECT 1 FROM app.users u WHERE u.id = $2::uuid AND u.disabled_at IS NULL)`,
+		classID, userID, actorID).Scan(&n.ClassName, &n.TeacherName)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.MemberNotice{}, false, nil
+	}
+	if err != nil {
+		return domain.MemberNotice{}, false, fmt.Errorf("classes: read whom to tell of a membership: %w", err)
+	}
+	return n, true, nil
 }
 
 // Update edits the own fields of a class the scope reaches; another teacher's
@@ -436,10 +455,10 @@ func (s *Postgres) Archive(ctx context.Context, in domain.ArchiveInput) (domain.
 // reaches into a class the actor teaches. Another teacher's class answers
 // ErrNotFound; a user who is not an active student the actor reaches answers
 // ErrNotAStudent, whatever the reason.
-func (s *Postgres) AddMember(ctx context.Context, in domain.AddMemberInput) (domain.Member, error) {
+func (s *Postgres) AddMember(ctx context.Context, in domain.AddMemberInput) (domain.Added, error) {
 	tx, err := s.Begin(ctx)
 	if err != nil {
-		return domain.Member{}, fmt.Errorf("begin add member: %w", err)
+		return domain.Added{}, fmt.Errorf("begin add member: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
@@ -447,10 +466,10 @@ func (s *Postgres) AddMember(ctx context.Context, in domain.AddMemberInput) (dom
 	err = tx.QueryRow(ctx, `SELECT true FROM app.classes WHERE id = $1::uuid AND `+taughtClass+` FOR SHARE`,
 		in.ClassID, in.All, opt.String(in.ActorUserID)).Scan(&locked)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.Member{}, domain.ErrNotFound
+		return domain.Added{}, domain.ErrNotFound
 	}
 	if err != nil {
-		return domain.Member{}, fmt.Errorf("add member: %w", err)
+		return domain.Added{}, fmt.Errorf("add member: %w", err)
 	}
 
 	var student bool
@@ -459,10 +478,10 @@ func (s *Postgres) AddMember(ctx context.Context, in domain.AddMemberInput) (dom
 		   AND u.role_id IN (SELECT r.id FROM app.student_like_roles r)
 		   AND ($2::boolean OR u.id IN `+visibility.StudentIDs(3)+`))`,
 		in.UserID, in.All, opt.String(in.ActorUserID)).Scan(&student); err != nil {
-		return domain.Member{}, fmt.Errorf("add member: %w", err)
+		return domain.Added{}, fmt.Errorf("add member: %w", err)
 	}
 	if !student {
-		return domain.Member{}, domain.ErrNotAStudent
+		return domain.Added{}, domain.ErrNotAStudent
 	}
 
 	tag, err := tx.Exec(ctx, `
@@ -471,12 +490,12 @@ func (s *Postgres) AddMember(ctx context.Context, in domain.AddMemberInput) (dom
 		ON CONFLICT (class_id, user_id) DO NOTHING`,
 		in.ClassID, in.UserID, in.ActorUserID)
 	if err != nil {
-		return domain.Member{}, fmt.Errorf("add member: %w", err)
+		return domain.Added{}, fmt.Errorf("add member: %w", err)
 	}
 
 	if tag.RowsAffected() > 0 {
 		if err := ties.Enrolled(ctx, tx, in.ClassID, in.UserID); err != nil {
-			return domain.Member{}, err
+			return domain.Added{}, err
 		}
 		if err := audit.Write(ctx, tx, audit.Entry{
 			ActorUserID: &in.ActorUserID,
@@ -487,7 +506,7 @@ func (s *Postgres) AddMember(ctx context.Context, in domain.AddMemberInput) (dom
 			IP:          in.IP,
 			UserAgent:   in.UserAgent,
 		}); err != nil {
-			return domain.Member{}, err
+			return domain.Added{}, err
 		}
 	}
 
@@ -498,10 +517,10 @@ func (s *Postgres) AddMember(ctx context.Context, in domain.AddMemberInput) (dom
 		 WHERE m.class_id = $1::uuid AND m.user_id = $2::uuid`,
 		in.ClassID, in.UserID, opt.String(in.ActorUserID)))
 	if err != nil {
-		return domain.Member{}, fmt.Errorf("add member: read back: %w", err)
+		return domain.Added{}, fmt.Errorf("add member: read back: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return domain.Member{}, fmt.Errorf("commit add member: %w", err)
+		return domain.Added{}, fmt.Errorf("commit add member: %w", err)
 	}
-	return m, nil
+	return domain.Added{Member: m, New: tag.RowsAffected() > 0}, nil
 }

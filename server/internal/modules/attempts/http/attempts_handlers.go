@@ -17,8 +17,9 @@ import (
 type Media interface {
 	Get(ctx context.Context, id string) (mediadomain.Asset, error)
 	SignedURL(ctx context.Context, asset mediadomain.Asset) (string, error)
-	MintForStudent(ctx context.Context, studentID, assetID string) (mediamodel.SignedURLResult, error)
-	SignedURLTTL() time.Duration
+	// MintForStudent signs a URL that lasts at least until the moment given;
+	// the zero time asks for no more than a URL lasts anyway.
+	MintForStudent(ctx context.Context, studentID, assetID string, until time.Time) (mediamodel.SignedURLResult, error)
 }
 
 // Students names the student behind a paper for the teacher's review: the

@@ -17,9 +17,10 @@ type Application struct {
 	service  *support.Service
 }
 
-// WithNotifier supplies the notifier that tells students their close was
-// moved, and the logger a failed notification is written to. Without a
-// notifier the commands move closes and tell nobody.
+// WithNotifier supplies the notifier that tells students their window was
+// moved, or that their assignment was opened again or deleted, and the logger a
+// failed notification is written to. Without a notifier the commands do what
+// they do and tell nobody.
 func (a *Application) WithNotifier(notifier ports.Notifier, logger *slog.Logger) *Application {
 	a.service.Notifier = notifier
 	a.service.Logger = logger

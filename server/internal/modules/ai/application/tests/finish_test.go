@@ -148,6 +148,9 @@ func TestTheFirstSettlementPastTheWarningTellsTheTeacherOnce(t *testing.T) {
 	if got.UserID != "u-1" || got.Kind != notificationsdomain.AIAllowanceWarning || got.DedupeKey != "ai_warning:2090-09-01" || got.Merge != notificationsdomain.Replace {
 		t.Errorf("notice %+v", got)
 	}
+	if got.Target == nil || *got.Target != (notificationsdomain.Target{Route: notificationsdomain.RouteAIUsage}) {
+		t.Errorf("the warning opens %+v, want the teacher's own AI use", got.Target)
+	}
 	if params, ok := got.Params.(notificationsdomain.AllowanceWarning); !ok || params.Used != 16_500 || params.Allowance != 20_000 {
 		t.Errorf("params %+v", got.Params)
 	}

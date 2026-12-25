@@ -15,12 +15,15 @@ type ObjectStore interface {
 
 // AudioProbe measures an upload that is not an image: its MIME type and its
 // duration, failing with the domain's ErrUnsupportedType or ErrUnmeasurable.
+// MayBeAudio reads a file's first HeaderBytes, before the rest has arrived, and
+// is false only for a file Audio would call unsupported.
 type AudioProbe interface {
+	MayBeAudio(head []byte) bool
 	Audio(r io.ReaderAt, size int64) (mime string, durationMs int, err error)
 }
 
 // VideoProbe tells a video from audio in the same container. MayBeVideo reads
-// a file's first VideoHeaderBytes, before the rest has arrived; Video reads
+// a file's first HeaderBytes, before the rest has arrived; Video reads
 // the whole file, and answers ok false for one that is not a video, or fails
 // with the domain's ErrUnmeasurable.
 type VideoProbe interface {
@@ -28,8 +31,8 @@ type VideoProbe interface {
 	Video(r io.ReaderAt, size int64) (mime string, durationMs int, ok bool, err error)
 }
 
-// VideoHeaderBytes is how much of a file MayBeVideo needs.
-const VideoHeaderBytes = 12
+// HeaderBytes is how much of a file MayBeAudio and MayBeVideo need.
+const HeaderBytes = 12
 
 // ImageProbe reads an image's size in pixels from its header. ok is false
 // when the header cannot be read, and the image is then stored without one.

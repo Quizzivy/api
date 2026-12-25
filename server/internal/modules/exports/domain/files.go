@@ -50,6 +50,7 @@ const (
 	CourseLessonsFile  = "course_lessons.csv"
 	CourseClassesFile  = "course_classes.csv"
 	LessonProgressFile = "lesson_progress.csv"
+	LateAnswersFile    = "late_answers.csv"
 	AnswersFile        = "answers.csv"
 	ReadmeFile         = "README.txt"
 	ArchiveContentType = "application/zip"
@@ -330,13 +331,29 @@ var answersFile = File{AnswersFile, "Mọi câu trả lời của mọi lượt 
 		col("updated_at", "Lần lưu gần nhất", "Latest save"),
 	}}
 
+var lateAnswersFile = File{LateAnswersFile, "Các câu trả lời đến sau khi hết giờ làm bài. Chúng không được tính điểm, trừ khi giáo viên đã chấp nhận. Chỉ có khi bạn chọn kèm câu trả lời.",
+	"The answers that arrived after the time ran out. None counts unless a teacher accepted it. It is present only when you chose to include answers.", []Column{
+		col("attempt_id", "Mã lượt làm bài (attempts.csv)", "Attempt ID (attempts.csv)"),
+		col("question_id", "Mã câu hỏi trong phiên bản", "ID of the question in the version"),
+		col("answer", "Câu trả lời của học viên, dạng JSON", "The student's answer, as JSON"),
+		col("removed", "true nếu câu trả lời đã bị xoá theo thời hạn lưu giữ", "true if the answer was removed after its retention period"),
+		col("typed_at", "Lúc học viên gõ, theo đồng hồ của thiết bị; hệ thống không kiểm chứng được", "When the student typed it, by the device's clock; the server could not check it"),
+		col("received_at", "Lúc máy chủ nhận được", "When the server received it"),
+		col("last_heard_at", "Lần cuối máy chủ nhận tín hiệu từ bài làm trước khi hết giờ", "The last time the server heard from the paper before the time ran out"),
+		col("result_released", "true nếu khi đó học viên đã xem được điểm từng câu, đáp án, lời giải hoặc lời thoại", "true if the student could already read the score of each question, the correct answers, the explanations or a transcript by then"),
+		col("accepted_at", "Lúc giáo viên chấp nhận tính câu này; trống nếu chưa", "When a teacher let it count; empty if none did"),
+		col("accepted_by", "Mã tài khoản đã chấp nhận (users.csv)", "ID of the account that accepted it (users.csv)"),
+		col("replaced_answer", "Câu trả lời đúng giờ mà câu này thay thế khi được chấp nhận, dạng JSON; trống nếu chưa chấp nhận, nếu trước đó câu bị bỏ trống, hoặc nếu đã bị xoá theo thời hạn lưu giữ", "The answer given in time that this one replaced when it was accepted, as JSON; empty if it was not accepted, if the question had been left blank, or once removed after its retention period"),
+	}}
+
 // Files lists the CSV files of an export in the order the ZIP holds them:
-// answers.csv closes the list, and only when includeAnswers is true.
+// late_answers.csv and answers.csv close the list, and only when includeAnswers
+// is true.
 func Files(includeAnswers bool) []File {
-	out := make([]File, len(catalogue), len(catalogue)+1)
+	out := make([]File, len(catalogue), len(catalogue)+2)
 	copy(out, catalogue)
 	if includeAnswers {
-		out = append(out, answersFile)
+		out = append(out, lateAnswersFile, answersFile)
 	}
 	return out
 }

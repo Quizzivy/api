@@ -223,7 +223,8 @@ var removeAnswers = `
 	  SELECT at.id
 	    FROM app.attempts at ` + retention.AttemptJoins + `
 	   WHERE at.id > $3::uuid AND ` + eligibleAttempts + `
-	     AND EXISTS (SELECT 1 FROM app.attempt_answers x WHERE x.attempt_id = at.id AND x.payload <> ` + removedAnswer + `)
+	     AND (EXISTS (SELECT 1 FROM app.attempt_answers x WHERE x.attempt_id = at.id AND x.payload <> ` + removedAnswer + `)
+	       OR EXISTS (SELECT 1 FROM app.attempt_late_answers l WHERE l.attempt_id = at.id AND l.payload <> ` + removedAnswer + `))
 	   ORDER BY at.id
 	   LIMIT $2
 	), due AS (
@@ -237,17 +238,30 @@ var removeAnswers = `
 	    FROM due
 	   WHERE x.attempt_id = due.attempt_id AND x.question_id = due.question_id
 	  RETURNING x.attempt_id
+	), late_due AS (
+	  SELECT l.attempt_id, l.question_id
+	    FROM app.attempt_late_answers l
+	   WHERE l.attempt_id IN (SELECT id FROM picked) AND l.payload <> ` + removedAnswer + `
+	   ORDER BY l.attempt_id, l.question_id
+	     FOR UPDATE OF l SKIP LOCKED
+	), late_removed AS (
+	  UPDATE app.attempt_late_answers l SET payload = ` + removedAnswer + `, replaced_payload = NULL
+	    FROM late_due
+	   WHERE l.attempt_id = late_due.attempt_id AND l.question_id = late_due.question_id
+	  RETURNING l.attempt_id
+	), gone AS (
+	  SELECT attempt_id FROM removed UNION ALL SELECT attempt_id FROM late_removed
 	), logged AS (
 	  INSERT INTO app.audit_log (action, entity, diff)
 	  SELECT 'retention.answers_removed', 'attempt_answers',
 	         jsonb_build_object('cutoff', $1::timestamptz, 'attempts', count(DISTINCT attempt_id),
 	           'answers', count(*), 'databaseRole', current_user)
-	    FROM removed HAVING count(*) > 0
+	    FROM gone HAVING count(*) > 0
 	)
 	SELECT (SELECT count(*) FROM picked),
 	       (SELECT id::text FROM picked ORDER BY id DESC LIMIT 1),
-	       (SELECT count(DISTINCT attempt_id) FROM removed),
-	       (SELECT count(*) FROM removed)`
+	       (SELECT count(DISTINCT attempt_id) FROM gone),
+	       (SELECT count(*) FROM gone)`
 
 func (s *sweeper) events(ctx context.Context, months int, step *EventsStep) error {
 	cutoff, err := cutoffBefore(ctx, s.conn, months)

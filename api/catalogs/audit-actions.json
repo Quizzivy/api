@@ -96,6 +96,11 @@
       "en": "Graded an attempt"
     },
     {
+      "key": "attempt.late_answers_accepted",
+      "vi": "Đã tính các câu trả lời đến muộn",
+      "en": "Accepted late answers"
+    },
+    {
       "key": "attempt.reset",
       "vi": "Đã đặt lại lượt làm bài",
       "en": "Reset an attempt"

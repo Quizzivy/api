@@ -1,8 +1,12 @@
 package email
 
 import (
+	"fmt"
+	"math"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -11,18 +15,32 @@ import (
 // and each is Prepared: its outbox row holds ids, and the template's Preparer
 // reads what the message says, and whether it is still worth sending, when
 // the dispatcher is about to send it. No params type here carries a message
-// body, a join code, a password or a score.
+// body, a join code or a password, and ResultChangedParams alone a score.
 const (
 	AttemptFlagged      Template = "attempt_flagged"
 	AssignmentExtended  Template = "assignment_extended"
+	AssignmentOpened    Template = "assignment_opened"
 	AssignmentDueSoon   Template = "assignment_due_soon"
 	AssignmentClosing   Template = "assignment_closing"
 	ResultReady         Template = "result_ready"
 	ContentShared       Template = "content_shared"
 	ClassTeacherChanged Template = "class_teacher_changed"
+	SessionChanged      Template = "session_changed"
 	SubmissionsDigest   Template = "submissions_digest"
 	MessageReceived     Template = "message_received"
 	WeeklySummary       Template = "weekly_summary"
+	// What a teacher does to one student's work, or time to a test they did not
+	// hand in (T-V11.14).
+	AssignmentRescheduled Template = "assignment_rescheduled"
+	AssignmentReopened    Template = "assignment_reopened"
+	AssignmentDeleted     Template = "assignment_deleted"
+	AssignmentMissed      Template = "assignment_missed"
+	AttemptExtended       Template = "attempt_extended"
+	AttemptReset          Template = "attempt_reset"
+	AttemptVoided         Template = "attempt_voided"
+	ResultChanged         Template = "result_changed"
+	// SessionChangedByColleague is SessionChanged for the class's own teacher.
+	SessionChangedByColleague Template = "session_changed_by_colleague"
 	// The AI assistant's three (T-R7.23), which no switch governs.
 	AIAllowanceWarning     Template = "ai_allowance_warning"
 	AICreditRequest        Template = "ai_credit_request"
@@ -65,9 +83,128 @@ type AttemptFlaggedParams struct {
 }
 
 // AssignmentExtendedParams tell a student that a teacher moved their close.
-// The outbox holds AssignmentID; FullName, Title and ClosesAt, the student's
-// own close, are read when it is sent.
+// The outbox holds AssignmentID; FullName, Title, TeacherName and ClosesAt, the
+// student's own close, are read when it is sent.
 type AssignmentExtendedParams struct {
+	AssignmentID string    `json:"assignmentId"`
+	FullName     string    `json:"fullName,omitempty"`
+	Title        string    `json:"title,omitempty"`
+	TeacherName  string    `json:"teacherName,omitempty"`
+	ClosesAt     time.Time `json:"closesAt,omitzero"`
+}
+
+// AssignmentRescheduledParams tell a student that a teacher moved the window of
+// an assignment. The outbox holds AssignmentID; FullName, Title, TeacherName,
+// OpensAt, zero once it has opened, and ClosesAt, the student's own close, are
+// read when it is sent.
+type AssignmentRescheduledParams struct {
+	AssignmentID string    `json:"assignmentId"`
+	FullName     string    `json:"fullName,omitempty"`
+	Title        string    `json:"title,omitempty"`
+	TeacherName  string    `json:"teacherName,omitempty"`
+	OpensAt      time.Time `json:"opensAt,omitzero"`
+	ClosesAt     time.Time `json:"closesAt,omitzero"`
+}
+
+// AssignmentReopenedParams tell a student that a teacher opened a closed
+// assignment again. The outbox holds AssignmentID; the rest is read when it is
+// sent, as for AssignmentExtendedParams.
+type AssignmentReopenedParams struct {
+	AssignmentID string    `json:"assignmentId"`
+	FullName     string    `json:"fullName,omitempty"`
+	Title        string    `json:"title,omitempty"`
+	TeacherName  string    `json:"teacherName,omitempty"`
+	ClosesAt     time.Time `json:"closesAt,omitzero"`
+}
+
+// AssignmentDeletedParams tell a student that a teacher deleted an assignment
+// that had opened to them. The outbox holds AssignmentID, which names nothing
+// any more; FullName, Title and TeacherName are read from the student's own
+// notification when it is sent.
+type AssignmentDeletedParams struct {
+	AssignmentID string `json:"assignmentId"`
+	FullName     string `json:"fullName,omitempty"`
+	Title        string `json:"title,omitempty"`
+	TeacherName  string `json:"teacherName,omitempty"`
+}
+
+// AssignmentMissedParams tell a student, the morning after, that a test closed
+// without a paper of theirs. The outbox holds AssignmentID; FullName, Title,
+// TeacherName, whose assignment it is, and ClosesAt, when it closed for the
+// student, are read when it is sent.
+type AssignmentMissedParams struct {
+	AssignmentID string    `json:"assignmentId"`
+	FullName     string    `json:"fullName,omitempty"`
+	Title        string    `json:"title,omitempty"`
+	TeacherName  string    `json:"teacherName,omitempty"`
+	ClosesAt     time.Time `json:"closesAt,omitzero"`
+}
+
+// AttemptExtendedParams tell a student that a teacher gave the attempt they are
+// taking more time. The outbox holds AttemptID and Minutes; AssignmentID, whose
+// page it links to, FullName, Title, TeacherName and Deadline are read when it
+// is sent.
+type AttemptExtendedParams struct {
+	AttemptID    string    `json:"attemptId"`
+	Minutes      int       `json:"minutes"`
+	AssignmentID string    `json:"assignmentId,omitempty"`
+	FullName     string    `json:"fullName,omitempty"`
+	Title        string    `json:"title,omitempty"`
+	TeacherName  string    `json:"teacherName,omitempty"`
+	Deadline     time.Time `json:"deadline,omitzero"`
+}
+
+// AttemptResetParams tell a student that they may take a test again. The outbox
+// holds AttemptID, the attempt that no longer counts; the rest is read when it
+// is sent, ClosesAt being the student's own close.
+type AttemptResetParams struct {
+	AttemptID    string    `json:"attemptId"`
+	AssignmentID string    `json:"assignmentId,omitempty"`
+	FullName     string    `json:"fullName,omitempty"`
+	Title        string    `json:"title,omitempty"`
+	TeacherName  string    `json:"teacherName,omitempty"`
+	ClosesAt     time.Time `json:"closesAt,omitzero"`
+}
+
+// AttemptVoidedParams tell a student that an attempt of theirs no longer
+// counts. The outbox holds AttemptID; the rest is read when it is sent. It does
+// not carry the teacher's reason.
+type AttemptVoidedParams struct {
+	AttemptID    string `json:"attemptId"`
+	AssignmentID string `json:"assignmentId,omitempty"`
+	FullName     string `json:"fullName,omitempty"`
+	Title        string `json:"title,omitempty"`
+	TeacherName  string `json:"teacherName,omitempty"`
+}
+
+// ResultChangedParams tell a student that a teacher changed a mark they had
+// been shown. The outbox holds AttemptID; FullName, Title, TeacherName, the
+// mark before, the mark now and the most the paper can earn are read when it is
+// sent, while the review policy shows them the score.
+type ResultChangedParams struct {
+	AttemptID     string `json:"attemptId"`
+	FullName      string `json:"fullName,omitempty"`
+	Title         string `json:"title,omitempty"`
+	TeacherName   string `json:"teacherName,omitempty"`
+	PreviousScore Points `json:"previousScore,omitempty"`
+	Score         Points `json:"score,omitempty"`
+	MaxScore      Points `json:"maxScore,omitempty"`
+}
+
+// Points is a mark, which an email writes as the app does: with no zeros past
+// the ones it needs, and at most two decimals.
+type Points float64
+
+// With writes p with point between its whole and its decimals: "," in
+// Vietnamese, "." in English.
+func (p Points) With(point string) string {
+	return strings.Replace(strconv.FormatFloat(math.Round(float64(p)*100)/100, 'f', -1, 64), ".", point, 1)
+}
+
+// AssignmentOpenedParams tell a student that an assignment they were given is
+// open. The outbox holds AssignmentID; FullName, Title and ClosesAt, the
+// student's own close, are read when it is sent.
+type AssignmentOpenedParams struct {
 	AssignmentID string    `json:"assignmentId"`
 	FullName     string    `json:"fullName,omitempty"`
 	Title        string    `json:"title,omitempty"`
@@ -76,14 +213,16 @@ type AssignmentExtendedParams struct {
 
 // AssignmentDueSoonParams remind a student, LeadDay or LeadHour before their
 // close, of an assignment they have not handed in. The outbox holds
-// AssignmentID and Lead; FullName, Title and ClosesAt are read when it is
-// sent.
+// AssignmentID and Lead; FullName, Title, ClosesAt and HoursLeft, the time
+// left to the nearest hour, are read when it is sent: the email tells
+// HoursLeft, since the daily limit can hold it past its lead.
 type AssignmentDueSoonParams struct {
 	AssignmentID string    `json:"assignmentId"`
 	Lead         string    `json:"lead"`
 	FullName     string    `json:"fullName,omitempty"`
 	Title        string    `json:"title,omitempty"`
 	ClosesAt     time.Time `json:"closesAt,omitzero"`
+	HoursLeft    int       `json:"hoursLeft,omitempty"`
 }
 
 // AssignmentClosingParams warn a teacher that an assignment closes within the
@@ -95,6 +234,40 @@ type AssignmentClosingParams struct {
 	Title        string    `json:"title,omitempty"`
 	ClosesAt     time.Time `json:"closesAt,omitzero"`
 	NotSubmitted int       `json:"notSubmitted,omitempty"`
+}
+
+func (p AssignmentOpenedParams) readBy(time.Time) time.Time { return p.ClosesAt }
+
+func (p AssignmentDueSoonParams) readBy(time.Time) time.Time { return p.ClosesAt }
+
+func (p AssignmentExtendedParams) readBy(time.Time) time.Time { return p.ClosesAt }
+
+func (p AssignmentReopenedParams) readBy(time.Time) time.Time { return p.ClosesAt }
+
+func (p AttemptExtendedParams) readBy(time.Time) time.Time { return p.Deadline }
+
+func (p AttemptResetParams) readBy(time.Time) time.Time { return p.ClosesAt }
+
+func (p AssignmentRescheduledParams) readBy(time.Time) time.Time {
+	if p.OpensAt.IsZero() {
+		return p.ClosesAt
+	}
+	return p.OpensAt
+}
+
+// readBy is the earliest time still to come that a change names, the one a
+// session had among them: a student who reads of it later has gone to a class
+// that is not there, or missed one.
+func (p SessionChangedParams) readBy(now time.Time) time.Time {
+	var first time.Time
+	for _, change := range p.Changes {
+		for _, at := range []time.Time{change.StartsAt, change.PreviousStartsAt} {
+			if at.After(now) && (first.IsZero() || at.Before(first)) {
+				first = at
+			}
+		}
+	}
+	return first
 }
 
 // ResultReadyParams tell a student that their result can be seen. The outbox
@@ -131,6 +304,64 @@ type ClassTeacherChangedParams struct {
 	FullName    string `json:"fullName,omitempty"`
 	ClassName   string `json:"className,omitempty"`
 	TeacherName string `json:"teacherName,omitempty"`
+}
+
+// SessionNotice is what an email says of the changes to one class's sessions
+// (T-V11.4): the class, who made them, how many there are and the first of them,
+// by when each session meets, and Day, the date of the first in the recipient's
+// own zone as 00:00 UTC, whose week the link opens. The times are written in the
+// centre's zone, as in every email: a weekly session keeps its time there. All
+// of it is read when the email is sent, so that it tells how the sessions then
+// stand.
+type SessionNotice struct {
+	FullName    string        `json:"fullName,omitempty"`
+	ClassName   string        `json:"className,omitempty"`
+	TeacherName string        `json:"teacherName,omitempty"`
+	Count       int           `json:"count,omitempty"`
+	Changes     []SessionLine `json:"changes,omitempty"`
+	Day         time.Time     `json:"day,omitzero"`
+}
+
+// More is how many changes the email leaves out.
+func (n SessionNotice) More() int { return n.Count - len(n.Changes) }
+
+// Others counts the changes past the first one, which is all a digest says.
+func (n SessionNotice) Others() int { return n.Count - 1 }
+
+// SessionLine is one change, in the words of the contract's SessionChange.
+type SessionLine struct {
+	Change           string     `json:"change"`
+	StartsAt         time.Time  `json:"startsAt"`
+	DurationMinutes  int        `json:"durationMinutes"`
+	Room             *string    `json:"room,omitempty"`
+	PreviousStartsAt time.Time  `json:"previousStartsAt,omitzero"`
+	PreviousRoom     *string    `json:"previousRoom,omitempty"`
+	Fields           []string   `json:"fields,omitempty"`
+	LastDate         *time.Time `json:"lastDate,omitempty"`
+	Note             *string    `json:"note,omitempty"`
+}
+
+// In is l with its times in zone, for a template that names their weekday.
+func (l SessionLine) In(zone *time.Location) SessionLine {
+	l.StartsAt, l.PreviousStartsAt = l.StartsAt.In(zone), l.PreviousStartsAt.In(zone)
+	return l
+}
+
+// Altered reports whether an edit altered field, as the contract names it.
+func (l SessionLine) Altered(field string) bool { return slices.Contains(l.Fields, field) }
+
+// SessionChangedParams tell a student that a teacher cancelled, moved, added or
+// restored sessions of their class. The outbox holds NoticeID.
+type SessionChangedParams struct {
+	NoticeID string `json:"noticeId"`
+	SessionNotice
+}
+
+// SessionChangedByColleagueParams tell a class's teacher that somebody else
+// changed its sessions. The outbox holds NoticeID.
+type SessionChangedByColleagueParams struct {
+	NoticeID string `json:"noticeId"`
+	SessionNotice
 }
 
 // SubmissionsDigestParams tell a teacher how many papers were handed in on an
@@ -263,6 +494,24 @@ func (AttemptFlaggedParams) Template() Template { return AttemptFlagged }
 
 func (AssignmentExtendedParams) Template() Template { return AssignmentExtended }
 
+func (AssignmentOpenedParams) Template() Template { return AssignmentOpened }
+
+func (AssignmentRescheduledParams) Template() Template { return AssignmentRescheduled }
+
+func (AssignmentReopenedParams) Template() Template { return AssignmentReopened }
+
+func (AssignmentDeletedParams) Template() Template { return AssignmentDeleted }
+
+func (AssignmentMissedParams) Template() Template { return AssignmentMissed }
+
+func (AttemptExtendedParams) Template() Template { return AttemptExtended }
+
+func (AttemptResetParams) Template() Template { return AttemptReset }
+
+func (AttemptVoidedParams) Template() Template { return AttemptVoided }
+
+func (ResultChangedParams) Template() Template { return ResultChanged }
+
 func (AssignmentDueSoonParams) Template() Template { return AssignmentDueSoon }
 
 func (AssignmentClosingParams) Template() Template { return AssignmentClosing }
@@ -272,6 +521,10 @@ func (ResultReadyParams) Template() Template { return ResultReady }
 func (ContentSharedParams) Template() Template { return ContentShared }
 
 func (ClassTeacherChangedParams) Template() Template { return ClassTeacherChanged }
+
+func (SessionChangedParams) Template() Template { return SessionChanged }
+
+func (SessionChangedByColleagueParams) Template() Template { return SessionChangedByColleague }
 
 func (SubmissionsDigestParams) Template() Template { return SubmissionsDigest }
 
@@ -302,6 +555,12 @@ func idPath(prefix string, id func(Params) string) func(string, Params, string) 
 	}
 }
 
+func resultLink(id func(Params) string) func(string, Params, string) string {
+	return func(appURL string, p Params, _ string) string {
+		return appURL + "/attempts/" + url.PathEscape(id(p)) + "/result"
+	}
+}
+
 func messageLink(appURL string, p Params, _ string) string {
 	m := p.(MessageReceivedParams)
 	switch {
@@ -324,6 +583,15 @@ func teacherChangedLink(appURL string, p Params, _ string) string {
 	return appURL + "/teacher/classes/" + url.PathEscape(c.ClassID)
 }
 
+func weekLink(appURL string, p Params, _ string) string {
+	return appURL + "/week?start=" + p.(SessionChangedParams).Day.Format(time.DateOnly)
+}
+
+func calendarLink(appURL string, p Params, _ string) string {
+	year, week := p.(SessionChangedByColleagueParams).Day.ISOWeek()
+	return appURL + fmt.Sprintf("/teacher/calendar?week=%04d-W%02d", year, week)
+}
+
 func fixedLink(path string) func(string, Params, string) string {
 	return func(appURL string, _ Params, _ string) string { return appURL + path }
 }
@@ -333,18 +601,37 @@ var noticeDefinitions = map[Template]definition{
 		link: idPath("/teacher/attempts/", func(p Params) string { return p.(AttemptFlaggedParams).AttemptID })},
 	AssignmentExtended: {prepared: true, event: "assignment.extended", decode: decoder[AssignmentExtendedParams](),
 		link: idPath("/assignments/", func(p Params) string { return p.(AssignmentExtendedParams).AssignmentID })},
+	AssignmentOpened: {prepared: true, event: "assignment.opened", decode: decoder[AssignmentOpenedParams](),
+		link: idPath("/assignments/", func(p Params) string { return p.(AssignmentOpenedParams).AssignmentID })},
 	AssignmentDueSoon: {prepared: true, event: "assignment.due_soon", decode: decoder[AssignmentDueSoonParams](),
 		link: idPath("/assignments/", func(p Params) string { return p.(AssignmentDueSoonParams).AssignmentID })},
 	AssignmentClosing: {staff: true, prepared: true, event: "assignment.closing", decode: decoder[AssignmentClosingParams](),
 		link: idPath("/teacher/assignments/", func(p Params) string { return p.(AssignmentClosingParams).AssignmentID })},
+	AssignmentRescheduled: {prepared: true, event: "assignment.rescheduled", decode: decoder[AssignmentRescheduledParams](),
+		link: idPath("/assignments/", func(p Params) string { return p.(AssignmentRescheduledParams).AssignmentID })},
+	AssignmentReopened: {prepared: true, event: "assignment.reopened", decode: decoder[AssignmentReopenedParams](),
+		link: idPath("/assignments/", func(p Params) string { return p.(AssignmentReopenedParams).AssignmentID })},
+	AssignmentDeleted: {prepared: true, event: "assignment.deleted", decode: decoder[AssignmentDeletedParams](), link: fixedLink("/")},
+	AssignmentMissed: {prepared: true, event: "assignment.missed", decode: decoder[AssignmentMissedParams](),
+		link: idPath("/assignments/", func(p Params) string { return p.(AssignmentMissedParams).AssignmentID })},
+	AttemptExtended: {prepared: true, event: "attempt.extended", decode: decoder[AttemptExtendedParams](),
+		link: idPath("/assignments/", func(p Params) string { return p.(AttemptExtendedParams).AssignmentID })},
+	AttemptReset: {prepared: true, event: "attempt.reset", decode: decoder[AttemptResetParams](),
+		link: idPath("/assignments/", func(p Params) string { return p.(AttemptResetParams).AssignmentID })},
+	AttemptVoided: {prepared: true, event: "attempt.voided", decode: decoder[AttemptVoidedParams](),
+		link: idPath("/assignments/", func(p Params) string { return p.(AttemptVoidedParams).AssignmentID })},
+	ResultChanged: {prepared: true, event: "result.changed", decode: decoder[ResultChangedParams](),
+		link: resultLink(func(p Params) string { return p.(ResultChangedParams).AttemptID })},
+	StudentDigest: {prepared: true, decode: decoder[StudentDigestParams](), link: fixedLink("/")},
 	ResultReady: {prepared: true, event: "result.ready", decode: decoder[ResultReadyParams](),
-		link: func(appURL string, p Params, _ string) string {
-			return appURL + "/attempts/" + url.PathEscape(p.(ResultReadyParams).AttemptID) + "/result"
-		}},
+		link: resultLink(func(p Params) string { return p.(ResultReadyParams).AttemptID })},
 	ContentShared: {staff: true, prepared: true, event: "content.shared", decode: decoder[ContentSharedParams](),
 		link: fixedLink("/teacher/shared-with-me")},
 	ClassTeacherChanged: {staff: true, prepared: true, event: "class.teacher_changed", decode: decoder[ClassTeacherChangedParams](),
 		link: teacherChangedLink},
+	SessionChanged: {prepared: true, event: "session.changed", decode: decoder[SessionChangedParams](), link: weekLink},
+	SessionChangedByColleague: {staff: true, prepared: true, event: "session.changed_by_colleague", decode: decoder[SessionChangedByColleagueParams](),
+		link: calendarLink},
 	SubmissionsDigest: {staff: true, prepared: true, event: "attempt.submitted", decode: decoder[SubmissionsDigestParams](),
 		link: idPath("/teacher/assignments/", func(p Params) string { return p.(SubmissionsDigestParams).AssignmentID })},
 	MessageReceived: {prepared: true, event: "message.received", decode: decoder[MessageReceivedParams](), link: messageLink},
@@ -361,9 +648,11 @@ var noticeDefinitions = map[Template]definition{
 // noticeTemplates lists the notification emails in the order Templates
 // answers them.
 var noticeTemplates = []Template{
-	AttemptFlagged, AssignmentExtended, AssignmentDueSoon, AssignmentClosing, ResultReady,
-	ContentShared, ClassTeacherChanged, SubmissionsDigest, MessageReceived, WeeklySummary,
+	AttemptFlagged, AssignmentExtended, AssignmentOpened, AssignmentDueSoon, AssignmentClosing, ResultReady,
+	ContentShared, ClassTeacherChanged, SessionChanged, SessionChangedByColleague, SubmissionsDigest, MessageReceived, WeeklySummary,
 	AIAllowanceWarning, AICreditRequest, AICreditRequestDecided,
+	AssignmentRescheduled, AssignmentReopened, AssignmentDeleted, AssignmentMissed, AttemptExtended, AttemptReset, AttemptVoided, ResultChanged,
+	StudentDigest,
 }
 
 // Prepared reports whether t's outbox rows hold ids alone, so that a
@@ -372,15 +661,18 @@ var noticeTemplates = []Template{
 func Prepared(t Template) bool { return definitions[t].prepared }
 
 // Event is the name NOTIFY_EMAIL_EVENTS turns t's email off by, and empty for
-// a template no such name governs (R5's account and export mail).
+// a template no such name governs: R5's account and export mail, and a
+// student's digest, whose lines each have their own.
 func Event(t Template) string { return definitions[t].event }
 
 // NotifyEvents lists the names NOTIFY_EMAIL_EVENTS takes, one per
-// notification email, in Templates' order.
+// notification email but the student's digest, in Templates' order.
 func NotifyEvents() []string {
-	out := make([]string, len(noticeTemplates))
-	for i, t := range noticeTemplates {
-		out[i] = definitions[t].event
+	out := make([]string, 0, len(noticeTemplates))
+	for _, t := range noticeTemplates {
+		if event := definitions[t].event; event != "" {
+			out = append(out, event)
+		}
 	}
 	return out
 }

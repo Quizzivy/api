@@ -4,6 +4,7 @@
 package application
 
 import (
+	"log/slog"
 	"time"
 
 	"quizzivy/internal/modules/courses/application/command"
@@ -56,6 +57,7 @@ type Queries struct {
 	StudentCourse  cqrs.QueryHandler[query.StudentCourse, query.CourseOpen]
 	StudentLesson  cqrs.QueryHandler[query.StudentLesson, domain.StudentLesson]
 	LessonList     cqrs.QueryHandler[query.LessonList, string]
+	OpenedToday    cqrs.QueryHandler[query.OpenedToday, query.Opened]
 	AssetReach     cqrs.QueryHandler[query.AssetReach, bool]
 
 	CourseClasses  cqrs.QueryHandler[query.CourseClasses, []domain.ClassProgress]
@@ -99,6 +101,7 @@ func New(repo domain.Repository, files ports.Files) *Application {
 			StudentCourse:  query.StudentCourseHandler{Service: service},
 			StudentLesson:  query.StudentLessonHandler{Service: service},
 			LessonList:     query.LessonListHandler{Service: service},
+			OpenedToday:    query.OpenedTodayHandler{Service: service},
 			AssetReach:     query.AssetReachHandler{Service: service},
 
 			CourseClasses:  query.CourseClassesHandler{Service: service},
@@ -112,6 +115,14 @@ func New(repo domain.Repository, files ports.Files) *Application {
 // WithSittings shows a student how far they are with a test lesson's test.
 func (a *Application) WithSittings(sittings ports.Sittings) *Application {
 	a.service.Sittings = sittings
+	return a
+}
+
+// WithNotifier supplies the notifier that tells students their class got a
+// course, and the logger a failed notification is written to. Without one
+// nobody is told.
+func (a *Application) WithNotifier(notifier ports.Notifier, logger *slog.Logger) *Application {
+	a.service.Notifier, a.service.Logger = notifier, logger
 	return a
 }
 

@@ -7,6 +7,8 @@ import (
 	"quizzivy/internal/shared/content"
 )
 
+// Extend gives a student Minutes more on a live attempt and tells them, without
+// Reason.
 type Extend struct {
 	Request   domain.Request
 	AttemptID string
@@ -19,5 +21,10 @@ type ExtendHandler struct {
 }
 
 func (s ExtendHandler) Handle(ctx context.Context, cmd Extend) (domain.Attempt, error) {
-	return s.Store.Extend(ctx, cmd.Request, cmd.AttemptID, cmd.Minutes, content.NFC(cmd.Reason), s.Now())
+	attempt, err := s.Store.Extend(ctx, cmd.Request, cmd.AttemptID, cmd.Minutes, content.NFC(cmd.Reason), s.Now())
+	if err != nil {
+		return attempt, err
+	}
+	s.Announcer.TellStudent(ctx, attempt.ID, cmd.Request.ActorID, support.MoreTime(cmd.Minutes))
+	return attempt, nil
 }

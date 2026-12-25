@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"quizzivy/internal/modules/notifications/application/command"
+	"quizzivy/internal/modules/notifications/application/ports"
 	"quizzivy/internal/modules/notifications/domain"
 )
 
@@ -148,12 +149,19 @@ func TestNothingDueWritesNothing(t *testing.T) {
 }
 
 type waiting struct {
-	due int
-	err error
+	due   int
+	units *domain.OpenedUnits
+	err   error
 }
 
-func (w *waiting) Waiting(context.Context, string, time.Time) (time.Time, int, error) {
-	return time.Date(2026, 10, 10, 0, 0, 0, 0, time.UTC), w.due, w.err
+const course = "018f5a00-0000-7000-8000-00000000c001"
+
+func (w *waiting) Waiting(context.Context, string, time.Time) (ports.Evening, error) {
+	evening := ports.Evening{Day: time.Date(2026, 10, 10, 0, 0, 0, 0, time.UTC), Due: w.due, Units: w.units}
+	if w.units != nil {
+		evening.CourseID = course
+	}
+	return evening, w.err
 }
 
 func TestAStudentWithFlashcardsWaitingIsRemindedOncePerDay(t *testing.T) {
@@ -180,6 +188,29 @@ func TestAStudentWithFlashcardsWaitingIsRemindedOncePerDay(t *testing.T) {
 	none := only(t, "Due")
 	if written, err := over(none).WithPractice(&waiting{}).Commands.MaterialiseDue.Handle(context.Background(), command.MaterialiseDue{UserID: reader, Now: morning}); err != nil || written != 0 {
 		t.Errorf("with nothing waiting it wrote %d, %v", written, err)
+	}
+}
+
+func TestTheEveningsReminderNamesTheUnitsThatOpened(t *testing.T) {
+	units := &domain.OpenedUnits{Count: 2, Name: "Chương 3"}
+	for name, c := range map[string]struct {
+		due    int
+		target domain.Target
+	}{
+		"with flashcards due": {due: 4, target: domain.Target{Route: domain.RouteFlashcards}},
+		"alone":               {target: domain.Target{Route: domain.RouteCourse, CourseID: course}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := only(t, "Due", "InsertAbsent")
+			app := over(store).WithPractice(&waiting{due: c.due, units: units})
+			if written, err := app.Commands.MaterialiseDue.Handle(context.Background(), command.MaterialiseDue{UserID: reader, Now: morning}); err != nil || written != 1 {
+				t.Fatalf("wrote %d, %v; want one reminder", written, err)
+			}
+			got := store.inserted[0]
+			if got.Kind != domain.PracticeReminder || got.Params != (domain.Practice{Count: c.due, Units: units}) || *got.Target != c.target {
+				t.Errorf("the reminder is %+v to %+v", got, *got.Target)
+			}
+		})
 	}
 }
 

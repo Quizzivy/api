@@ -116,6 +116,11 @@ func (m *Mail) write(ctx context.Context, tx pgx.Tx, e domain.Email, msg email.M
 			return false, err
 		}
 	}
+	if e.Again {
+		if free, err := again(ctx, tx, &msg); err != nil || !free {
+			return false, err
+		}
+	}
 	id, wrote, err := m.outbox.Enqueue(ctx, tx, msg)
 	if err != nil || wrote || e.Template != domain.EmailSubmissionsDigest {
 		return wrote, err
@@ -138,12 +143,18 @@ func paramsOf(e domain.Email) (email.Params, error) {
 		return email.ContentSharedParams{Kind: ids.ContentKind, ResourceID: ids.ResourceID}, nil
 	case domain.EmailClassTeacherChanged:
 		return email.ClassTeacherChangedParams{ClassID: ids.ClassID, Previous: ids.Previous}, nil
+	case domain.EmailSessionChanged:
+		return email.SessionChangedParams{NoticeID: ids.NoticeID}, nil
+	case domain.EmailSessionByColleague:
+		return email.SessionChangedByColleagueParams{NoticeID: ids.NoticeID}, nil
 	case domain.EmailSubmissionsDigest:
 		return email.SubmissionsDigestParams{AssignmentID: ids.AssignmentID, From: ids.From, AttemptIDs: []string{ids.AttemptID}}, nil
 	case domain.EmailMessageReceived:
 		return email.MessageReceivedParams{
 			ConversationID: ids.ConversationID, StudentID: ids.StudentID, ColleagueID: ids.ColleagueID, TeacherID: ids.TeacherID, ClassID: ids.ClassID,
 		}, nil
+	case domain.EmailAssignmentOpened:
+		return email.AssignmentOpenedParams{AssignmentID: ids.AssignmentID}, nil
 	case domain.EmailAssignmentDueSoon:
 		return email.AssignmentDueSoonParams{AssignmentID: ids.AssignmentID, Lead: string(ids.Lead)}, nil
 	case domain.EmailAssignmentClosing:
@@ -154,6 +165,22 @@ func paramsOf(e domain.Email) (email.Params, error) {
 		return email.AICreditRequestParams{RequestID: ids.RequestID}, nil
 	case domain.EmailAICreditRequestDecided:
 		return email.AICreditRequestDecidedParams{RequestID: ids.RequestID}, nil
+	case domain.EmailAssignmentRescheduled:
+		return email.AssignmentRescheduledParams{AssignmentID: ids.AssignmentID}, nil
+	case domain.EmailAssignmentReopened:
+		return email.AssignmentReopenedParams{AssignmentID: ids.AssignmentID}, nil
+	case domain.EmailAssignmentDeleted:
+		return email.AssignmentDeletedParams{AssignmentID: ids.AssignmentID}, nil
+	case domain.EmailAssignmentMissed:
+		return email.AssignmentMissedParams{AssignmentID: ids.AssignmentID}, nil
+	case domain.EmailAttemptExtended:
+		return email.AttemptExtendedParams{AttemptID: ids.AttemptID, Minutes: ids.Minutes}, nil
+	case domain.EmailAttemptReset:
+		return email.AttemptResetParams{AttemptID: ids.AttemptID}, nil
+	case domain.EmailAttemptVoided:
+		return email.AttemptVoidedParams{AttemptID: ids.AttemptID}, nil
+	case domain.EmailResultChanged:
+		return email.ResultChangedParams{AttemptID: ids.AttemptID}, nil
 	case domain.EmailWeeklySummary:
 		if s := e.Summary; s != nil {
 			out := email.WeeklySummaryParams{WeekOf: s.Week.Monday(), Count: s.Count, ToGrade: s.ToGrade, Flagged: s.Flagged, ClassNames: s.ClassNames}
@@ -234,6 +261,43 @@ func spaced(ctx context.Context, tx pgx.Tx, userID, thread string, msg *email.Ma
 	return true, nil
 }
 
+// again reads the last email written under msg's key to its reader, waiting for
+// a dispatcher that holds it, and answers false while that one waits: it says
+// how things stand when it is sent. One held for the next morning's digest falls
+// due with msg instead, since what changed may not wait until then. Otherwise it
+// keys msg by that email.
+func again(ctx context.Context, tx pgx.Tx, msg *email.Mail) (bool, error) {
+	var last string
+	var waiting, digest bool
+	err := tx.QueryRow(ctx, `
+		SELECT o.id::text, o.sent_at IS NULL AND o.failed_at IS NULL, o.held_by IS NOT DISTINCT FROM 'digest'
+		  FROM app.email_outbox o
+		 WHERE o.to_user_id = $1::uuid AND o.template = $2 AND (o.dedupe_key = $3 OR starts_with(o.dedupe_key, $3 || ':'))
+		 ORDER BY o.created_at DESC, o.id DESC
+		 LIMIT 1
+		   FOR UPDATE`, msg.ToUserID, string(msg.Params.Template()), msg.DedupeKey).Scan(&last, &waiting, &digest)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return true, nil
+	case err != nil:
+		return false, fmt.Errorf("notifications: the last email about a change: %w", err)
+	case waiting && digest:
+		due := &msg.DeliverAfter
+		if due.IsZero() {
+			due = nil
+		}
+		if _, err := tx.Exec(ctx, `UPDATE app.email_outbox SET held_by = NULL, deliver_after = coalesce($2::timestamptz, now()) WHERE id = $1::uuid`,
+			last, due); err != nil {
+			return false, fmt.Errorf("notifications: tell a change before the digest: %w", err)
+		}
+		return false, nil
+	case waiting:
+		return false, nil
+	}
+	msg.DedupeKey += ":" + last
+	return true, nil
+}
+
 // one runs a read that fills one email and answers false, not an error, when
 // it finds no row.
 func one(err error, what string) (bool, error) {
@@ -273,16 +337,33 @@ var ownClose = `
 	   AND $1::uuid IN ` + visibility.Roster("a.id") + `
 	   AND ` + schedule.CloseOf("o") + ` > $3::timestamptz`
 
-// Extended reads the test's title and userID's own close, while the
-// assignment is published, addressed to them and still open.
+// Extended reads the test's title, userID's own close and who moved it, while
+// the assignment is published, addressed to them and still open.
 func (m *Mail) Extended(ctx context.Context, userID string, p email.AssignmentExtendedParams, now time.Time) (email.AssignmentExtendedParams, bool, error) {
-	ok, err := one(m.QueryRow(ctx, ownClose, userID, p.AssignmentID, now).Scan(&p.Title, &p.ClosesAt), "extension")
+	w, ok, err := m.window(ctx, userID, p.AssignmentID, domain.ExtendedKey(p.AssignmentID), now, "extension")
+	p.Title, p.ClosesAt, p.TeacherName = w.title, w.closes, w.teacher
+	return p, ok, err
+}
+
+// Opened reads the test's title and userID's own close, while the assignment is
+// open to them and they have not begun it: a window moved to a later start
+// while the email waited drops it.
+func (m *Mail) Opened(ctx context.Context, userID string, p email.AssignmentOpenedParams, now time.Time) (email.AssignmentOpenedParams, bool, error) {
+	ok, err := one(m.QueryRow(ctx, ownClose+`
+	   AND greatest(a.opens_at, a.published_at) <= $3::timestamptz
+	   AND NOT EXISTS (SELECT 1 FROM app.attempts at
+	                    WHERE at.assignment_id = a.id AND at.student_id = $1::uuid AND at.status <> 'voided')`,
+		userID, p.AssignmentID, now).Scan(&p.Title, &p.ClosesAt), "opening")
 	return p, ok, err
 }
 
 // DueSoon reads the test's title and userID's own close, while the
-// assignment is still open to them, not handed in and has an attempt left:
-// T-R4.10b's rule, which drops a reminder that went stale while it waited.
+// assignment is still open to them, not handed in and has an attempt left
+// (T-R4.10b's rule), and while the reminder still has its place: a day's
+// reminder that waited until the hour's is due, and one whose close has since
+// moved further away than its lead, are dropped. HoursLeft is the time that is
+// left now, which a reminder held back by the daily limit tells instead of its
+// lead.
 func (m *Mail) DueSoon(ctx context.Context, userID string, p email.AssignmentDueSoonParams, now time.Time) (email.AssignmentDueSoonParams, bool, error) {
 	ok, err := one(m.QueryRow(ctx, ownClose+`
 	   AND NOT EXISTS (SELECT 1 FROM app.attempts at
@@ -293,12 +374,27 @@ func (m *Mail) DueSoon(ctx context.Context, userID string, p email.AssignmentDue
 	         WHERE at.assignment_id = a.id AND at.student_id = $1::uuid AND at.status <> 'voided')
 	       < a.max_attempts + coalesce(o.extra_attempts, 0)`,
 		userID, p.AssignmentID, now).Scan(&p.Title, &p.ClosesAt), "reminder")
-	return p, ok, err
+	if !ok || err != nil {
+		return p, false, err
+	}
+	left, lead := p.ClosesAt.Sub(now), time.Hour
+	if p.Lead == email.LeadDay {
+		if lead = 24 * time.Hour; left <= time.Hour {
+			return p, false, nil
+		}
+	}
+	p.HoursLeft = int((left + 30*time.Minute) / time.Hour)
+	return p, left <= lead+clockSlack, nil
 }
 
+// clockSlack is how far the clock of the process that sends an email may be
+// behind the one that wrote it.
+const clockSlack = time.Minute
+
 // Closing reads the test's title, the assignment's close and how many of the
-// students userID reaches have not handed in, while it is still open and at
-// least one has not.
+// students userID reaches have not handed in, while it closes within the hour
+// and at least one has not: a close moved later while the email waited drops
+// it.
 func (m *Mail) Closing(ctx context.Context, userID string, p email.AssignmentClosingParams, now time.Time) (email.AssignmentClosingParams, bool, error) {
 	ok, err := one(m.QueryRow(ctx, `
 		SELECT t.title, `+schedule.CloseOf("")+`, waiting.n::int
@@ -314,8 +410,8 @@ func (m *Mail) Closing(ctx context.Context, userID string, p email.AssignmentClo
 		          AND NOT EXISTS (SELECT 1 FROM app.attempts at
 		                           WHERE at.assignment_id = a.id AND at.student_id = s.id AND `+handedIn+`)) waiting
 		 WHERE a.id = $3::uuid AND a.published_at IS NOT NULL AND a.id IN `+visibility.AssignmentIDs(1)+`
-		   AND `+schedule.CloseOf("")+` > $2::timestamptz AND waiting.n > 0`,
-		userID, now, p.AssignmentID, false).Scan(&p.Title, &p.ClosesAt, &p.NotSubmitted), "closing")
+		   AND `+schedule.CloseOf("")+` > $2::timestamptz AND `+schedule.CloseOf("")+` <= $5::timestamptz AND waiting.n > 0`,
+		userID, now, p.AssignmentID, false, now.Add(time.Hour+clockSlack)).Scan(&p.Title, &p.ClosesAt, &p.NotSubmitted), "closing")
 	return p, ok, err
 }
 

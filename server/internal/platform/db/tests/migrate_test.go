@@ -673,6 +673,90 @@ func TestTheSwitchesTakeThePracticeReminderAndRollBack(t *testing.T) {
 	}
 }
 
+// TestTheSwitchesOfOpeningsSessionsAndColleaguesRollBack runs 00206 over saved
+// switches: Up admits the three beside 00198's eight and gives whoever saved
+// Test due soon the same value for the notices it no longer governs. Down
+// deletes the three's rows alone and restores 00198's check.
+func TestTheSwitchesOfOpeningsSessionsAndColleaguesRollBack(t *testing.T) {
+	if os.Getenv("TEST_DESTRUCTIVE") != "1" {
+		t.Skip("TEST_DESTRUCTIVE=1 required for an isolated migration database")
+	}
+	const before, widened int64 = 205, 206
+	conn, err := sql.Open("pgx", scratchDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if err := goose.SetDialect("postgres"); err != nil {
+		t.Fatal(err)
+	}
+	goose.SetLogger(goose.NopLogger())
+	dir := db.MigrationsDir(t)
+	if err := goose.UpTo(conn, dir, before); err != nil {
+		t.Fatal(err)
+	}
+	var teacher, student string
+	withTx(t, conn, func(tx *sql.Tx, f fixture) {
+		teacher, student = f.adminID, f.studentID
+		mustExec(t, tx, `INSERT INTO app.notification_preferences (user_id, event, in_app, email) VALUES
+			($1, 'attempt.flagged', true, false), ($2, 'assignment.due_soon', false, false), ($2, 'result.ready', true, true)`, teacher, student)
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	saved := func() (rows string) {
+		t.Helper()
+		if err := conn.QueryRow(`SELECT string_agg(event || '=' || in_app || '/' || email, ' ' ORDER BY user_id = $1::uuid DESC, event)
+			FROM app.notification_preferences WHERE user_id IN ($1, $2)`, teacher, student).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	definition := func() (check string) {
+		t.Helper()
+		if err := conn.QueryRow(`SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'notification_preferences_event_check'`).Scan(&check); err != nil {
+			t.Fatal(err)
+		}
+		return check
+	}
+	add := func(event string) error {
+		_, err := conn.Exec(`INSERT INTO app.notification_preferences (user_id, event, in_app, email) VALUES ($1, $2, false, false)`, teacher, event)
+		return err
+	}
+	eight, rows := definition(), saved()
+	three := []string{"assignment.opened", "session.changed", "content.shared"}
+	for _, event := range three {
+		if err := add(event); !db.IsCheckViolation(err, "notification_preferences_event_check") {
+			t.Fatalf("before 00206 %s is %v, want the check to refuse it", event, err)
+		}
+	}
+	for round := range 2 {
+		if err := goose.UpTo(conn, dir, widened); err != nil {
+			t.Fatalf("up %d: %v", round, err)
+		}
+		if strings.Contains(definition(), "NOT VALID") {
+			t.Errorf("the widened check was left unvalidated: %s", definition())
+		}
+		if got, want := saved(), "attempt.flagged=true/false assignment.due_soon=false/false assignment.opened=false/false result.ready=true/true"; got != want {
+			t.Errorf("after up the switches are %s, want %s", got, want)
+		}
+		for _, event := range three {
+			if err := add(event); err != nil {
+				t.Errorf("after 00206 %s is refused: %v", event, err)
+			}
+		}
+		if err := goose.DownTo(conn, dir, before); err != nil {
+			t.Fatalf("down %d: %v", round, err)
+		}
+		if got := saved(); got != rows {
+			t.Errorf("after down the switches are %s, want %s", got, rows)
+		}
+		if got := definition(); got != eight {
+			t.Errorf("after down the check is %s, want 00198's %s", got, eight)
+		}
+	}
+}
+
 // TestThePreR7SwitchesGetTheDecksEmailAndUpRunsAgain runs 00171 over the rows
 // R4's settings page saved, each with email false. A staff member's switches
 // whose email the deck draws on are turned on, those it draws off stay off,
@@ -1221,5 +1305,192 @@ func TestTheVideoFilesApplyOverStoredMediaAndRefuseToLeaveAVideoBehind(t *testin
 	}
 	if err := goose.DownTo(conn, dir, vocabulary); err != nil {
 		t.Errorf("down once the video is gone: %v", err)
+	}
+}
+
+// A listening file of 45 minutes and 95 MiB (00207, T-V11.8): the file applies
+// over stored media, undoes over it, applies again, and then its Down refuses
+// while a file only the new checks allow exists, one longer or one larger.
+func TestLongListeningFilesApplyOverStoredMediaAndRefuseToLeaveOneBehind(t *testing.T) {
+	if os.Getenv("TEST_DESTRUCTIVE") != "1" {
+		t.Skip("TEST_DESTRUCTIVE=1 required for an isolated migration database")
+	}
+	conn, err := sql.Open("pgx", scratchDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if err := goose.SetDialect("postgres"); err != nil {
+		t.Fatal(err)
+	}
+	goose.SetLogger(goose.NopLogger())
+	dir := db.MigrationsDir(t)
+	const before, long int64 = 206, 207
+	if err := goose.UpTo(conn, dir, before); err != nil {
+		t.Fatal(err)
+	}
+	const insert = `INSERT INTO app.media_assets (kind, storage_key, mime_type, bytes, duration_ms, original_filename, checksum_sha256, uploaded_by, owner_id)
+		VALUES ('audio', $2, 'audio/mpeg', $3, $4, 'a.mp3', repeat('x', 32)::bytea, $1, $1) RETURNING id::text`
+	var existing fixture
+	withTx(t, conn, func(tx *sql.Tx, f fixture) {
+		existing = f
+		mustExec(t, tx, insert, f.adminID, "at-the-old-limits", 52428800, 300000)
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	for _, step := range []struct {
+		name string
+		run  func() error
+	}{
+		{"up", func() error { return goose.UpTo(conn, dir, long) }},
+		{"down", func() error { return goose.DownTo(conn, dir, before) }},
+		{"second up", func() error { return goose.UpTo(conn, dir, long) }},
+	} {
+		if err := step.run(); err != nil {
+			t.Fatalf("%s over stored media: %v", step.name, err)
+		}
+	}
+	var unproven int
+	if err := conn.QueryRow(`SELECT count(*) FROM pg_constraint WHERE conrelid = 'app.media_assets'::regclass AND NOT convalidated`).Scan(&unproven); err != nil {
+		t.Fatal(err)
+	}
+	if unproven != 0 {
+		t.Errorf("%d checks of media_assets were left unvalidated", unproven)
+	}
+	for _, file := range []struct {
+		name              string
+		bytes, durationMs int
+	}{{"longer", 1024, 2700000}, {"larger", 99614720, 1000}} {
+		var id string
+		if err := conn.QueryRow(insert, existing.adminID, file.name, file.bytes, file.durationMs).Scan(&id); err != nil {
+			t.Fatalf("a %s listening file: %v", file.name, err)
+		}
+		if err := goose.DownTo(conn, dir, before); err == nil || !strings.Contains(err.Error(), "a long listening file exists") {
+			t.Errorf("down with a %s listening file stored: %v, want it refused", file.name, err)
+		}
+		if _, err := conn.Exec(`DELETE FROM app.media_assets WHERE id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := goose.DownTo(conn, dir, before); err != nil {
+		t.Errorf("down once the long files are gone: %v", err)
+	}
+}
+
+// TestTheClassSessionNoticesRollBack runs 00208 up and down twice: the table
+// refuses entries that are no list and a notice without an author, goes with its
+// class, and is gone after Down.
+func TestTheClassSessionNoticesRollBack(t *testing.T) {
+	if os.Getenv("TEST_DESTRUCTIVE") != "1" {
+		t.Skip("TEST_DESTRUCTIVE=1 required for an isolated migration database")
+	}
+	const before, created int64 = 207, 208
+	conn, err := sql.Open("pgx", scratchDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if err := goose.SetDialect("postgres"); err != nil {
+		t.Fatal(err)
+	}
+	goose.SetLogger(goose.NopLogger())
+	dir := db.MigrationsDir(t)
+	for round := range 2 {
+		if err := goose.UpTo(conn, dir, created); err != nil {
+			t.Fatalf("up %d: %v", round, err)
+		}
+		withTx(t, conn, func(tx *sql.Tx, f fixture) {
+			var class string
+			if err := tx.QueryRow(`INSERT INTO app.classes (name, teacher_id) VALUES ('Lớp báo lịch', $1) RETURNING id::text`, f.adminID).Scan(&class); err != nil {
+				t.Fatal(err)
+			}
+			add := func(entries string, authors string) error {
+				if _, err := tx.Exec(`SAVEPOINT s`); err != nil {
+					t.Fatal(err)
+				}
+				_, err := tx.Exec(`INSERT INTO app.class_session_notices (class_id, opened_at, entries, authors) VALUES ($1::uuid, now(), $2::jsonb, $3::uuid[])`, class, entries, authors)
+				if err != nil {
+					mustExec(t, tx, `ROLLBACK TO SAVEPOINT s`)
+				}
+				return err
+			}
+			if err := add(`[]`, "{"+f.adminID+"}"); err != nil {
+				t.Errorf("a notice is refused: %v", err)
+			}
+			if err := add(`{}`, "{"+f.adminID+"}"); !db.IsCheckViolation(err, "class_session_notices_entries_check") {
+				t.Errorf("entries that are no list: %v", err)
+			}
+			if err := add(`[]`, "{}"); !db.IsCheckViolation(err, "class_session_notices_authors_check") {
+				t.Errorf("a notice nobody made: %v", err)
+			}
+			mustExec(t, tx, `DELETE FROM app.classes WHERE id = $1::uuid`, class)
+			var left int
+			if err := tx.QueryRow(`SELECT count(*) FROM app.class_session_notices WHERE class_id = $1::uuid`, class).Scan(&left); err != nil || left != 0 {
+				t.Errorf("a deleted class leaves %d notices (%v)", left, err)
+			}
+		})
+		if err := goose.DownTo(conn, dir, before); err != nil {
+			t.Fatalf("down %d: %v", round, err)
+		}
+		var there bool
+		if err := conn.QueryRow(`SELECT to_regclass('app.class_session_notices') IS NOT NULL`).Scan(&there); err != nil || there {
+			t.Errorf("after Down the table stands: %v (%v)", there, err)
+		}
+	}
+}
+
+// TestTheDigestHoldRollsBack runs 00209 up and down twice: an email may be held
+// by the digest and by nothing unknown, and Down frees the ones it held, since
+// the checks before it do not know the word.
+func TestTheDigestHoldRollsBack(t *testing.T) {
+	if os.Getenv("TEST_DESTRUCTIVE") != "1" {
+		t.Skip("TEST_DESTRUCTIVE=1 required for an isolated migration database")
+	}
+	const before, digest int64 = 208, 209
+	conn, err := sql.Open("pgx", scratchDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if err := goose.SetDialect("postgres"); err != nil {
+		t.Fatal(err)
+	}
+	goose.SetLogger(goose.NopLogger())
+	dir := db.MigrationsDir(t)
+	if err := goose.UpTo(conn, dir, before); err != nil {
+		t.Fatal(err)
+	}
+	add := func(address, held string) error {
+		_, err := conn.Exec(`INSERT INTO app.email_outbox (to_address, template, locale, held_by) VALUES ($1, 'assignment_opened', 'vi', $2)`, address, held)
+		return err
+	}
+	if err := add("month@example.com", "month"); err != nil {
+		t.Fatal(err)
+	}
+	for round := range 2 {
+		if err := add("early@example.com", "digest"); !db.IsCheckViolation(err, "email_outbox_held_by_check") {
+			t.Errorf("before 00209 a digest hold is %v, want the check to refuse it", err)
+		}
+		if err := goose.UpTo(conn, dir, digest); err != nil {
+			t.Fatalf("up %d: %v", round, err)
+		}
+		if err := add("held@example.com", "digest"); err != nil {
+			t.Errorf("a digest hold: %v", err)
+		}
+		if err := add("other@example.com", "week"); !db.IsCheckViolation(err, "email_outbox_held_by_check") {
+			t.Errorf("an unknown hold is %v, want the check to refuse it", err)
+		}
+		if err := goose.DownTo(conn, dir, before); err != nil {
+			t.Fatalf("down %d with an email held: %v", round, err)
+		}
+		var freed, held int
+		if err := conn.QueryRow(`SELECT count(*) FILTER (WHERE to_address = 'held@example.com' AND held_by IS NULL),
+			count(*) FILTER (WHERE to_address = 'month@example.com' AND held_by = 'month') FROM app.email_outbox`).Scan(&freed, &held); err != nil {
+			t.Fatal(err)
+		}
+		if freed != round+1 || held != 1 {
+			t.Errorf("after down %d: %d freed, %d still held by the month", round, freed, held)
+		}
 	}
 }

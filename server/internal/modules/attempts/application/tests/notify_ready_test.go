@@ -106,7 +106,7 @@ func TestAStudentWhoseOverrideKeepsTheTestOpenIsNotToldTheResultIsReady(t *testi
 	}
 }
 
-func TestARefusedFinishTellsNobodyAndAnotherFinishTellsAgain(t *testing.T) {
+func TestARefusedFinishTellsNobodyAndAnotherFinishTellsNoMore(t *testing.T) {
 	pool := newPool(t)
 	p := seedPaper(t, pool, "submitted")
 	tell := &told{}
@@ -123,9 +123,8 @@ func TestARefusedFinishTellsNobodyAndAnotherFinishTellsAgain(t *testing.T) {
 	if _, err := svc.Commands.Finish.Handle(t.Context(), command.Finish{AttemptID: p.attempt, Scope: everyone}); err != nil {
 		t.Fatal(err)
 	}
-	sent := tell.of(notificationsdomain.ResultReady)
-	if len(sent) != 2 || sent[0].DedupeKey != sent[1].DedupeKey {
-		t.Errorf("two finishes sent %+v, want two notices under one key, so the store holds one row", sent)
+	if sent := tell.of(notificationsdomain.ResultReady); len(sent) != 1 || tell.count() != 1 {
+		t.Errorf("two finishes sent %+v, want the student told once that the result is ready", tell.sent)
 	}
 }
 

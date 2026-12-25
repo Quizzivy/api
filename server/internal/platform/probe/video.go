@@ -9,15 +9,15 @@ import (
 // MIMEVideoMP4 is the one video type this package identifies (DG-94).
 const MIMEVideoMP4 = "video/mp4"
 
-// VideoHeaderBytes is how much of a file MayBeVideo reads.
-const VideoHeaderBytes = 12
+// HeaderBytes is how much of a file MayBeAudio and MayBeVideo read.
+const HeaderBytes = 12
 
 // MayBeVideo reports whether a file's first bytes are an MP4 header that a
 // video carries: an ftyp box whose major brand is not audio's own (M4A, M4B).
 // Phones and recorders put the same brands on audio, so it is a maybe, which
 // Video settles once the whole file is here.
 func MayBeVideo(head []byte) bool {
-	if len(head) < VideoHeaderBytes || string(head[4:8]) != "ftyp" {
+	if len(head) < HeaderBytes || string(head[4:8]) != "ftyp" {
 		return false
 	}
 	switch string(head[8:12]) {
@@ -31,7 +31,7 @@ func MayBeVideo(head []byte) bool {
 // other file, an MP4 of sound alone among them. A file with such a header but
 // no readable index or duration fails with ErrUnmeasurable.
 func Video(r io.ReaderAt, size int64) (durationMs int, ok bool, err error) {
-	head := make([]byte, VideoHeaderBytes)
+	head := make([]byte, HeaderBytes)
 	if _, err := r.ReadAt(head, 0); err != nil || !MayBeVideo(head) {
 		return 0, false, nil
 	}

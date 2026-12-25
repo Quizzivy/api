@@ -54,9 +54,6 @@ func (h Media) UploadMedia(ctx context.Context, request openapi.UploadMediaReque
 			httpx.Text(ctx, "Ảnh vượt quá 10 MB. Vui lòng dùng ảnh nhỏ hơn.",
 				"The image is larger than 10 MB. Please use a smaller one."))), nil
 
-	case errors.Is(err, domain.ErrVideoTooLarge):
-		return videoTooLarge(ctx), nil
-
 	case errors.Is(err, domain.ErrTooLarge), overBodyLimit(err):
 		return fileTooLarge(ctx), nil
 
@@ -97,14 +94,8 @@ func overBodyLimit(err error) bool {
 
 func fileTooLarge(ctx context.Context) openapi.UploadMedia413JSONResponse {
 	return openapi.UploadMedia413JSONResponse(httpapi.Error(ctx, openapi.MEDIATOOLARGE,
-		httpx.Text(ctx, "Tệp vượt quá 50 MB. Vui lòng nén hoặc cắt ngắn tệp.",
-			"The file is larger than 50 MB. Please compress or shorten it.")))
-}
-
-func videoTooLarge(ctx context.Context) openapi.UploadMedia413JSONResponse {
-	return openapi.UploadMedia413JSONResponse(httpapi.Error(ctx, openapi.MEDIATOOLARGE,
-		httpx.Text(ctx, "Video vượt quá 95 MB. Vui lòng nén hoặc cắt ngắn video.",
-			"The video is larger than 95 MB. Please compress or shorten it.")))
+		httpx.Text(ctx, "Tệp vượt quá 95 MB. Vui lòng nén hoặc cắt ngắn tệp.",
+			"The file is larger than 95 MB. Please compress or shorten it.")))
 }
 
 // contentRefused answers a file whose content the library does not take: too
@@ -116,7 +107,7 @@ func contentRefused(ctx context.Context, err error) openapi.ErrorResponse {
 			httpx.Text(ctx, "Video dài hơn 30 phút. Vui lòng cắt ngắn.", "The video is longer than 30 minutes. Please shorten it."))
 	case errors.Is(err, domain.ErrTooLong):
 		return httpapi.Error(ctx, openapi.MEDIATOOLONG,
-			httpx.Text(ctx, "Tệp âm thanh dài hơn 5 phút. Vui lòng cắt ngắn.", "The audio file is longer than 5 minutes. Please shorten it."))
+			httpx.Text(ctx, "Tệp âm thanh dài hơn 45 phút. Vui lòng cắt ngắn.", "The audio file is longer than 45 minutes. Please shorten it."))
 	case errors.Is(err, domain.ErrUnmeasurable):
 		return httpapi.Error(ctx, openapi.MEDIAUNREADABLE,
 			httpx.Text(ctx, "Không đọc được tệp này. Tệp có thể bị lỗi hoặc chưa tải lên hết.",
@@ -128,14 +119,14 @@ func contentRefused(ctx context.Context, err error) openapi.ErrorResponse {
 	}
 }
 
-// uploadBusyRetrySeconds is when a client may send a refused large video
+// uploadBusyRetrySeconds is when a client may send a refused large file
 // again: long enough for one under way to finish on an ordinary connection.
 const uploadBusyRetrySeconds = 30
 
 func uploadBusy(ctx context.Context) openapi.ErrorResponse {
 	return httpapi.Error(ctx, openapi.UPLOADBUSY,
-		httpx.Text(ctx, "Máy chủ đang nhận một video lớn khác. Hãy thử lại sau ít phút.",
-			"The server is receiving another large video. Try again in a few minutes."))
+		httpx.Text(ctx, "Máy chủ đang nhận một tệp lớn khác. Hãy thử lại sau ít phút.",
+			"The server is receiving another large file. Try again in a few minutes."))
 }
 
 func arrivalOf(ctx context.Context) command.Arrival {
@@ -554,8 +545,6 @@ func replacementRefused(ctx context.Context, err error) (openapi.ReplaceMediaRes
 		return openapi.ReplaceMedia409JSONResponse(httpapi.Error(ctx, openapi.MEDIAQUOTAEXCEEDED, httpx.Text(ctx, "Thư viện đã hết dung lượng. Hãy xoá bớt tệp rồi tải lại.", "Your media library is full. Delete some files, then upload again."))), nil
 	case errors.Is(err, domain.ErrImageTooLarge):
 		return openapi.ReplaceMedia413JSONResponse(httpapi.Error(ctx, openapi.MEDIATOOLARGE, httpx.Text(ctx, "Ảnh vượt quá 10 MB. Vui lòng dùng ảnh nhỏ hơn.", "The image is larger than 10 MB. Please use a smaller one."))), nil
-	case errors.Is(err, domain.ErrVideoTooLarge):
-		return openapi.ReplaceMedia413JSONResponse(videoTooLarge(ctx)), nil
 	case errors.Is(err, domain.ErrTooLarge), overBodyLimit(err):
 		return openapi.ReplaceMedia413JSONResponse(fileTooLarge(ctx)), nil
 	case errors.Is(err, domain.ErrUploadBusy):

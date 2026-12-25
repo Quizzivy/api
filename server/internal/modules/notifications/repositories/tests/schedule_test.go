@@ -38,7 +38,7 @@ func (w *dueWorld) scheduler(sends func(string) bool) *application.Application {
 
 func (w *dueWorld) runDue(app *application.Application, at time.Time) command.Scheduled {
 	w.t.Helper()
-	done, err := app.Commands.SendDueEmails.Handle(context.Background(), command.SendDueEmails{Now: at})
+	done, err := app.Commands.SendDue.Handle(context.Background(), command.SendDue{Now: at})
 	if err != nil {
 		w.t.Fatalf("due emails at %s: %v", at, err)
 	}
@@ -101,7 +101,7 @@ func TestTheNextMomentsFollowOverridesEarlyClosesAndExtensionsLeaveThem(t *testi
 	sameMoment(t, "with an override a day and six hours away, the reminder", u.DueSoon, far.Add(6*time.Hour))
 	sameMoment(t, "with an override, the closing warning", u.Closing, far.Add(9*time.Hour))
 	sameMoment(t, "with an override, the release", u.Release, far.Add(10*time.Hour))
-	if next, _ := u.Next(far, nil); !next.Equal(far.Add(6 * time.Hour)) {
+	if next, _ := u.Next(far); !next.Equal(far.Add(6 * time.Hour)) {
 		t.Errorf("the scheduler next wakes at %s, want the override's reminder", next)
 	}
 
@@ -154,11 +154,12 @@ func TestTheRemindersFallADayAndAnHourBeforeEachStudentsOwnClose(t *testing.T) {
 	w.override(a, late, &lateClose, 0)
 	w.attempt(a, done, "submitted", far.Add(-time.Hour))
 	w.attempt(a, spent, "in_progress", far.Add(2*time.Hour))
-	short := w.assignment(spec{title: "Đề ngắn", opens: far.Add(-time.Hour), closes: far.Add(10 * time.Hour)})
+	newcomer := w.user("student")
+	short := w.assignment(spec{title: "Đề ngắn", students: []string{newcomer}, opens: far.Add(-time.Hour), closes: far.Add(10 * time.Hour)})
 
 	app := w.scheduler(nil)
-	if got := w.runDue(app, far); got.Emails != 1 {
-		t.Errorf("the first run wrote %d emails, want the day's reminder alone", got.Emails)
+	if got := w.runDue(app, far); got.Emails != 2 {
+		t.Errorf("the first run wrote %d emails, want the day's reminder and the short assignment's opening", got.Emails)
 	}
 	want := []string{domain.DueEmailKey(a, w.student, domain.LeadDay, closes)}
 	if got := keysIn(w.outbox(w.student)); !slices.Equal(got, want) {
@@ -190,13 +191,11 @@ func TestTheRemindersFallADayAndAnHourBeforeEachStudentsOwnClose(t *testing.T) {
 	if got := keysIn(w.outbox(late)); !slices.Equal(got, []string{domain.DueEmailKey(a, late, domain.LeadDay, lateClose)}) {
 		t.Errorf("a day before the override's close the late student has %v", got)
 	}
-	if got := keysIn(w.outbox(w.student)); slices.ContainsFunc(got, func(k string) bool {
-		return k == domain.DueEmailKey(short, w.student, domain.LeadDay, far.Add(10*time.Hour))
-	}) {
-		t.Error("an assignment that opened less than a day before its close sent the day's reminder")
+	if got, want := keysIn(w.outbox(newcomer)), []string{domain.MissedEmailKey(short, newcomer, far.Add(10*time.Hour)), domain.OpenedEmailKey(short, newcomer)}; !slices.Equal(got, want) {
+		t.Errorf("an assignment that opened less than a day before its close sent %v, want its opening, no day's reminder and the morning after it: %v", got, want)
 	}
 	w.runDue(app, far.Add(9*time.Hour))
-	if got := keysIn(w.outbox(w.student)); !slices.Contains(got, domain.DueEmailKey(short, w.student, domain.LeadHour, far.Add(10*time.Hour))) {
+	if got := keysIn(w.outbox(newcomer)); !slices.Contains(got, domain.DueEmailKey(short, newcomer, domain.LeadHour, far.Add(10*time.Hour))) {
 		t.Errorf("the short assignment's hour reminder is missing from %v", got)
 	}
 }
@@ -442,7 +441,7 @@ func TestTwoSchedulersUnderTheLockEnqueueOneSet(t *testing.T) {
 		return application.New(repositories.NewPostgres(db.NewContext(pool))).
 			WithSchedule(repositories.NewSchedule(db.NewContext(pool), email.NewOutbox(nil), nil), nil)
 	}
-	held, err := machine().Commands.SendDueEmails.Handle(ctx, command.SendDueEmails{Now: far})
+	held, err := machine().Commands.SendDue.Handle(ctx, command.SendDue{Now: far})
 	if err != nil || !held.Busy || held.Emails != 0 {
 		t.Errorf("while another transaction holds the lock the run did %+v %v, want busy", held, err)
 	}
@@ -548,6 +547,10 @@ func TestACoursesLessonSendsNoReminderNoWarningAndNoRelease(t *testing.T) {
 	u := w.upcoming(far)
 	sameMoment(t, "the closing warning", u.Closing, far.Add(29*time.Hour))
 	sameMoment(t, "the release", u.Release, far.Add(30*time.Hour))
+	w.ofACourse(w.assignment(spec{opens: far.Add(time.Hour), closes: far.Add(80 * time.Hour)}))
+	if got := w.upcoming(far).Opened; !got.IsZero() {
+		t.Errorf("a course's lesson that opens wakes the scheduler at %s", got)
+	}
 
 	app := w.scheduler(nil)
 	if got := w.runDue(app, far); got.Emails != 0 {

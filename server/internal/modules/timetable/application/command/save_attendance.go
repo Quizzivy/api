@@ -41,7 +41,7 @@ func (h SaveAttendanceHandler) Handle(ctx context.Context, cmd SaveAttendance) (
 	if err != nil {
 		return domain.Register{}, err
 	}
-	by := h.WriterOf(cmd.Actor)
+	by := h.WriterOf(cmd.Actor, domain.Telling{})
 	if err := h.Repo.SaveMarks(ctx, cmd.Actor.Scope, id, func(f domain.Found) error {
 		return f.TakesAttendance(by.Now)
 	}, marks, by); err != nil {

@@ -1,0 +1,39 @@
+{{define "subject"}}{{.Org}}: {{if and (eq .Params.Count 1) (eq (index .Params.Changes 0).Change "cancelled")}}{{.Params.ClassName}} is cancelled on {{template "sessionAt" ((index .Params.Changes 0).In .Zone).StartsAt}}{{else}}Changes to the sessions of {{.Params.ClassName}}{{end}}{{end}}
+
+{{define "line"}}{{.Params.TeacherName}} changed the sessions of {{.Params.ClassName}} (times in {{((index .Params.Changes 0).In .Zone).StartsAt.Format "GMT-07:00"}}): {{template "sessionLine" ((index .Params.Changes 0).In .Zone)}}{{with .Params.Others}} {{.}} more {{if eq . 1}}change{{else}}changes{{end}}.{{end}}{{end}}
+
+{{define "text"}}{{.Org}}
+
+{{if .Params.FullName}}Hello {{.Params.FullName}},{{else}}Hello,{{end}}
+
+{{.Params.TeacherName}} changed the sessions of {{.Params.ClassName}} (times in {{((index .Params.Changes 0).In .Zone).StartsAt.Format "GMT-07:00"}}):
+{{range .Params.Changes}}
+- {{template "sessionLine" (.In $.Zone)}}{{end}}
+{{if .Params.More}}
+{{.Params.More}} more on the calendar.
+{{end}}
+Open that week here:
+
+{{.Link}}
+
+--
+Change which emails you get:
+{{.Settings}}{{end}}
+
+{{define "html"}}<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{template "subject" .}}</title></head>
+<body style="margin:0;padding:24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5">
+<p style="margin:0 0 24px;font-size:18px;font-weight:bold">{{.Org}}</p>
+<p>{{if .Params.FullName}}Hello {{.Params.FullName}},{{else}}Hello,{{end}}</p>
+<p>{{.Params.TeacherName}} changed the sessions of {{.Params.ClassName}} (times in {{((index .Params.Changes 0).In .Zone).StartsAt.Format "GMT-07:00"}}):</p>
+<ul style="margin:0 0 16px;padding:0 0 0 20px">{{range .Params.Changes}}
+<li style="margin:0 0 8px">{{template "sessionLine" (.In $.Zone)}}</li>{{end}}
+</ul>
+{{if .Params.More}}<p>{{.Params.More}} more on the calendar.</p>
+{{end}}<p>Open that week here:</p>
+<p><a href="{{.Link}}">Open the week</a></p>
+<p style="font-size:14px;word-break:break-all">{{.Link}}</p>
+<p style="margin:32px 0 0;font-size:14px"><a href="{{.Settings}}">Change which emails you get</a></p>
+</body>
+</html>{{end}}

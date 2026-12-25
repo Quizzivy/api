@@ -62,6 +62,9 @@ func clock(field, raw string) (domain.Clock, error) {
 	return c, nil
 }
 
+// asked is an optional flag of a request, false when it was left out.
+func asked(flag *bool) bool { return flag != nil && *flag }
+
 func dayOf(d *openapi_types.Date) *time.Time {
 	if d == nil {
 		return nil
@@ -145,7 +148,7 @@ func (h Timetable) DeleteClassSession(ctx context.Context, request openapi.Delet
 	if h.app == nil || !ok {
 		return nil, httpx.ErrNotImplemented
 	}
-	_, err := h.app.Commands.DeleteSession.Handle(ctx, command.DeleteSession{Actor: who, SessionID: request.SessionId})
+	_, err := h.app.Commands.DeleteSession.Handle(ctx, command.DeleteSession{Actor: who, SessionID: request.SessionId, Notify: asked(request.Params.Notify)})
 	switch {
 	case err == nil:
 		return openapi.DeleteClassSession204Response{}, nil
@@ -188,7 +191,9 @@ func (h Timetable) EndSessionSeries(ctx context.Context, request openapi.EndSess
 	if h.app == nil || !ok || request.Body == nil {
 		return nil, httpx.ErrNotImplemented
 	}
-	ended, err := h.app.Commands.EndSeries.Handle(ctx, command.EndSeries{Actor: who, SeriesID: request.SeriesId.String(), LastDate: request.Body.LastDate.Time})
+	ended, err := h.app.Commands.EndSeries.Handle(ctx, command.EndSeries{
+		Actor: who, SeriesID: request.SeriesId.String(), LastDate: request.Body.LastDate.Time, Note: request.Body.Note, Notify: asked(request.Body.Notify),
+	})
 	var refused *validation.Error
 	switch {
 	case err == nil && ended == nil:
@@ -217,7 +222,7 @@ func (h Timetable) create(ctx context.Context, who httpapi.Actor, request openap
 	if draft.Start, err = clock("startTime", b.StartTime); err != nil {
 		return domain.Session{}, err
 	}
-	return h.app.Commands.CreateSession.Handle(ctx, command.CreateSession{Actor: who, ClassID: request.Id.String(), Draft: draft})
+	return h.app.Commands.CreateSession.Handle(ctx, command.CreateSession{Actor: who, ClassID: request.Id.String(), Draft: draft, Note: b.Note, Notify: asked(b.Notify)})
 }
 
 func (h Timetable) update(ctx context.Context, who httpapi.Actor, request openapi.UpdateClassSessionRequestObject) (domain.Session, error) {
@@ -237,7 +242,7 @@ func (h Timetable) update(ctx context.Context, who httpapi.Actor, request openap
 		}
 		patch.Start = &start
 	}
-	return h.app.Commands.UpdateSession.Handle(ctx, command.UpdateSession{Actor: who, SessionID: request.SessionId, Patch: patch})
+	return h.app.Commands.UpdateSession.Handle(ctx, command.UpdateSession{Actor: who, SessionID: request.SessionId, Patch: patch, Notify: asked(b.Notify)})
 }
 
 func (h Timetable) updateSeries(ctx context.Context, who httpapi.Actor, request openapi.UpdateSessionSeriesRequestObject) (domain.SeriesEdit, error) {
@@ -259,6 +264,6 @@ func (h Timetable) updateSeries(ctx context.Context, who httpapi.Actor, request 
 		change.Start = &start
 	}
 	return h.app.Commands.UpdateSeries.Handle(ctx, command.UpdateSeries{
-		Actor: who, SeriesID: request.SeriesId.String(), FromDate: b.FromDate.Time, Change: change,
+		Actor: who, SeriesID: request.SeriesId.String(), FromDate: b.FromDate.Time, Change: change, Note: b.Note, Notify: asked(b.Notify),
 	})
 }

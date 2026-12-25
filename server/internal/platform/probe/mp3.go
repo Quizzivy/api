@@ -138,9 +138,10 @@ func skipID3v2(r io.ReaderAt, size int64) (int64, error) {
 
 // maxFrameScan bounds the work a crafted file can cause.
 //
-// Five minutes of the smallest legal frame (8 kbps, 8 kHz, 576 samples) is
-// about 4,200 frames; §11.1 caps a file at five minutes and 10 MB, so anything
-// beyond this is not a file we would store even if we finished measuring it.
+// No legal stream holds more than 41.7 frames a second (1152 samples at 48 kHz,
+// or 576 at 24 kHz), so 45 minutes, the longest file we store, is 112,500 of
+// them. Anything beyond this is not a file we would store even if we finished
+// measuring it.
 const maxFrameScan = 200_000
 
 // mp3Duration measures an MPEG audio stream.

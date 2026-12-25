@@ -1,0 +1,24 @@
+
+{{- /* What the emails about a class's sessions say of one change (SessionLine.In). */ -}}
+{{define "sessionAt"}}{{.Format "Mon 2 Jan 2006, 15:04"}}{{end}}
+{{define "sessionWeekly"}}{{.Format "Monday, 15:04"}}{{end}}
+{{define "sessionRoom"}}{{if .Room}}, room: {{.Room}}{{end}}{{end}}
+{{define "sessionRoomWas"}}{{if .PreviousRoom}} (was {{.PreviousRoom}}){{end}}{{end}}
+{{define "sessionMoved"}}{{if .Altered "length"}}, {{.DurationMinutes}} minutes{{end}}{{if .Altered "room"}}, {{if .Room}}room: {{.Room}}{{else}}no room yet{{end}}{{template "sessionRoomWas" .}}{{end}}{{end}}
+{{define "sessionStays"}}
+{{- if .Altered "length"}} now lasts {{.DurationMinutes}} minutes{{if .Altered "room"}} and{{end}}{{end}}
+{{- if .Altered "room"}}{{if .Room}} has a new room: {{.Room}}{{else}} has no room yet{{end}}{{template "sessionRoomWas" .}}
+{{- else if not (.Altered "length")}} takes place as planned{{end}}
+{{- end}}
+{{define "sessionLine"}}
+{{- if eq .Change "added"}}New session: {{template "sessionAt" .StartsAt}}, {{.DurationMinutes}} minutes{{template "sessionRoom" .}}.
+{{- else if eq .Change "cancelled"}}Cancelled: the session on {{template "sessionAt" .StartsAt}}.
+{{- else if eq .Change "restored"}}The session on {{template "sessionAt" .StartsAt}} takes place after all{{template "sessionRoom" .}}.
+{{- else if eq .Change "changed"}}
+  {{- if .Altered "time"}}The session on {{template "sessionAt" .PreviousStartsAt}} moves to {{template "sessionAt" .StartsAt}}{{template "sessionMoved" .}}.
+  {{- else}}The session on {{template "sessionAt" .StartsAt}}{{template "sessionStays" .}}.{{end}}
+{{- else if eq .Change "weekly_added"}}New repeating session: every {{template "sessionWeekly" .StartsAt}}, {{.DurationMinutes}} minutes{{template "sessionRoom" .}}, from {{.StartsAt.Format "2 Jan 2006"}}.
+{{- else if eq .Change "weekly_changed"}}From {{.StartsAt.Format "2 Jan 2006"}}, the repeating session every {{if .Altered "time"}}{{template "sessionWeekly" .PreviousStartsAt}} moves to {{template "sessionWeekly" .StartsAt}}{{template "sessionMoved" .}}{{else}}{{template "sessionWeekly" .StartsAt}}{{template "sessionStays" .}}{{end}}.
+{{- else if eq .Change "weekly_ended"}}The repeating session every {{template "sessionWeekly" .StartsAt}} {{if .LastDate}}ends after {{.LastDate.Format "2 Jan 2006"}}{{else}}was removed{{end}}.
+{{- end}}{{with .Note}} Note: {{.}}{{end}}
+{{- end}}

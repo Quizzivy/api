@@ -207,7 +207,7 @@ func TestAnOverlongRecordingIsRejected(t *testing.T) {
 	svc := newService(t, pool, objects)
 
 	_, err := svc.Commands.Upload.Handle(context.Background(), command.Upload{Filename: "bai-giang-dai.mp3",
-		Body:       bytes.NewReader(sixMinuteMP3()),
+		Body:       bytes.NewReader(tooLongMP3()),
 		UploaderID: uploader,
 	})
 	if !errors.Is(err, domain.ErrTooLong) {
@@ -225,7 +225,7 @@ func TestAnOversizedUploadIsCutOffBeforeAnythingParsesIt(t *testing.T) {
 	svc := newService(t, pool, objects)
 
 	_, err := svc.Commands.Upload.Handle(context.Background(), command.Upload{Filename: "khong-lo.mp3",
-		Body:       io.LimitReader(zeros{}, domain.MaxAudioBytes+1024),
+		Body:       io.LimitReader(io.MultiReader(bytes.NewReader(id3Head), zeros{}), domain.MaxAudioBytes+1024),
 		UploaderID: uploader,
 	})
 	if !errors.Is(err, domain.ErrTooLarge) {
@@ -306,22 +306,13 @@ func TestAFilenameNeverBecomesAPath(t *testing.T) {
 	}
 }
 
-// sixMinuteMP3 builds a CBR 128 kbps stream just over §11.1's five-minute cap.
-func sixMinuteMP3() []byte {
-	const (
-		sampleRate  = 44100
-		samples     = 1152
-		frameLen    = 144*128*1000/sampleRate + 0
-		targetFrame = 6 * 60 * sampleRate / samples // ~13781
-	)
-	out := make([]byte, 0, frameLen*targetFrame)
-	header := []byte{0xFF, 0xFB, 0x90, 0x00}
-	for range targetFrame {
-		f := make([]byte, frameLen)
-		copy(f, header)
-		out = append(out, f...)
-	}
-	return out
+// tooLongMP3 is a constant 32 kbps stream of a minute more than a recording may
+// last: 96-byte frames of 1152 samples at 48 kHz.
+func tooLongMP3() []byte {
+	const frames = (domain.MaxDurationMs/1000 + 60) * 48000 / 1152
+	frame := make([]byte, 96)
+	copy(frame, []byte{0xFF, 0xFB, 0x14, 0xC0})
+	return bytes.Repeat(frame, frames)
 }
 
 // contains reports membership, for assertions that must ignore rows other

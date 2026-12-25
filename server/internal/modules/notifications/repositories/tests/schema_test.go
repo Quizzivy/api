@@ -74,7 +74,7 @@ func TestTheTableRefusesWhatNoReaderCouldBeSent(t *testing.T) {
 	}
 }
 
-func TestASwitchIsOneOfTheSevenEvents(t *testing.T) {
+func TestASwitchIsOneOfTheDomainsEvents(t *testing.T) {
 	pool := newPool(t)
 	userID := newUser(t, pool, "teacher")
 	insert := func(event string) error {
@@ -82,7 +82,7 @@ func TestASwitchIsOneOfTheSevenEvents(t *testing.T) {
 			INSERT INTO app.notification_preferences (user_id, event, in_app) VALUES ($1::uuid, $2, true)`, userID, event)
 		return err
 	}
-	for _, event := range []string{"class.joined", "assignment.opened", "message.from_teacher", "summary.monthly", ""} {
+	for _, event := range []string{"class.joined", "assignment.extended", "message.from_teacher", "summary.monthly", ""} {
 		if err := insert(event); !db.IsCheckViolation(err, "notification_preferences_event_check") {
 			t.Errorf("event %q: err = %v, want notification_preferences_event_check to refuse it", event, err)
 		}

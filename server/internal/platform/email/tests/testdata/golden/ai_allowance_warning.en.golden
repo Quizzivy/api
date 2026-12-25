@@ -10,10 +10,6 @@ You can see your balance in Settings › AI assistant:
 
 https://portal.quizzivy.com/teacher/settings/ai
 
---
-Change which emails you get:
-https://portal.quizzivy.com/teacher/settings/notifications
-
 ----- html -----
 <!doctype html>
 <html lang="en">
@@ -25,6 +21,5 @@ https://portal.quizzivy.com/teacher/settings/notifications
 <p>You can see your balance in Settings › AI assistant:</p>
 <p><a href="https://portal.quizzivy.com/teacher/settings/ai">Open AI assistant settings</a></p>
 <p style="font-size:14px;word-break:break-all">https://portal.quizzivy.com/teacher/settings/ai</p>
-<p style="margin:32px 0 0;font-size:14px"><a href="https://portal.quizzivy.com/teacher/settings/notifications">Change which emails you get</a></p>
 </body>
 </html>

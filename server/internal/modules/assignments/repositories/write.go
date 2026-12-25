@@ -112,28 +112,29 @@ func versionStillFree(current lockedRow, next string) error {
 // to a test the actor owns; the version already assigned needs no such check,
 // so a teacher reaching the assignment through a class can still close it. The
 // targets are replaced within the actor's reach: classes and students the
-// actor cannot see are kept as they are.
-func (s *Postgres) Update(ctx context.Context, req domain.Request, in domain.WriteInput) (domain.Assignment, error) {
+// actor cannot see are kept as they are. It answers the window it moved away
+// from, for the students to be told.
+func (s *Postgres) Update(ctx context.Context, req domain.Request, in domain.WriteInput) (domain.Updated, error) {
 	if err := in.Validate(); err != nil {
-		return domain.Assignment{}, err
+		return domain.Updated{}, err
 	}
 
 	tx, err := s.Begin(ctx)
 	if err != nil {
-		return domain.Assignment{}, fmt.Errorf("assignments: begin update: %w", err)
+		return domain.Updated{}, fmt.Errorf("assignments: begin update: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if err := schedule.LockWindows(ctx, tx); err != nil {
-		return domain.Assignment{}, err
+		return domain.Updated{}, err
 	}
 	current, err := lockForUpdate(ctx, tx, req.Scope(), req.ID)
 	if err != nil {
-		return domain.Assignment{}, err
+		return domain.Updated{}, err
 	}
 	testID, err := checkUpdate(ctx, tx, req, in, current)
 	if err != nil {
-		return domain.Assignment{}, err
+		return domain.Updated{}, err
 	}
 
 	next := domain.Schedule.ClosedAtAfter(current.closedAt, in)
@@ -167,10 +168,10 @@ func (s *Postgres) Update(ctx context.Context, req domain.Request, in domain.Wri
 		in.ReleaseSet, string(in.Review.Release), in.ClassAverageSet, in.Review.ShowClassAverage,
 		in.StudentNoteSet, in.StudentNote, string(modeAfter(current, in)),
 		gradebookCategoryArg(in), gradebookWeightArg(in)); err != nil {
-		return domain.Assignment{}, fmt.Errorf("assignments: update: %w", err)
+		return domain.Updated{}, fmt.Errorf("assignments: update: %w", err)
 	}
 	if err := replaceTargets(ctx, tx, req.Scope(), req.ID, in); err != nil {
-		return domain.Assignment{}, err
+		return domain.Updated{}, err
 	}
 	if err := audit.Write(ctx, tx, audit.Entry{
 		ActorUserID: &req.ActorID,
@@ -181,20 +182,31 @@ func (s *Postgres) Update(ctx context.Context, req domain.Request, in domain.Wri
 		IP:          opt.String(req.IP),
 		UserAgent:   opt.String(req.UserAgent),
 	}); err != nil {
-		return domain.Assignment{}, err
+		return domain.Updated{}, err
 	}
 	if _, err := schedule.RecomputeDeadlines(ctx, tx, recomputeFor(req, nil, "assignment_updated", in.Now)); err != nil {
-		return domain.Assignment{}, err
+		return domain.Updated{}, err
 	}
 
 	saved, err := s.get(ctx, tx, req.Scope(), req.ID, false)
 	if err != nil {
-		return domain.Assignment{}, err
+		return domain.Updated{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return domain.Assignment{}, fmt.Errorf("assignments: commit update: %w", err)
+		return domain.Updated{}, fmt.Errorf("assignments: commit update: %w", err)
 	}
-	return saved, nil
+	return domain.Updated{Assignment: saved, MovedFrom: movedFrom(current, in)}, nil
+}
+
+// movedFrom is the window an update moved away from: nil for a draft or one it
+// publishes, whose students have not been told of a window, for one it closes,
+// and for a course's lesson, whose window the course decides.
+func movedFrom(current lockedRow, in domain.WriteInput) *domain.Window {
+	if current.publishedAt == nil || in.CloseNow || current.courseLesson != nil {
+		return nil
+	}
+	was := domain.Window{OpensAt: current.opensAt, ClosesAt: current.closesAt}
+	return was.MovedFrom(domain.Window{OpensAt: in.OpensAt, ClosesAt: in.ClosesAt}, in.Now)
 }
 
 // lockedRow is what Update needs of the row it is about to overwrite.

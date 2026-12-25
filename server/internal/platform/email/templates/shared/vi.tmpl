@@ -1,0 +1,25 @@
+
+{{- /* What the emails about a class's sessions say of one change (SessionLine.In). */ -}}
+{{define "weekday"}}{{$d := .Weekday.String}}{{if eq $d "Monday"}}thứ Hai{{else if eq $d "Tuesday"}}thứ Ba{{else if eq $d "Wednesday"}}thứ Tư{{else if eq $d "Thursday"}}thứ Năm{{else if eq $d "Friday"}}thứ Sáu{{else if eq $d "Saturday"}}thứ Bảy{{else if eq $d "Sunday"}}Chủ nhật{{end}}{{end}}
+{{define "sessionAt"}}{{template "weekday" .}} {{.Format "02/01/2006, 15:04"}}{{end}}
+{{define "sessionWeekly"}}{{template "weekday" .}}, {{.Format "15:04"}}{{end}}
+{{define "sessionRoom"}}{{if .Room}}, phòng: {{.Room}}{{end}}{{end}}
+{{define "sessionRoomWas"}}{{if .PreviousRoom}} (trước là {{.PreviousRoom}}){{end}}{{end}}
+{{define "sessionMoved"}}{{if .Altered "length"}}, {{.DurationMinutes}} phút{{end}}{{if .Altered "room"}}, {{if .Room}}phòng: {{.Room}}{{else}}chưa xếp phòng{{end}}{{template "sessionRoomWas" .}}{{end}}{{end}}
+{{define "sessionStays"}}
+{{- if .Altered "length"}} kéo dài {{.DurationMinutes}} phút{{if .Altered "room"}},{{end}}{{end}}
+{{- if .Altered "room"}}{{if .Room}} đổi phòng: {{.Room}}{{else}} chưa xếp phòng{{end}}{{template "sessionRoomWas" .}}
+{{- else if not (.Altered "length")}} vẫn theo lịch{{end}}
+{{- end}}
+{{define "sessionLine"}}
+{{- if eq .Change "added"}}Buổi học mới: {{template "sessionAt" .StartsAt}}, {{.DurationMinutes}} phút{{template "sessionRoom" .}}.
+{{- else if eq .Change "cancelled"}}Đã huỷ buổi học {{template "sessionAt" .StartsAt}}.
+{{- else if eq .Change "restored"}}Buổi học {{template "sessionAt" .StartsAt}} vẫn diễn ra{{template "sessionRoom" .}}.
+{{- else if eq .Change "changed"}}
+  {{- if .Altered "time"}}Buổi học {{template "sessionAt" .PreviousStartsAt}} chuyển sang {{template "sessionAt" .StartsAt}}{{template "sessionMoved" .}}.
+  {{- else}}Buổi học {{template "sessionAt" .StartsAt}}{{template "sessionStays" .}}.{{end}}
+{{- else if eq .Change "weekly_added"}}Lịch lặp lại mới: {{template "sessionWeekly" .StartsAt}} hằng tuần, {{.DurationMinutes}} phút{{template "sessionRoom" .}}, từ {{.StartsAt.Format "02/01/2006"}}.
+{{- else if eq .Change "weekly_changed"}}Từ {{.StartsAt.Format "02/01/2006"}}, lịch lặp lại {{if .Altered "time"}}{{template "sessionWeekly" .PreviousStartsAt}} chuyển sang {{template "sessionWeekly" .StartsAt}}{{template "sessionMoved" .}}{{else}}{{template "sessionWeekly" .StartsAt}}{{template "sessionStays" .}}{{end}}.
+{{- else if eq .Change "weekly_ended"}}Lịch lặp lại {{template "sessionWeekly" .StartsAt}} {{if .LastDate}}kết thúc sau ngày {{.LastDate.Format "02/01/2006"}}{{else}}đã bị xoá{{end}}.
+{{- end}}{{with .Note}} Ghi chú: {{.}}{{end}}
+{{- end}}

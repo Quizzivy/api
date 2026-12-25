@@ -31,11 +31,13 @@ type groupMedia struct {
 	asset   string
 	denied  bool
 	minted  []string
+	until   []time.Time
 	read    []string
 }
 
-func (m *groupMedia) MintForStudent(_ context.Context, student, asset string) (mediamodel.SignedURLResult, error) {
+func (m *groupMedia) MintForStudent(_ context.Context, student, asset string, until time.Time) (mediamodel.SignedURLResult, error) {
 	m.minted = append(m.minted, student+":"+asset)
+	m.until = append(m.until, until)
 	if m.denied || student != m.student || asset != m.asset {
 		return mediamodel.SignedURLResult{}, mediadomain.ErrForbidden
 	}
@@ -48,13 +50,13 @@ func (m *groupMedia) Get(_ context.Context, id string) (mediadomain.Asset, error
 func (*groupMedia) SignedURL(context.Context, mediadomain.Asset) (string, error) {
 	return "", errors.New("teacher signing must not be used")
 }
-func (*groupMedia) SignedURLTTL() time.Duration { return time.Minute }
 
 func TestAttemptGroupTransportAuthorizesEveryAssetAndOmitsKeys(t *testing.T) {
 	for _, start := range []bool{false, true} {
 		t.Run(map[bool]string{false: "get", true: "start"}[start], func(t *testing.T) {
 			student, attempt, section, question, group, material, asset := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
-			session := domain.Session{Attempt: domain.Attempt{ID: attempt.String()}, SessionID: uuid.NewString(),
+			deadline := time.Now().Add(time.Hour)
+			session := domain.Session{Attempt: domain.Attempt{ID: attempt.String(), DeadlineAt: deadline}, SessionID: uuid.NewString(),
 				Questions: []domain.Question{{ID: question.String(), SectionID: section.String(), Type: "single_choice", Prompt: "Choose", GroupID: group.String()}},
 				Groups: []testsdomain.PreviewGroup{{ID: group.String(), SectionID: section.String(), Title: "Shared", QuestionIDs: []string{question.String()}, AssetIDs: []string{asset.String()},
 					Stimuli: []testsdomain.GroupStimulus{{ID: material.String(), Title: "Passage", Content: json.RawMessage(`{"format":"semantic_v1","blocks":[{"type":"paragraph","content":[{"type":"gap","id":"pick","label":"1"}]}]}`), Gaps: []testsdomain.GroupGapBinding{{GapID: "pick", Kind: "question", QuestionID: question.String()}}}},
@@ -120,6 +122,9 @@ func TestAttemptGroupTransportAuthorizesEveryAssetAndOmitsKeys(t *testing.T) {
 			}
 			if !reflect.DeepEqual(media.minted, []string{student.String() + ":" + asset.String()}) || !reflect.DeepEqual(media.read, []string{asset.String()}) {
 				t.Fatalf("incorrect asset authorization: %+v", media)
+			}
+			if !media.until[0].Equal(deadline) {
+				t.Errorf("the file is signed until %v, want the attempt's deadline %v", media.until[0], deadline)
 			}
 			media.denied = true
 			media.read = nil

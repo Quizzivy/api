@@ -22,6 +22,8 @@ type fakeSchedule struct {
 	busy      bool
 	upcoming  domain.Upcoming
 	weeklyOn  []domain.WeeklyOn
+	items     []domain.Notice
+	written   []domain.Notice
 	due       []domain.Email
 	teachers  []domain.WeeklyTeacher
 	figures   domain.WeeklyFigures
@@ -44,6 +46,15 @@ func (f *fakeSchedule) Locked(_ context.Context, fn func(domain.ScheduledRun) er
 		return false, nil
 	}
 	return true, fn(f)
+}
+
+func (f *fakeSchedule) DueItems(context.Context, time.Time) ([]domain.Notice, error) {
+	return f.items, nil
+}
+
+func (f *fakeSchedule) WriteItems(_ context.Context, notices []domain.Notice) (int, error) {
+	f.written = append(f.written, notices...)
+	return len(notices), nil
 }
 
 func (f *fakeSchedule) DueEmails(context.Context, time.Time) ([]domain.Email, error) {
@@ -85,7 +96,7 @@ var mondayInTokyo = time.Date(2026, 11, 15, 22, 0, 0, 0, time.UTC)
 
 func TestTheScheduledRunsRefuseWithoutTheirStore(t *testing.T) {
 	app := application.New(only(t))
-	if _, err := app.Commands.SendDueEmails.Handle(context.Background(), command.SendDueEmails{Now: mondayInTokyo}); !errors.Is(err, domain.ErrNoSchedule) {
+	if _, err := app.Commands.SendDue.Handle(context.Background(), command.SendDue{Now: mondayInTokyo}); !errors.Is(err, domain.ErrNoSchedule) {
 		t.Errorf("due emails: %v, want ErrNoSchedule", err)
 	}
 	if _, err := app.Commands.SendWeeklySummary.Handle(context.Background(), command.SendWeeklySummary{Now: mondayInTokyo}); !errors.Is(err, domain.ErrNoSchedule) {
@@ -106,7 +117,7 @@ func TestADueEmailTheKillSwitchNamesIsNotEnqueued(t *testing.T) {
 		domain.ClosingEmail(plannedAssignment, plannedTeacher, closes),
 	}}
 	done, err := scheduled(t, store, func(event string) bool { return event != "assignment.closing" }).
-		Commands.SendDueEmails.Handle(context.Background(), command.SendDueEmails{Now: mondayInTokyo})
+		Commands.SendDue.Handle(context.Background(), command.SendDue{Now: mondayInTokyo})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,11 +126,35 @@ func TestADueEmailTheKillSwitchNamesIsNotEnqueued(t *testing.T) {
 	}
 }
 
+// TestARunWritesTheItemsOfTheMomentsThatCameWhateverTheKillSwitchSays: the
+// in-app item of a moment is written by the scheduler, not when its reader opens
+// the app, and NOTIFY_EMAIL_EVENTS turns off emails alone. An item the store
+// would refuse is left out and the rest are written.
+func TestARunWritesTheItemsOfTheMomentsThatCameWhateverTheKillSwitchSays(t *testing.T) {
+	closes := mondayInTokyo.Add(time.Hour)
+	warning := domain.Notice{
+		UserID: plannedTeacher, Kind: domain.AssignmentClosing, Params: domain.Closing{Title: "Đề giữa kỳ", NotSubmitted: 4},
+		Target:    &domain.Target{Route: domain.RouteAssignment, AssignmentID: plannedAssignment},
+		DedupeKey: domain.ClosingKey(plannedAssignment, closes), Merge: domain.Replace,
+	}
+	nobody := warning
+	nobody.UserID = ""
+	store := &fakeSchedule{items: []domain.Notice{nobody, warning}, due: []domain.Email{domain.ClosingEmail(plannedAssignment, plannedTeacher, closes)}}
+	done, err := scheduled(t, store, func(string) bool { return false }).
+		Commands.SendDue.Handle(context.Background(), command.SendDue{Now: mondayInTokyo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(store.written) != 1 || store.written[0].UserID != plannedTeacher || done.InApp != 1 || done.Skipped != 2 || len(store.enqueued) != 0 {
+		t.Errorf("written %+v, enqueued %+v, done %+v: want the teacher's item and no email", store.written, store.enqueued, done)
+	}
+}
+
 func TestARunAnotherMachineHoldsWritesNothingAndSaysSo(t *testing.T) {
 	store := &fakeSchedule{busy: true, due: []domain.Email{domain.ReleasedEmail(plannedAssignment, plannedStudent)},
 		teachers: []domain.WeeklyTeacher{{ID: plannedTeacher, Zone: "Asia/Tokyo", Email: true}}}
 	app := scheduled(t, store, nil)
-	due, err := app.Commands.SendDueEmails.Handle(context.Background(), command.SendDueEmails{Now: mondayInTokyo})
+	due, err := app.Commands.SendDue.Handle(context.Background(), command.SendDue{Now: mondayInTokyo})
 	if err != nil || !due.Busy {
 		t.Errorf("due %+v %v, want busy", due, err)
 	}

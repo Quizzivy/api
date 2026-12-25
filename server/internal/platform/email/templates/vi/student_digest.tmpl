@@ -1,0 +1,38 @@
+{{define "subject"}}{{.Org}}: {{.Params.Count}} thông báo cho bạn{{end}}
+
+{{define "text"}}{{.Org}}
+
+{{if .Params.FullName}}Chào {{.Params.FullName}},{{else}}Chào bạn,{{end}}
+
+Bạn có nhiều thông báo trong một ngày, nên những thông báo còn lại được gộp vào email này:
+{{range .Params.Lines}}
+- {{.Text}}
+  {{.Link}}
+{{end}}{{if .Params.More}}
+Còn {{.Params.More}} thông báo khác trong Quizzivy.
+{{end}}
+Xem tất cả trong Quizzivy:
+
+{{.Link}}
+
+--
+Chọn loại email bạn muốn nhận:
+{{.Settings}}{{end}}
+
+{{define "html"}}<!doctype html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{template "subject" .}}</title></head>
+<body style="margin:0;padding:24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5">
+<p style="margin:0 0 24px;font-size:18px;font-weight:bold">{{.Org}}</p>
+<p>{{if .Params.FullName}}Chào {{.Params.FullName}},{{else}}Chào bạn,{{end}}</p>
+<p>Bạn có nhiều thông báo trong một ngày, nên những thông báo còn lại được gộp vào email này:</p>
+<ul style="margin:0 0 16px;padding:0 0 0 20px">{{range .Params.Lines}}
+<li style="margin:0 0 8px">{{.Text}} <a href="{{.Link}}">Mở</a></li>{{end}}
+</ul>
+{{if .Params.More}}<p>Còn {{.Params.More}} thông báo khác trong Quizzivy.</p>
+{{end}}<p>Xem tất cả trong Quizzivy:</p>
+<p><a href="{{.Link}}">Mở Quizzivy</a></p>
+<p style="font-size:14px;word-break:break-all">{{.Link}}</p>
+<p style="margin:32px 0 0;font-size:14px"><a href="{{.Settings}}">Chọn loại email bạn muốn nhận</a></p>
+</body>
+</html>{{end}}

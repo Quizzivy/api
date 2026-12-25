@@ -8,6 +8,8 @@ import (
 	"time"
 )
 
+// Delete removes a draft or closed assignment nobody sat, and tells the students
+// of one that had opened.
 type Delete struct {
 	Request domain.Request
 	Now     time.Time
@@ -15,5 +17,10 @@ type Delete struct {
 type DeleteHandler struct{ *support.Service }
 
 func (s DeleteHandler) Handle(ctx context.Context, cmd Delete) (cqrs.Nothing, error) {
-	return cqrs.Nothing{}, s.Repo.Delete(ctx, cmd.Request, cmd.Now)
+	tell, err := s.Repo.Delete(ctx, cmd.Request, cmd.Now)
+	if err != nil {
+		return cqrs.Nothing{}, err
+	}
+	s.TellDeleted(ctx, cmd.Request.ID, tell)
+	return cqrs.Nothing{}, nil
 }

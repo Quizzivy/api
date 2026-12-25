@@ -11,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"quizzivy/internal/core/adapters"
+	coursesapp "quizzivy/internal/modules/courses/application"
+	coursesrepo "quizzivy/internal/modules/courses/repositories"
 	notificationsapp "quizzivy/internal/modules/notifications/application"
 	notificationscommand "quizzivy/internal/modules/notifications/application/command"
 	notificationsrepo "quizzivy/internal/modules/notifications/repositories"
@@ -19,6 +21,8 @@ import (
 	"quizzivy/internal/platform/db"
 )
 
+// TestAStudentFindsOnePracticeReminderADayUnlessTheySwitchedItOff runs over the
+// evening of the 16th, on which a unit of their course opens, and the next.
 func TestAStudentFindsOnePracticeReminderADayUnlessTheySwitchedItOff(t *testing.T) {
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, db.TestDSN(t))
@@ -49,13 +53,20 @@ func TestAStudentFindsOnePracticeReminderADayUnlessTheySwitchedItOff(t *testing.
 	for _, student := range []string{reminded, silenced} {
 		one(`INSERT INTO app.class_members (class_id, user_id, joined_via) VALUES ($1, $2, 'admin') RETURNING user_id::text`, class, student)
 	}
+	course := one(`INSERT INTO app.courses (owner_id, created_by, title, status) VALUES ($1, $1, 'Khoá', 'published') RETURNING id::text`, teacher)
+	unit := one(`INSERT INTO app.course_units (course_id, ordinal, title, release_rule, release_on) VALUES ($1, 0, 'Chương 1', 'on_date', '2026-12-16') RETURNING id::text`, course)
+	one(`INSERT INTO app.course_lessons (unit_id, ordinal, kind, title, body, status, published_at) VALUES ($1, 0, 'reading', 'Bài', '{"format":"semantic_v1","blocks":[{"type":"paragraph","content":[{"type":"text","text":"Một","marks":[]}]}]}', 'published', '2026-12-01') RETURNING id::text`, unit)
+	one(`INSERT INTO app.course_classes (course_id, class_id, starts_on, pace, assigned_by, assigned_at) VALUES ($1, $2, '2026-12-01', 'self_paced', $3, '2026-12-01') RETURNING class_id::text`, course, class, teacher)
 	one(`INSERT INTO app.notification_preferences (user_id, event, in_app, email) VALUES ($1, 'practice.reminder', false, false) RETURNING event`, silenced)
 
 	scope := db.NewContext(tx)
 	app := notificationsapp.New(notificationsrepo.NewPostgres(scope)).
-		WithPractice(adapters.Practice{Query: vocabularyapp.New(vocabularyrepo.NewPostgres(scope)).Queries.Reminder})
+		WithPractice(adapters.Practice{
+			Query:   vocabularyapp.New(vocabularyrepo.NewPostgres(scope)).Queries.Reminder,
+			Courses: coursesapp.New(coursesrepo.NewPostgres(scope, adapters.LessonFiles{}, adapters.NewLessonAssignments()), nil).Queries.OpenedToday,
+		})
 	evening := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
-	for _, at := range []time.Time{evening, evening.Add(10 * time.Minute), evening.Add(4 * time.Hour), evening.AddDate(0, 0, 1)} {
+	for _, at := range []time.Time{evening.Add(-2 * time.Hour), evening, evening.Add(10 * time.Minute), evening.Add(4 * time.Hour), evening.AddDate(0, 0, 1)} {
 		for _, user := range []string{reminded, silenced, teacher} {
 			if _, err := app.Commands.MaterialiseDue.Handle(ctx, notificationscommand.MaterialiseDue{UserID: user, Now: at}); err != nil {
 				t.Fatal(err)
@@ -66,7 +77,7 @@ func TestAStudentFindsOnePracticeReminderADayUnlessTheySwitchedItOff(t *testing.
 		return one(`SELECT coalesce(string_agg(dedupe_key || ' ' || params || ' ' || target, '; ' ORDER BY dedupe_key), '') FROM app.notifications WHERE user_id = $1`, user)
 	}
 	key := "practice:" + reminded
-	if got, want := held(reminded), key+`:2026-12-16 {"count": 1} {"route": "flashcards"}; `+key+`:2026-12-17 {"count": 1} {"route": "flashcards"}`; got != want {
+	if got, want := held(reminded), key+`:2026-12-16 {"count": 1, "unitName": "Chương 1", "unitCount": 1} {"route": "flashcards"}; `+key+`:2026-12-17 {"count": 1} {"route": "flashcards"}`; got != want {
 		t.Errorf("the student holds %s, want %s", got, want)
 	}
 	if got := held(silenced) + held(teacher); got != "" {

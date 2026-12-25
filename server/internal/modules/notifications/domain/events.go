@@ -10,16 +10,19 @@ const (
 	EventAttemptSubmitted  Event = "attempt.submitted"
 	EventAttemptFlagged    Event = "attempt.flagged"
 	EventAssignmentClosing Event = "assignment.closing"
+	EventAssignmentOpened  Event = "assignment.opened"
 	EventAssignmentDueSoon Event = "assignment.due_soon"
 	EventResultReady       Event = "result.ready"
 	EventMessageReceived   Event = "message.received"
+	EventSessionChanged    Event = "session.changed"
+	EventContentShared     Event = "content.shared"
 	EventSummaryWeekly     Event = "summary.weekly"
 	EventPracticeReminder  Event = "practice.reminder"
 )
 
 var events = []Event{
-	EventAttemptSubmitted, EventAttemptFlagged, EventAssignmentClosing, EventAssignmentDueSoon, EventResultReady,
-	EventMessageReceived, EventSummaryWeekly, EventPracticeReminder,
+	EventAttemptSubmitted, EventAttemptFlagged, EventAssignmentClosing, EventAssignmentOpened, EventAssignmentDueSoon, EventResultReady,
+	EventMessageReceived, EventSessionChanged, EventContentShared, EventSummaryWeekly, EventPracticeReminder,
 }
 
 // Events returns every switch, in the order a set of preferences is answered.
@@ -56,19 +59,20 @@ func DefaultInApp(event Event) bool {
 }
 
 // staffEmail are the switches whose email a staff member gets until they save
-// them, as the deck draws them: a flag, a message and the weekly summary, and
-// the two student switches, which a staff member is not asked about.
+// them, as the deck draws them: a flag, a message, work with colleagues and the
+// weekly summary, and the student switches, which a staff member is not asked
+// about.
 var staffEmail = map[Event]bool{
-	EventAttemptFlagged: true, EventMessageReceived: true, EventSummaryWeekly: true,
-	EventAssignmentDueSoon: true, EventResultReady: true,
+	EventAttemptFlagged: true, EventMessageReceived: true, EventContentShared: true, EventSummaryWeekly: true,
+	EventAssignmentOpened: true, EventAssignmentDueSoon: true, EventResultReady: true, EventSessionChanged: true,
 }
 
 // DefaultPreference is the switch of a user who never saved it, as the deck
 // draws it (NotificationEvent): in the app unless DefaultInApp says not, and
 // by email for a student exactly when in the app, for a staff member for a
-// flag, a message, the weekly summary and the two student switches that have
-// one, and not for a submission, a closing assignment or the practice reminder,
-// which no email goes with.
+// flag, a message, work with colleagues, the weekly summary and the student
+// switches that have one, and not for a submission, a closing assignment or the
+// practice reminder, which no email goes with.
 func DefaultPreference(event Event, r Recipient) Preference {
 	p := Preference{Event: event, InApp: DefaultInApp(event)}
 	if r == Student {
@@ -113,26 +117,29 @@ func WithDefaults(stored []Preference, r Recipient) []Preference {
 	return r.Keep(out)
 }
 
-// WholeSet returns given in Events' order when it holds every switch exactly
-// once. It answers ErrUnknownEvent for an event that is not a switch, and
-// ErrEventsNotOnceEach when one is repeated or missing.
-func WholeSet(given []Preference) ([]Preference, error) {
+// Switches returns given in Events' order when it holds at least one switch and
+// each at most once: one left out keeps its value, so a page opened before a
+// switch existed still saves. It answers ErrUnknownEvent for an event that is
+// not a switch, and ErrEventRepeated when one is repeated or none is given.
+func Switches(given []Preference) ([]Preference, error) {
 	seen := make(map[Event]Preference, len(given))
 	for _, p := range given {
 		if !slices.Contains(events, p.Event) {
 			return nil, ErrUnknownEvent
 		}
 		if _, twice := seen[p.Event]; twice {
-			return nil, ErrEventsNotOnceEach
+			return nil, ErrEventRepeated
 		}
 		seen[p.Event] = p
 	}
-	if len(seen) != len(events) {
-		return nil, ErrEventsNotOnceEach
+	if len(seen) == 0 {
+		return nil, ErrEventRepeated
 	}
-	out := make([]Preference, 0, len(events))
+	out := make([]Preference, 0, len(seen))
 	for _, event := range events {
-		out = append(out, seen[event])
+		if p, ok := seen[event]; ok {
+			out = append(out, p)
+		}
 	}
 	return out, nil
 }

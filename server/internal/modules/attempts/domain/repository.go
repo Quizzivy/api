@@ -32,6 +32,9 @@ type Repository interface {
 	RecordPlay(ctx context.Context, in PlayInput, now time.Time) (Plays, error)
 	Save(ctx context.Context, in SaveInput, now time.Time) (SaveResult, Milestones, error)
 	Flush(ctx context.Context, in FlushInput, now time.Time) (Milestones, error)
+	// TakeLate keeps the answers that arrived after the paper's time ran out,
+	// closing the paper first when nothing has yet.
+	TakeLate(ctx context.Context, in LateInput, now time.Time) (LateResult, Milestones, error)
 	Submit(ctx context.Context, attemptID, studentID string, reason Reason, now time.Time) (AttemptRecord, Milestones, error)
 	ExpireIfDue(ctx context.Context, attemptID string, now time.Time) (Milestones, error)
 	DueAttempts(ctx context.Context, scope access.Scope, assignmentID string, now time.Time) ([]string, error)
@@ -55,8 +58,10 @@ type ReviewRepository interface {
 	GroupAudioPlays(ctx context.Context, attemptID string) (map[string]int, error)
 	GroupTranscripts(ctx context.Context, versionID string) (map[string]string, error)
 	Get(ctx context.Context, scope access.Scope, attemptID string) (Review, error)
-	Grade(ctx context.Context, scope access.Scope, attemptID string, grader Request, items []GradeItem) (Score, error)
-	Finish(ctx context.Context, scope access.Scope, attemptID string) (Attempt, error)
+	Grade(ctx context.Context, scope access.Scope, attemptID string, grader Request, items []GradeItem) (Marked, error)
+	// AcceptLate lets the late answers to questionIDs count.
+	AcceptLate(ctx context.Context, scope access.Scope, attemptID string, grader Request, questionIDs []string) (Marked, error)
+	Finish(ctx context.Context, scope access.Scope, attemptID string) (Finished, error)
 	SetNote(ctx context.Context, scope access.Scope, attemptID string, note *string) error
 	AnswersForQuestion(ctx context.Context, scope access.Scope, assignmentID, questionID string) (ByQuestion, error)
 }

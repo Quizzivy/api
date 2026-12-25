@@ -1,6 +1,7 @@
 package router_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -129,6 +130,10 @@ func (m *mediaLibrary) SignedURL(_ context.Context, key string, _ time.Duration)
 	return "https://signed.test/" + key, nil
 }
 
+func (m *mediaLibrary) MayBeAudio(head []byte) bool {
+	return !bytes.HasPrefix(head, []byte("\x89PNG"))
+}
+
 func (m *mediaLibrary) Audio(io.ReaderAt, int64) (string, int, error) {
 	return "audio/mpeg", 252_000, nil
 }
@@ -218,19 +223,19 @@ func TestAudioOverTheLimitAnswers413ThroughTheRouterWithoutBeingHeld(t *testing.
 
 	var rec *httptest.ResponseRecorder
 	allocated := allocatedDuring(func() {
-		rec = streamUpload(t, h, issuer, "", formPart{field: "file", filename: "khong-lo.mp3", bytes: 51 << 20})
+		rec = streamUpload(t, h, issuer, "", formPart{field: "file", filename: "khong-lo.mp3", bytes: mediadomain.MaxAudioBytes + 1})
 	})
 	if rec.Code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("51 MiB of audio answered %d, want 413: %s", rec.Code, rec.Body.String())
+		t.Fatalf("a byte over 95 MiB of audio answered %d, want 413: %s", rec.Code, rec.Body.String())
 	}
-	if code, message := errorCodeAndMessage(t, rec); code != "MEDIA_TOO_LARGE" || message != "Tệp vượt quá 50 MB. Vui lòng nén hoặc cắt ngắn tệp." {
-		t.Errorf("answered %s %q, want MEDIA_TOO_LARGE naming 50 MB", code, message)
+	if code, message := errorCodeAndMessage(t, rec); code != "MEDIA_TOO_LARGE" || message != "Tệp vượt quá 95 MB. Vui lòng nén hoặc cắt ngắn tệp." {
+		t.Errorf("answered %s %q, want MEDIA_TOO_LARGE naming 95 MB", code, message)
 	}
 	if len(library.puts) != 0 || len(library.inserts) != 0 {
 		t.Errorf("a refused upload was put %v and inserted %v", library.puts, library.inserts)
 	}
 	if limit := uint64(4 << 20); allocated > limit {
-		t.Errorf("the server allocated %.1f MiB for a 51 MiB upload, want under %d MiB: the body is being held in memory", float64(allocated)/(1<<20), limit>>20)
+		t.Errorf("the server allocated %.1f MiB for a 95 MiB upload, want under %d MiB: the body is being held in memory", float64(allocated)/(1<<20), limit>>20)
 	}
 }
 

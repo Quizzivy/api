@@ -50,8 +50,8 @@ type Repository interface {
 }
 
 // Scheduled is the store of the notification scheduler (T-R7.14), which reads
-// every user's due moments at once and writes their emails, and the weekly
-// summary's in-app item, outside any request.
+// every user's due moments at once and writes their in-app items and their
+// emails, the weekly summary's among them, outside any request.
 type Scheduled interface {
 	// Upcoming reads the moments after now that the next run waits for.
 	Upcoming(ctx context.Context, now time.Time, weekly WeeklyOn) (Upcoming, error)
@@ -70,12 +70,22 @@ type WeeklyOn struct {
 // ScheduledRun is one run of the scheduler, inside Scheduled.Locked's
 // transaction.
 type ScheduledRun interface {
+	// DueItems reads, for every account at once, the notices Repository.Due
+	// reads for one whose moment lies in (now - ScheduleLookback, now], and
+	// leaves out a teacher's warning that teacher already holds. A disabled
+	// account has none.
+	DueItems(ctx context.Context, now time.Time) ([]Notice, error)
+	// WriteItems writes each of notices its reader does not hold, under
+	// InsertAbsent's rules, and returns how many it wrote.
+	WriteItems(ctx context.Context, notices []Notice) (int, error)
 	// DueEmails reads the emails whose moment lies in (now - ScheduleLookback,
-	// now] and that the outbox does not hold yet: each student's reminders a
+	// now] and that the outbox does not hold yet: each student's test that
+	// opened to them and that they have not begun; each student's reminders a
 	// day and an hour before their own close, under T-R4.10b's rule (still
 	// open to them, not handed in, an attempt left; the day's only while the
-	// hour's is not yet due, and neither before the assignment was
-	// available); each teacher's warning an hour before an assignment's own
+	// hour's is not yet due, and neither at or before the moment the assignment
+	// opened); each test that closed without the student's paper, the morning
+	// after; each teacher's warning an hour before an assignment's own
 	// close, while a student they reach whose close it is has not handed in;
 	// and each graded paper's result that an after-close release showed at
 	// the student's close.

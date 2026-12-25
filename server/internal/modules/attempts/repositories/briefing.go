@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"quizzivy/internal/modules/attempts/domain"
+	"quizzivy/internal/shared/actor"
 	"quizzivy/internal/shared/answered"
 	"quizzivy/internal/shared/schedule"
 	"quizzivy/internal/shared/visibility"
@@ -44,6 +45,33 @@ func (s *Postgres) Briefing(ctx context.Context, attemptID string, now time.Time
 	}
 	if err != nil {
 		return domain.Briefing{}, fmt.Errorf("attempts: read briefing: %w", err)
+	}
+	return b, nil
+}
+
+var studentBriefingQuery = `
+	SELECT at.assignment_id::text, at.student_id::text, t.title, ` + actor.NameSQL(2) + `,
+	       ` + schedule.CloseOf("o") + ` > $3::timestamptz,
+	       a.review_show_score
+	         AND (a.review_release = 'on_submit' OR $3::timestamptz >= ` + schedule.CloseOf("o") + `)
+	  FROM app.attempts at
+	  JOIN app.assignments a ON a.id = at.assignment_id
+	  JOIN app.tests t ON t.id = a.test_id
+	  JOIN app.users s ON s.id = at.student_id AND s.disabled_at IS NULL
+	  ` + schedule.OverrideJoin("at.student_id") + `
+	 WHERE at.id = $1::uuid`
+
+// StudentBriefing reads what the student is told of what actorID did to their
+// attempt, voided or not. A disabled student's answers ErrNotFound.
+func (s *Postgres) StudentBriefing(ctx context.Context, attemptID, actorID string, now time.Time) (domain.StudentBriefing, error) {
+	var b domain.StudentBriefing
+	err := s.QueryRow(ctx, studentBriefingQuery, attemptID, actorID, now).Scan(
+		&b.AssignmentID, &b.StudentID, &b.Title, &b.TeacherName, &b.Open, &b.ShowsResult)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.StudentBriefing{}, domain.ErrNotFound
+	}
+	if err != nil {
+		return domain.StudentBriefing{}, fmt.Errorf("attempts: read the student's briefing: %w", err)
 	}
 	return b, nil
 }

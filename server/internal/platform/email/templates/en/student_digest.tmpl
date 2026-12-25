@@ -1,0 +1,38 @@
+{{define "subject"}}{{.Org}}: {{.Params.Count}} {{if eq .Params.Count 1}}notification{{else}}notifications{{end}} for you{{end}}
+
+{{define "text"}}{{.Org}}
+
+{{if .Params.FullName}}Hello {{.Params.FullName}},{{else}}Hello,{{end}}
+
+You had many notifications in one day, so the rest are together in this email:
+{{range .Params.Lines}}
+- {{.Text}}
+  {{.Link}}
+{{end}}{{if .Params.More}}
+{{.Params.More}} more in Quizzivy.
+{{end}}
+See them all in Quizzivy:
+
+{{.Link}}
+
+--
+Change which emails you get:
+{{.Settings}}{{end}}
+
+{{define "html"}}<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{template "subject" .}}</title></head>
+<body style="margin:0;padding:24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5">
+<p style="margin:0 0 24px;font-size:18px;font-weight:bold">{{.Org}}</p>
+<p>{{if .Params.FullName}}Hello {{.Params.FullName}},{{else}}Hello,{{end}}</p>
+<p>You had many notifications in one day, so the rest are together in this email:</p>
+<ul style="margin:0 0 16px;padding:0 0 0 20px">{{range .Params.Lines}}
+<li style="margin:0 0 8px">{{.Text}} <a href="{{.Link}}">Open</a></li>{{end}}
+</ul>
+{{if .Params.More}}<p>{{.Params.More}} more in Quizzivy.</p>
+{{end}}<p>See them all in Quizzivy:</p>
+<p><a href="{{.Link}}">Open Quizzivy</a></p>
+<p style="font-size:14px;word-break:break-all">{{.Link}}</p>
+<p style="margin:32px 0 0;font-size:14px"><a href="{{.Settings}}">Change which emails you get</a></p>
+</body>
+</html>{{end}}

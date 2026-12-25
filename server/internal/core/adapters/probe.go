@@ -11,6 +11,8 @@ import (
 // AudioProbe adapts the platform probe to media's AudioProbe port.
 type AudioProbe struct{}
 
+func (AudioProbe) MayBeAudio(head []byte) bool { return probe.MayBeAudio(head) }
+
 func (AudioProbe) Audio(r io.ReaderAt, size int64) (string, int, error) {
 	mime, durationMs, err := probe.Audio(r, size)
 	switch {

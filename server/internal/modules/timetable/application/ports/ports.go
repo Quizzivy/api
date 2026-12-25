@@ -2,17 +2,23 @@
 // holds a date and the terms ahead, from the organization module, the
 // calendar zone of an account's profile, from identity, and the assignment
 // windows the calendar draws and the assignments a student's week lists as
-// due, from assignments.
+// due, from assignments; and it tells a class through notifications.
 package ports
 
 import (
 	"context"
 	"time"
 
+	notificationscommand "quizzivy/internal/modules/notifications/application/command"
 	organizationmodel "quizzivy/internal/modules/organization/application/model"
 	"quizzivy/internal/modules/timetable/domain"
 	"quizzivy/internal/shared/access"
+	"quizzivy/internal/shared/cqrs"
 )
+
+// Notifier tells one user of a change to a class's sessions (the notifications
+// module's Notify command).
+type Notifier = cqrs.CommandHandler[notificationscommand.Notify, cqrs.Nothing]
 
 // Terms answers the term that holds the calendar day of on, read in on's own
 // location, or nil when no term holds it (adapters.Terms).

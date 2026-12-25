@@ -87,9 +87,14 @@ func SanitiseFilename(name string) string {
 	return name
 }
 
-// DefaultSignedURLTTL is §11.2's ten minutes. Short because the URL IS the
-// capability: one that outlives its purpose cannot be revoked afterwards.
+// DefaultSignedURLTTL is §11.2's ten minutes, to which Lifetime adds the time a
+// recording plays. Short because the URL IS the capability: one that outlives
+// its purpose cannot be revoked afterwards.
 const DefaultSignedURLTTL = 10 * time.Minute
+
+// LongestSignedURL bounds a URL signed until a moment a caller names, such as
+// the deadline of an attempt on an assignment that closes weeks from now.
+const LongestSignedURL = 12 * time.Hour
 
 // NewAssetID mints the id up front, because the storage key contains it -- the
 // object has to be written before the row exists, so the row cannot supply it.

@@ -62,7 +62,9 @@ type Dispatcher struct {
 // month because its budget was spent, Released rows a cap had held that were
 // made due again because budget remained, Expired rows failed because
 // their link expired while they waited, Skipped rows a Preparer dropped, and
-// Suppressed rows whose recipient is on the suppression list.
+// Suppressed rows whose recipient is on the suppression list. Held counts the
+// rows a student's day had no more room for, which the next morning's digest
+// lists.
 type Batch struct {
 	Busy       bool
 	Claimed    int
@@ -74,6 +76,7 @@ type Batch struct {
 	Expired    int
 	Skipped    int
 	Suppressed int
+	Held       int
 }
 
 type pending struct {
@@ -86,7 +89,19 @@ type pending struct {
 	secret    []byte
 	attempts  int
 	staff     bool
+	zone      *string
 	createdAt time.Time
+}
+
+// pendingColumns are a pending's columns, of an outbox row aliased o.
+var pendingColumns = `o.id::text, o.to_address, o.to_user_id::text, o.template, o.locale, o.params, o.secret_ciphertext, o.attempts,
+	       EXISTS (SELECT 1 FROM app.users u WHERE u.id = o.to_user_id AND ` + limits.StaffRole("u.role_id") + `),
+	       (SELECT u.time_zone FROM app.users u WHERE u.id = o.to_user_id), o.created_at`
+
+func scanPending(r pgx.Rows) (pending, error) {
+	var p pending
+	err := r.Scan(&p.id, &p.to, &p.toUserID, &p.template, &p.locale, &p.params, &p.secret, &p.attempts, &p.staff, &p.zone, &p.createdAt)
+	return p, err
 }
 
 type outcome struct {
@@ -116,8 +131,12 @@ type outcome struct {
 // before anything is claimed, whatever the budgets: it is never prepared,
 // sent or deferred, spends no attempt, and leaves its claim slot to mail that
 // can go; the log names the recipient's domain only. Of the due rows, R5's
-// own mail is claimed before the notification emails, each in the order it
-// fell due.
+// own mail is claimed before the notification emails, a student's digest before
+// the others, and each in the order it fell due. A student is sent at most
+// StudentMostADay notification emails on one of their own days: past that, one
+// that can wait for the morning is held for the digest that lists it, which is
+// written with it (T-V11.14). A digest that is sent or finally fails closes the
+// rows it stands for with it.
 // When ctx ends, no further row is sent and what was sent is still recorded.
 func (d *Dispatcher) Dispatch(ctx context.Context) (Batch, error) {
 	org, err := d.Org(ctx)
@@ -191,8 +210,9 @@ func (d *Dispatcher) spend(ctx context.Context, tx pgx.Tx, now, until time.Time,
 	if !until.IsZero() {
 		tag, err := tx.Exec(ctx, `
 			UPDATE app.email_outbox SET deliver_after = $2, held_by = $4
-			 WHERE sent_at IS NULL AND failed_at IS NULL AND deliver_after <= $1 AND template = ANY($3::text[])`,
-			now, until, d.Prepare.sendable(), heldBy)
+			 WHERE sent_at IS NULL AND failed_at IS NULL AND deliver_after <= $1 AND template = ANY($3::text[])
+			   AND held_by IS DISTINCT FROM $5`,
+			now, until, d.Prepare.sendable(), heldBy, heldForDigest)
 		if err != nil {
 			return err
 		}
@@ -212,8 +232,8 @@ func (d *Dispatcher) spend(ctx context.Context, tx pgx.Tx, now, until time.Time,
 func release(ctx context.Context, tx pgx.Tx, now time.Time, templates []string) (int, error) {
 	tag, err := tx.Exec(ctx, `
 		UPDATE app.email_outbox SET deliver_after = least(created_at, $1), held_by = NULL
-		 WHERE sent_at IS NULL AND failed_at IS NULL AND held_by IS NOT NULL AND template = ANY($2::text[])`,
-		now, templates)
+		 WHERE sent_at IS NULL AND failed_at IS NULL AND held_by <> $3 AND template = ANY($2::text[])`,
+		now, templates, heldForDigest)
 	if err != nil {
 		return 0, err
 	}
@@ -234,29 +254,29 @@ func noticeNames() []string {
 
 func (d *Dispatcher) sendDue(ctx context.Context, tx pgx.Tx, now time.Time, limit int, org string, batch *Batch) error {
 	rows, err := db.QueryMany(ctx, tx, `
-		SELECT o.id::text, o.to_address, o.to_user_id::text, o.template, o.locale, o.params, o.secret_ciphertext, o.attempts,
-		       EXISTS (SELECT 1 FROM app.users u WHERE u.id = o.to_user_id AND `+limits.StaffRole("u.role_id")+`),
-		       o.created_at
+		SELECT `+pendingColumns+`
 		  FROM app.email_outbox o
 		 WHERE o.sent_at IS NULL AND o.failed_at IS NULL AND o.deliver_after <= $1 AND o.template = ANY($3::text[])
-		 ORDER BY o.template = ANY($4::text[]), o.deliver_after, o.id
+		   AND o.held_by IS DISTINCT FROM $6
+		 ORDER BY o.template = ANY($4::text[]), o.template <> $5, o.deliver_after, o.id
 		 LIMIT $2
-		   FOR UPDATE OF o SKIP LOCKED`, []any{now, limit, d.Prepare.sendable(), noticeNames()}, func(r pgx.Rows) (pending, error) {
-		var p pending
-		err := r.Scan(&p.id, &p.to, &p.toUserID, &p.template, &p.locale, &p.params, &p.secret, &p.attempts, &p.staff, &p.createdAt)
-		return p, err
-	})
+		   FOR UPDATE OF o SKIP LOCKED`, []any{now, limit, d.Prepare.sendable(), noticeNames(), string(StudentDigest), heldForDigest}, scanPending)
 	if err != nil {
 		return err
 	}
 	batch.Claimed = len(rows)
 	record := context.WithoutCancel(ctx)
 	sent := false
-	for _, row := range rows {
-		if ctx.Err() != nil {
-			break
+	for i := 0; i < len(rows) && ctx.Err() == nil; i++ {
+		row := rows[i]
+		params, early, held, err := d.ready(ctx, tx, row, org)
+		if err != nil {
+			return err
 		}
-		params, early := d.prepare(ctx, row)
+		if held {
+			batch.Held++
+			continue
+		}
 		if early == nil {
 			if sent && !pause(ctx, d.Interval) {
 				break
@@ -269,6 +289,22 @@ func (d *Dispatcher) sendDue(ctx context.Context, tx pgx.Tx, now time.Time, limi
 		}
 	}
 	return nil
+}
+
+// ready is row as it is to be sent now: the params to render, or the outcome
+// that ends it without a send. One its student's day has no room for is held
+// for the digest instead, and a digest has gathered what was held for it.
+func (d *Dispatcher) ready(ctx context.Context, tx pgx.Tx, row pending, org string) (params Params, early *outcome, held bool, err error) {
+	if params, early = d.prepare(ctx, row); early != nil {
+		return nil, early, false, nil
+	}
+	if held, err = d.overDay(context.WithoutCancel(ctx), tx, row, params); err != nil || held {
+		return nil, nil, held, err
+	}
+	if digest, ok := params.(StudentDigestParams); ok {
+		params, early, err = d.gather(ctx, tx, row, digest, org)
+	}
+	return params, early, false, err
 }
 
 // prepare reads row's params and hands them to its template's Preparer. It
@@ -312,11 +348,9 @@ func (d *Dispatcher) deliver(ctx context.Context, row pending, params Params, or
 		}
 		secret = string(opened)
 	}
-	home := access.AudienceStudent
-	if row.staff || StaffOnly(Template(row.template)) {
-		home = access.AudienceStaff
-	}
-	rendered, err := d.Renderer.Render(Letter{Locale: row.locale, Org: org, AppURL: d.Hosts.URL(home), Params: params, Secret: secret, Zone: d.Location, Staff: home == access.AudienceStaff})
+	letter := d.letter(row, params, org)
+	letter.Secret = secret
+	rendered, err := d.Renderer.Render(letter)
 	if err != nil {
 		return outcome{kind: ErrPermanent, code: "render_failed"}
 	}
@@ -334,11 +368,30 @@ func (d *Dispatcher) deliver(ctx context.Context, row pending, params Params, or
 	return outcome{provider: provider}
 }
 
+// letter is params as a message to row's recipient, on the host they belong at.
+func (d *Dispatcher) letter(row pending, params Params, org string) Letter {
+	home := access.AudienceStudent
+	if row.staff || StaffOnly(params.Template()) {
+		home = access.AudienceStaff
+	}
+	return Letter{Locale: row.locale, Org: org, AppURL: d.Hosts.URL(home), Params: params, Zone: d.Location, Staff: home == access.AudienceStaff}
+}
+
+// What became of one row (record).
+const (
+	verdictSent    = "sent"
+	verdictSkipped = "skipped"
+	verdictRetry   = "retry"
+	verdictFailed  = "failed"
+)
+
+// record writes what became of row, and of the rows held for it when it is a
+// digest.
 func (d *Dispatcher) record(ctx context.Context, tx pgx.Tx, row pending, result outcome, batch *Batch) error {
 	at := d.now()
 	attempts := row.attempts + 1
 	var err error
-	verdict := "sent"
+	verdict := verdictSent
 	switch {
 	case result.kind == nil:
 		batch.Sent++
@@ -348,20 +401,20 @@ func (d *Dispatcher) record(ctx context.Context, tx pgx.Tx, row pending, result 
 			 WHERE id = $1`, row.id, at, truncate(result.provider, 200), attempts)
 	case result.skipped:
 		batch.Skipped++
-		verdict, attempts = "skipped", row.attempts
+		verdict, attempts = verdictSkipped, row.attempts
 		_, err = tx.Exec(ctx, `
 			UPDATE app.email_outbox
 			   SET failed_at = $2, last_error_code = $3, secret_ciphertext = NULL
 			 WHERE id = $1`, row.id, at, SkippedCode)
 	case errors.Is(result.kind, ErrTransient) && attempts < MaxAttempts:
 		batch.Retried++
-		verdict = "retry"
+		verdict = verdictRetry
 		_, err = tx.Exec(ctx, `
 			UPDATE app.email_outbox SET attempts = $2, last_error_code = $3, deliver_after = $4 WHERE id = $1`,
 			row.id, attempts, truncate(result.code, 64), at.Add(Backoff(attempts)))
 	default:
 		batch.Failed++
-		verdict = "failed"
+		verdict = verdictFailed
 		_, err = tx.Exec(ctx, `
 			UPDATE app.email_outbox
 			   SET failed_at = $2, attempts = $3, last_error_code = $4, secret_ciphertext = NULL
@@ -372,7 +425,7 @@ func (d *Dispatcher) record(ctx context.Context, tx pgx.Tx, row pending, result 
 	}
 	d.Logger.Info("email dispatched", "outboxId", row.id, "template", row.template, "outcome", verdict,
 		"code", result.code, "attempt", attempts, "toDomain", Domain(row.to))
-	return nil
+	return d.closeHeld(ctx, tx, row, verdict, result)
 }
 
 // failSuppressed closes, on tx, every due row of a template this dispatcher
@@ -422,12 +475,13 @@ func Backoff(attempts int) time.Duration {
 // NextDue answers when the earliest pending row of a template this
 // dispatcher sends falls due or its link expires, whichever is first, and false when
 // nothing is pending: a row a cap holds to the 1st is failed when its link
-// expires, not on the 1st.
+// expires, not on the 1st. A row held for a digest waits for the digest's own.
 func (d *Dispatcher) NextDue(ctx context.Context) (time.Time, bool, error) {
 	var due *time.Time
 	if err := d.DB.QueryRow(ctx, `
 		SELECT least(min(deliver_after), min(expires_at)) FROM app.email_outbox
-		 WHERE sent_at IS NULL AND failed_at IS NULL AND template = ANY($1::text[])`, d.Prepare.sendable()).Scan(&due); err != nil {
+		 WHERE sent_at IS NULL AND failed_at IS NULL AND template = ANY($1::text[]) AND held_by IS DISTINCT FROM $2`,
+		d.Prepare.sendable(), heldForDigest).Scan(&due); err != nil {
 		return time.Time{}, false, err
 	}
 	if due == nil {

@@ -20,7 +20,10 @@ import (
 
 const copyBufferBytes = 32 << 10
 
-var pngMagic = []byte("\x89PNG\r\n\x1a\n")
+var (
+	pngMagic = []byte("\x89PNG\r\n\x1a\n")
+	id3Head  = []byte("ID3\x04")
+)
 
 type zeros struct{}
 
@@ -45,6 +48,10 @@ func (s *streamed) Read(p []byte) (int, error) {
 }
 
 func audioOf(t *testing.T, size int64) *streamed {
+	return &streamed{t: t, body: io.LimitReader(io.MultiReader(bytes.NewReader(id3Head), zeros{}), size)}
+}
+
+func unknownOf(t *testing.T, size int64) *streamed {
 	return &streamed{t: t, body: io.LimitReader(zeros{}, size)}
 }
 
@@ -87,6 +94,10 @@ func (s *recordingStore) SignedURL(_ context.Context, key string, _ time.Duratio
 type scriptedAudio struct {
 	durationMs int
 	calls      int
+}
+
+func (*scriptedAudio) MayBeAudio(head []byte) bool {
+	return bytes.HasPrefix(head, id3Head) || bytes.Equal(head, mp4Head)
 }
 
 func (p *scriptedAudio) Audio(io.ReaderAt, int64) (string, int, error) {
@@ -300,8 +311,22 @@ func TestAudioOneByteOverTheLimitIsRefusedBeforeItIsIdentified(t *testing.T) {
 	b.nothingStored(t)
 
 	b = newBench()
-	if _, err := b.upload(imageOf(t, domain.MaxAudioBytes+1), nil); !errors.Is(err, domain.ErrTooLarge) || errors.Is(err, domain.ErrImageTooLarge) || b.images.calls != 0 {
-		t.Errorf("an unidentified body over the audio limit: %v after %d image probes, want the audio refusal", err, b.images.calls)
+	other := imageOf(t, domain.MaxAudioBytes+1)
+	if _, err := b.upload(other, nil); !errors.Is(err, domain.ErrImageTooLarge) || b.images.calls != 0 {
+		t.Errorf("an image larger than audio: %v after %d image probes, want its own refusal and none", err, b.images.calls)
+	}
+	if other.read != domain.LargeBytes+1 {
+		t.Errorf("%d bytes of an image were read, want no more than any upload is taken to", other.read)
+	}
+	b.nothingStored(t)
+
+	b = newBench()
+	other = unknownOf(t, domain.MaxAudioBytes)
+	if _, err := b.upload(other, nil); !errors.Is(err, domain.ErrUnsupportedType) || b.audio.calls != 0 {
+		t.Errorf("a file of no kind we know: %v after %d audio probes, want it called unsupported", err, b.audio.calls)
+	}
+	if other.read != domain.LargeBytes+1 {
+		t.Errorf("%d bytes of an unknown file were read, want no more than any upload is taken to", other.read)
 	}
 }
 

@@ -34,6 +34,14 @@ func Archived(startsAt time.Time, archivedAt *time.Time) bool {
 	return archivedAt != nil && !startsAt.Before(*archivedAt)
 }
 
+// ClassID is the class f's session is one of.
+func (f Found) ClassID() string {
+	if f.Series != nil {
+		return f.Series.ClassID
+	}
+	return f.Row.ClassID
+}
+
 // Exists reports whether the session f names exists: it does not start at or
 // after its class was archived (Archived).
 func (f Found) Exists() bool {

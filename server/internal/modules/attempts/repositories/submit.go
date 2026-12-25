@@ -49,7 +49,7 @@ func (s *Postgres) Submit(ctx context.Context, attemptID, studentID string, reas
 		return commitLimitClose(ctx, tx, attemptID, limit)
 	}
 	if reason == domain.TimerExpired && deadlineAt.Sub(now) > domain.TimerGrace {
-		return domain.AttemptRecord{}, domain.Milestones{}, &domain.DeadlineNotReachedError{DeadlineAt: deadlineAt}
+		return domain.AttemptRecord{}, domain.Milestones{}, &domain.DeadlineNotReachedError{DeadlineAt: deadlineAt, ServerTime: now}
 	}
 	if reason == domain.AutoSubmit {
 		reason = domain.Manual

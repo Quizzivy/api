@@ -9,6 +9,7 @@ import (
 
 	"quizzivy/internal/core/adapters"
 	notificationsdomain "quizzivy/internal/modules/notifications/domain"
+	timetabledomain "quizzivy/internal/modules/timetable/domain"
 	"quizzivy/internal/platform/email"
 )
 
@@ -77,6 +78,67 @@ func TestANotificationEmailIsSentOnlyWhileItIsOnAndStillTrue(t *testing.T) {
 	}
 }
 
+// TestAnEmailFollowsTheSwitchThatSaysItDoes fails when an email that offers
+// "Change which emails you get" asks about no switch, as a share and a change
+// of teacher did before T-V11.5, or when a new test's opening follows the
+// reminder's switch. facts answers what they are asked before any read.
+func TestAnEmailFollowsTheSwitchThatSaysItDoes(t *testing.T) {
+	const someone, thing = "0192a7c0-0000-7000-8000-0000000000a1", "0192a7c0-0000-7000-8000-0000000000a2"
+	for _, c := range []struct {
+		params email.Params
+		want   notificationsdomain.Event
+	}{
+		{email.ContentSharedParams{ResourceID: thing}, notificationsdomain.EventContentShared},
+		{email.ClassTeacherChangedParams{ClassID: thing}, notificationsdomain.EventContentShared},
+		{email.SessionChangedByColleagueParams{NoticeID: thing}, notificationsdomain.EventContentShared},
+		{email.SessionChangedParams{NoticeID: thing}, notificationsdomain.EventSessionChanged},
+		{email.AssignmentOpenedParams{AssignmentID: thing}, notificationsdomain.EventAssignmentOpened},
+		{email.AssignmentExtendedParams{AssignmentID: thing}, notificationsdomain.EventAssignmentOpened},
+		{email.AssignmentDueSoonParams{AssignmentID: thing}, notificationsdomain.EventAssignmentDueSoon},
+		{email.AssignmentRescheduledParams{AssignmentID: thing}, notificationsdomain.EventAssignmentOpened},
+		{email.AssignmentReopenedParams{AssignmentID: thing}, notificationsdomain.EventAssignmentOpened},
+		{email.AssignmentDeletedParams{AssignmentID: thing}, notificationsdomain.EventAssignmentOpened},
+		{email.AttemptExtendedParams{AttemptID: thing}, notificationsdomain.EventAssignmentOpened},
+		{email.AssignmentMissedParams{AssignmentID: thing}, notificationsdomain.EventAssignmentDueSoon},
+		{email.ResultChangedParams{AttemptID: thing}, notificationsdomain.EventResultReady},
+	} {
+		f := &facts{on: false}
+		_, send, err := adapters.NotificationPreparers(f, nil)[c.params.Template()].Prepare(context.Background(), email.Draft{ToUserID: someone, Params: c.params})
+		if err != nil || send {
+			t.Errorf("%s with its switch off: send %v, err %v", c.params.Template(), send, err)
+		}
+		if f.asked == nil || *f.asked != c.want {
+			t.Errorf("%s asks about the switch %v, want %s", c.params.Template(), f.asked, c.want)
+		}
+	}
+}
+
+// TestAnAttemptThatNoLongerCountsAndTheDigestAskNoSwitch fails when a student
+// can turn off being told that an attempt of theirs was voided or reset, or
+// when a switch or NOTIFY_EMAIL_EVENTS stops the digest itself, whose lines
+// each answer to their own.
+func TestAnAttemptThatNoLongerCountsAndTheDigestAskNoSwitch(t *testing.T) {
+	for _, tmpl := range []email.Template{email.AttemptReset, email.AttemptVoided, email.StudentDigest} {
+		params, err := email.DecodeParams(tmpl, []byte(`{}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := &facts{on: false}
+		off := func(string) bool { return tmpl != email.StudentDigest }
+		if _, _, err := adapters.NotificationPreparers(f, off)[tmpl].Prepare(context.Background(), email.Draft{ToUserID: "0192a7c0-0000-7000-8000-0000000000a1", Params: params}); err != nil {
+			t.Fatal(err)
+		}
+		if f.asked != nil {
+			t.Errorf("%s asked about the switch %v, want none", tmpl, *f.asked)
+		}
+	}
+	digest, send, err := adapters.NotificationPreparers(&facts{on: true}, func(string) bool { return false })[email.StudentDigest].
+		Prepare(context.Background(), email.Draft{ToUserID: "0192a7c0-0000-7000-8000-0000000000a1", Params: email.StudentDigestParams{}})
+	if err != nil || !send || digest.(email.StudentDigestParams).FullName != "Cô Lan" {
+		t.Errorf("with every email turned off the digest prepares as %+v (send %v, err %v)", digest, send, err)
+	}
+}
+
 // TestEveryNotificationEmailHasAPreparerAndTheModulesName fails when a
 // Prepared template has no Preparer, so that no dispatcher would ever send
 // it, or when the notifications module's list of emails, kill-switch names
@@ -97,14 +159,20 @@ func TestEveryNotificationEmailHasAPreparerAndTheModulesName(t *testing.T) {
 		}
 	}
 	module := []string{
-		string(notificationsdomain.EmailAttemptFlagged), string(notificationsdomain.EmailAssignmentExtended), string(notificationsdomain.EmailAssignmentDueSoon),
+		string(notificationsdomain.EmailAttemptFlagged), string(notificationsdomain.EmailAssignmentExtended), string(notificationsdomain.EmailAssignmentOpened), string(notificationsdomain.EmailAssignmentDueSoon),
 		string(notificationsdomain.EmailAssignmentClosing), string(notificationsdomain.EmailResultReady), string(notificationsdomain.EmailContentShared),
-		string(notificationsdomain.EmailClassTeacherChanged), string(notificationsdomain.EmailSubmissionsDigest), string(notificationsdomain.EmailMessageReceived),
+		string(notificationsdomain.EmailClassTeacherChanged), string(notificationsdomain.EmailSessionChanged), string(notificationsdomain.EmailSessionByColleague), string(notificationsdomain.EmailSubmissionsDigest), string(notificationsdomain.EmailMessageReceived),
 		string(notificationsdomain.EmailWeeklySummary), string(notificationsdomain.EmailAIAllowanceWarning),
 		string(notificationsdomain.EmailAICreditRequest), string(notificationsdomain.EmailAICreditRequestDecided),
+		string(notificationsdomain.EmailAssignmentRescheduled), string(notificationsdomain.EmailAssignmentReopened), string(notificationsdomain.EmailAssignmentDeleted),
+		string(notificationsdomain.EmailAssignmentMissed), string(notificationsdomain.EmailAttemptExtended), string(notificationsdomain.EmailAttemptReset),
+		string(notificationsdomain.EmailAttemptVoided), string(notificationsdomain.EmailResultChanged), string(email.StudentDigest),
 	}
 	if !slices.Equal(prepared, module) {
 		t.Errorf("the platform's notification emails are %v, the module's %v", prepared, module)
+	}
+	if notificationsdomain.SessionsEmailDelay != timetabledomain.NoticeWindow {
+		t.Errorf("the email about a class's sessions waits %v, and they join its notice for %v", notificationsdomain.SessionsEmailDelay, timetabledomain.NoticeWindow)
 	}
 	if email.DigestBucket != notificationsdomain.SubmittedBucket {
 		t.Errorf("the digest's bucket is %v, the in-app item's %v", email.DigestBucket, notificationsdomain.SubmittedBucket)

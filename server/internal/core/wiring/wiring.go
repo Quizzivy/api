@@ -148,7 +148,7 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *db
 	questionsApp, questionsRepo := questions(dbx, mediaApp)
 	testsApp := tests(dbx, questionsRepo, mediaRepo, mediaApp).WithNotifier(notificationsApp.Commands.Notify, logger)
 	questionsApp.WithTests(adapters.EditableTests{Tests: testsApp.Queries.Ownership})
-	coursesApp := courses(dbx, mediaApp)
+	coursesApp := courses(dbx, mediaApp).WithNotifier(notificationsApp.Commands.Notify, logger)
 	attemptsApp := attempts(dbx, notificationsApp.Commands.Notify, logger).WithGroupContexts(testsApp.Queries.GroupContexts).WithLessons(coursesApp.Queries.LessonOpenFor).WithZones(adapters.ProfileZone{Query: identityApp.Queries.EffectiveZone})
 	availabilityApp, availabilityTransport := availability(dbx, logger, cfg.AIEnabled())
 	aiApp, aiTransport, err := aiAssistant(cfg, dbx, notificationsApp.Commands.Notify, logger, completer, aiModules{
@@ -163,7 +163,7 @@ func Build(ctx context.Context, cfg config.Config, logger *slog.Logger, pool *db
 		tests: testsApp, questions: questionsApp, vocabulary: vocabularyApp, courses: coursesApp, identity: identityApp, notifier: notificationsApp.Commands.Notify,
 	}, logger)
 	messagingApp, messagingTransport, studentMessagingTransport := messaging(logger, dbx, objects, images, identityApp, attemptsApp, notificationsApp)
-	timetableApp, timetableTransport := timetable(dbx, identityApp, organizationApp)
+	timetableApp, timetableTransport := timetable(dbx, identityApp, organizationApp, notificationsApp.Commands.Notify, logger)
 	attachClassSchedules(classesApp, timetableApp)
 	auditApp, auditTransport := audit(dbx, identityApp, logger)
 	dashboardTransport, err := dashboard(cfg, dbx, dashboardModules{

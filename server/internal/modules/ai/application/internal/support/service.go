@@ -51,6 +51,7 @@ func (s *Service) TellWarning(ctx context.Context, w domain.Warning) {
 			UserID:    w.UserID,
 			Kind:      notificationsdomain.AIAllowanceWarning,
 			Params:    notificationsdomain.AllowanceWarning{Used: int(w.Used), Allowance: int(w.Allowance)},
+			Target:    &notificationsdomain.Target{Route: notificationsdomain.RouteAIUsage},
 			DedupeKey: notificationsdomain.AllowanceWarningKey(w.Month.Format(time.DateOnly)),
 			Merge:     notificationsdomain.Replace,
 		}}, nil
@@ -66,6 +67,7 @@ func (s *Service) TellManagers(ctx context.Context, filed domain.Filed) {
 				UserID:    id,
 				Kind:      notificationsdomain.AICreditRequest,
 				Params:    notificationsdomain.CreditRequest{TeacherName: filed.TeacherName, Credits: int(filed.Request.Amount)},
+				Target:    &notificationsdomain.Target{Route: notificationsdomain.RouteAICredits},
 				DedupeKey: notificationsdomain.CreditRequestKey(filed.Request.ID),
 				Merge:     notificationsdomain.Replace,
 			}
@@ -85,6 +87,7 @@ func (s *Service) TellDecision(ctx context.Context, decided domain.Decided) {
 			UserID:    decided.Request.UserID,
 			Kind:      notificationsdomain.AICreditRequestDecided,
 			Params:    notificationsdomain.CreditRequestDecided{Credits: int(decided.Request.Amount), Decision: decision},
+			Target:    &notificationsdomain.Target{Route: notificationsdomain.RouteAIUsage},
 			DedupeKey: notificationsdomain.CreditDecisionKey(decided.Request.ID),
 			Merge:     notificationsdomain.Replace,
 		}}, nil
