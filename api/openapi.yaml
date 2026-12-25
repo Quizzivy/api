@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: Quizzivy API
-  version: 1.1.0
+  version: 1.2.0
   contact:
     name: Thuong
     url: https://github.com/SekiroKenjii/Quizzivy
