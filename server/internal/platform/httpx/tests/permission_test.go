@@ -1,8 +1,11 @@
 package httpx_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -79,6 +82,35 @@ func TestAnOpenRoutePassesWithAndWithoutAToken(t *testing.T) {
 	for _, token := range []string{"", "student@0", "unknown@0"} {
 		if got := call(h, "POST /open", token); got != http.StatusNoContent {
 			t.Errorf("open route with %q: %d, want it passed", token, got)
+		}
+	}
+}
+
+// Fails when a line of the log cannot be found by the user it is about, or an
+// anonymous request's names one.
+func TestTheRequestLogNamesTheSignedInUserWhateverTheAnswer(t *testing.T) {
+	h := gateBefore(principals, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	for _, c := range []struct {
+		pattern, token string
+		status         int
+		user           any
+	}{
+		{"GET /app", "student@0", http.StatusNoContent, "student"},
+		{"GET /teacher", "student@0", http.StatusForbidden, "student"},
+		{"GET /app", "unknown@0", http.StatusUnauthorized, "unknown"},
+		{"GET /app", "broken@0", http.StatusInternalServerError, "broken"},
+		{"POST /open", "", http.StatusNoContent, nil},
+	} {
+		var logs bytes.Buffer
+		if got := call(httpx.Logging(slog.New(slog.NewJSONHandler(&logs, nil)))(h), c.pattern, c.token); got != c.status {
+			t.Errorf("%s as %q: %d, want %d", c.pattern, c.token, got, c.status)
+		}
+		var line map[string]any
+		if err := json.Unmarshal(logs.Bytes(), &line); err != nil {
+			t.Fatalf("log = %q: %v", logs.String(), err)
+		}
+		if line["user_id"] != c.user {
+			t.Errorf("%s as %q logged user_id %v, want %v", c.pattern, c.token, line["user_id"], c.user)
 		}
 	}
 }

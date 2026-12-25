@@ -90,6 +90,9 @@ func TestDuringAWindowTheAPIAnswers503TheSPACanRead(t *testing.T) {
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != allowedOrigin {
 		t.Errorf("Access-Control-Allow-Origin = %q; without it the SPA cannot read the 503", got)
 	}
+	if got := rec.Header().Get("X-Quizzivy-Maintenance"); got != "1" {
+		t.Errorf("X-Quizzivy-Maintenance = %q, want 1: without it the watch on the box takes a planned window for an outage", got)
+	}
 	retry, err := strconv.Atoi(rec.Header().Get("Retry-After"))
 	if err != nil || retry < 89*60 || retry > 90*60 {
 		t.Errorf("Retry-After = %q, want the seconds until the window ends", rec.Header().Get("Retry-After"))
@@ -130,8 +133,12 @@ func TestHealthAndStatusAnswerDuringAWindow(t *testing.T) {
 		{http.MethodGet, "/healthz"},
 		{http.MethodGet, "/public/status"},
 	} {
-		if rec := send(h, tc.method, tc.path, nil); rec.Code != http.StatusOK {
+		rec := send(h, tc.method, tc.path, nil)
+		if rec.Code != http.StatusOK {
 			t.Errorf("%s %s = %d during a window, want 200", tc.method, tc.path, rec.Code)
+		}
+		if got := rec.Header().Get("X-Quizzivy-Maintenance"); got != "" {
+			t.Errorf("%s %s has X-Quizzivy-Maintenance %q, want it on refusals alone", tc.method, tc.path, got)
 		}
 	}
 	var body struct {

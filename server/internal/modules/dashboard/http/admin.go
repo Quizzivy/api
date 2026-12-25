@@ -10,6 +10,7 @@ import (
 	audithttp "quizzivy/internal/modules/audit/http"
 	"quizzivy/internal/modules/dashboard/application/query"
 	"quizzivy/internal/modules/dashboard/domain"
+	"quizzivy/internal/platform/httpapi"
 	"quizzivy/internal/platform/httpx"
 	"quizzivy/internal/shared/access"
 )
@@ -91,6 +92,9 @@ func toAPIOverview(o domain.AdminOverview) openapi.AdminOverview {
 	for i, a := range o.Attention {
 		out.Attention[i] = openapi.AdminAttention{Kind: openapi.AdminAttentionKind(a.Kind), Count: a.Count, Detail: toAPIDetail(a.Detail)}
 	}
+	if u := o.Undelivered; u != nil {
+		out.Undelivered = toAPIUndelivered(*u)
+	}
 	if o.RecentChanges != nil {
 		entries := make([]openapi.AuditEntry, len(o.RecentChanges))
 		for i, e := range o.RecentChanges {
@@ -115,6 +119,15 @@ func toAPIDetail(d *domain.AttentionDetail) *openapi.AdminAttentionDetail {
 		MediaPercent: d.MediaPercent, ImportsPercent: d.ImportsPercent, StoragePercent: d.StoragePercent,
 		DatabasePercent: d.DatabasePercent, HeldUntil: d.HeldUntil, Used: d.Used, Allowance: d.Allowance,
 	}
+}
+
+func toAPIUndelivered(u domain.Undelivered) *openapi.AdminUndelivered {
+	out := &openapi.AdminUndelivered{Count: u.Addresses, EmailAddress: u.Address, EmailKind: openapi.AdminEmailKind(u.Kind)}
+	if u.UserID != "" {
+		id := httpapi.RawUUID(u.UserID)
+		out.UserId = &id
+	}
+	return out
 }
 
 func toAPIUsage(u domain.Usage) openapi.Usage {

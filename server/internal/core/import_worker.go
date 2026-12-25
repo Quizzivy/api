@@ -14,6 +14,11 @@ import (
 	"time"
 )
 
+// heartbeat is the worker's: a minute apart, and withheld once a job has run
+// for longer than the 25 minutes the longest of them, an export or an account
+// import, is given.
+var heartbeat = jobs.HeartbeatSchedule{Every: time.Minute, Stuck: 30 * time.Minute}
+
 // RunImportWorker starts a separate processor with a conservative Go heap target; Docker conversion has its own independent hard limits.
 func RunImportWorker(ctx context.Context, logger *slog.Logger) error {
 	cfg, err := config.LoadImportWorker()
@@ -59,5 +64,7 @@ func RunImportWorker(ctx context.Context, logger *slog.Logger) error {
 		return err
 	}
 	logger.Info("import worker started", "pipeline", runner.Policy.PipelineVersion, "workerId", runner.Policy.WorkerID)
-	return jobs.RunImports(ctx, logger, jobs.ImportRunners{runner, userImports, exporter}, jobs.ImportSchedule{Wake: wake, Idle: cfg.IdlePoll, Retry: 2 * time.Second})
+	pulse := &jobs.Pulse{ImportRunner: jobs.ImportRunners{runner, userImports, exporter}}
+	go jobs.Beat(ctx, logger, pool.Ping, pulse, heartbeat)
+	return jobs.RunImports(ctx, logger, pulse, jobs.ImportSchedule{Wake: wake, Idle: cfg.IdlePoll, Retry: 2 * time.Second})
 }

@@ -42,6 +42,9 @@ func (centre) ClassCounts(context.Context) (domain.ClassCounts, error) {
 func (centre) DisabledTeacherClasses(context.Context) (domain.DisabledTeacherClasses, error) {
 	return domain.DisabledTeacherClasses{}, nil
 }
+func (centre) Undelivered(context.Context, time.Time, bool) (domain.Undelivered, error) {
+	return domain.Undelivered{Addresses: 1, Address: "an@example.test", UserID: "0198c0de-0000-7000-8000-000000000001", Kind: domain.EmailPasswordReset}, nil
+}
 func (centre) Held(context.Context, domain.EmailWindow) (domain.Held, error) {
 	return domain.Held{Seats: 9, Attempts: 9}, nil
 }
@@ -89,13 +92,13 @@ func TestTheOverviewIsFilledFromTheKeysTheCallerHolds(t *testing.T) {
 		want map[string]bool
 	}{
 		{"a custom role holding only the audit key", holder(access.SystemAuditRead),
-			map[string]bool{"people": false, "classes": false, "dailyActive": false, "recentChanges": true, "storage": false}},
+			map[string]bool{"people": false, "classes": false, "dailyActive": false, "undelivered": false, "recentChanges": true, "storage": false}},
 		{"a manager of people", holder(access.PeopleUsersManage),
-			map[string]bool{"people": true, "classes": false, "dailyActive": true, "recentChanges": false, "storage": false}},
+			map[string]bool{"people": true, "classes": false, "dailyActive": true, "undelivered": true, "recentChanges": false, "storage": false}},
 		{"the owner of the settings", holder(access.SystemSettingsWrite),
-			map[string]bool{"people": false, "classes": false, "dailyActive": false, "recentChanges": false, "storage": true}},
+			map[string]bool{"people": false, "classes": false, "dailyActive": false, "undelivered": false, "recentChanges": false, "storage": true}},
 		{"an Admin", holder(access.All()...),
-			map[string]bool{"people": true, "classes": true, "dailyActive": true, "recentChanges": true, "storage": true}},
+			map[string]bool{"people": true, "classes": true, "dailyActive": true, "undelivered": true, "recentChanges": true, "storage": true}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -120,6 +123,18 @@ func TestTheOverviewIsFilledFromTheKeysTheCallerHolds(t *testing.T) {
 				t.Errorf("organizationName = %s", body["organizationName"])
 			}
 		})
+	}
+}
+
+func TestTheOverviewNamesTheAddressMailDoesNotReach(t *testing.T) {
+	ctx := gatedBy(t, holder(access.PeopleUsersManage), "GET /admin/overview", access.WorkspaceAdmin)
+	res, err := dashboardhttp.NewDashboard(adminApp()).GetAdminOverview(ctx, openapi.GetAdminOverviewRequestObject{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"count":1,"emailAddress":"an@example.test","emailKind":"password_reset","userId":"0198c0de-0000-7000-8000-000000000001"}`
+	if got := string(asJSON(t, res)["undelivered"]); got != want {
+		t.Errorf("undelivered = %s, want %s", got, want)
 	}
 }
 

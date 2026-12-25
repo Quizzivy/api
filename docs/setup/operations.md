@@ -36,8 +36,9 @@ This is a best-effort starting point: GitHub schedules can be delayed, and
 notification routing depends on the workflow actor/account settings. Upgrade to
 an external uptime service if prompt detection is required. No service account
 or billable subscription was created. Unexpected errors remain in the API
-container's structured logs with request IDs (`vps/scripts/compose logs api` on
-the box); an external error collector is deferred until a
+container's structured logs with request IDs (`journalctl -t quizzivy-api` on
+the box, kept across deploys; `docs/vps.md` in Quizzivy/infra, "Logs", has how to
+search them by request, by user and by status); an external error collector is deferred until a
 service and data handling policy are chosen. Never send answers, tokens or
 integrity payloads to an error collector by default.
 
@@ -52,7 +53,8 @@ References: [GitHub scheduled-workflow limitations](https://docs.github.com/en/a
 ## Request logs and what counts as a server error
 
 Every request logs one `http` line at INFO: `method`, `path`, `status`,
-`duration_ms` and `request_id`. A failure a handler returns also logs one
+`duration_ms` and `request_id`, with `client_ip`, and with `user_id` once a
+valid token names a user, whatever the answer is. A failure a handler returns also logs one
 `handler` line at ERROR with the same `request_id` and the error, and answers
 `500 INTERNAL`; the permission gate's and the API-reference gate's 500 log only
 the `http` line. Count 5xx from `status`.
@@ -595,7 +597,9 @@ path one of its routes serves, under any method, with 503 `MAINTENANCE`, except
 GET/HEAD `/livez`, `/healthz` and `/public/status`, so a migration or a provider
 change can run without users working against it. A path that no route serves gets
 its 404 without the gate asking about a window, so a scanner probing for `/.env`
-never makes the API read the database.
+never makes the API read the database. Those 503s carry `Retry-After` and
+`X-Quizzivy-Maintenance: 1`, by which the watch on the production box knows them
+from an outage (Quizzivy/infra, `docs/monitoring.md`).
 Plan one for anything that could fail half-way under live traffic. A window lasts at
 most 12 hours, starts no earlier than a minute ago, and never overlaps another.
 

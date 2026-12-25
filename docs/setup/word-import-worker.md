@@ -249,10 +249,13 @@ production image"). Its files are scratch files.
 3. **Acceptance.** Take one small `.docx` and one text-layer PDF through upload,
    review and draft. Then check `/healthz`.
 
-**Monitoring.** Only the deploy checks that the worker runs. The production
-monitor probes `/healthz` and the web app, not the worker. A worker that keeps
-failing shows as imports that stay queued, so check `vps/scripts/compose ps`
-and the worker's log on the box when that happens.
+**Monitoring.** Once a minute the worker logs `worker alive`. It withholds that
+line, with a warning `worker heartbeat withheld` in its place, while the database
+does not answer (`WORKER_DATABASE_UNREACHABLE`) or one job has run for more than
+30 minutes, longer than any job may (`WORKER_JOB_STUCK`). The first line comes a
+minute after the start, so a worker that crashes in a loop never writes one. The
+watch on the box mails the operator when the newest line is ten minutes old
+(Quizzivy/infra, `docs/monitoring.md`).
 
 **Turning it off.** Remove `IMPORT_PROCESSING_ENABLED` (from
 `deploy/production.env` and the box's `vps/app.env`) and the `worker` service

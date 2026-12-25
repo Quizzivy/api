@@ -120,6 +120,29 @@ const (
 	AttentionEmailExpired     AttentionKind = "email_expired"
 )
 
+// EmailKind is what an email was for, as the Admin console names it.
+type EmailKind string
+
+// The kinds of email.
+const (
+	EmailInvite        EmailKind = "invite"
+	EmailPasswordReset EmailKind = "password_reset"
+	EmailDataExport    EmailKind = "data_export"
+	EmailLead          EmailKind = "lead"
+	EmailNotification  EmailKind = "notification"
+)
+
+// UndeliveredFor is how far back the Overview looks for mail that did not arrive.
+const UndeliveredFor = 7 * 24 * time.Hour
+
+// Undelivered is how many addresses mail does not reach, and the newest of them with what its message was for and the account that has it, empty for a recipient of consultation requests without one.
+type Undelivered struct {
+	Addresses int
+	Address   string
+	UserID    string
+	Kind      EmailKind
+}
+
 // AttentionDetail holds the facts a row quotes; a field its kind does not use is nil.
 type AttentionDetail struct {
 	OldestCreatedAt *time.Time
@@ -169,13 +192,14 @@ func (c CreditsView) Attention() *Attention {
 	}
 }
 
-// AdminOverview is the Admin console's Overview. A section the viewer's keys do not open is nil; RecentChanges is nil when withheld and empty when the log is.
+// AdminOverview is the Admin console's Overview. A section the viewer's keys do not open is nil; Undelivered is nil when mail reaches every address too, and RecentChanges is nil when withheld and empty when the log is.
 type AdminOverview struct {
 	OrganizationName string
 	People           *People
 	Classes          *ClassCounts
 	DailyActive      *DailyActive
 	Attention        []Attention
+	Undelivered      *Undelivered
 	RecentChanges    []auditdomain.Entry
 	Storage          *Usage
 }

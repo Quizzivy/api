@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Quizzivy API",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "contact": {
       "name": "Thuong",
       "url": "https://github.com/SekiroKenjii/Quizzivy"
@@ -9631,6 +9631,7 @@
           "classes",
           "dailyActive",
           "attention",
+          "undelivered",
           "recentChanges",
           "storage"
         ],
@@ -9679,6 +9680,17 @@
             "items": {
               "$ref": "#/components/schemas/AdminAttention"
             }
+          },
+          "undelivered": {
+            "description": "The addresses mail does not reach, one more thing that needs doing.\nNeeds `people.users.manage`; `null` when every address is reached.\nApart from `attention` because a page of 1.1 cannot draw a row of a\nkind it does not know.\n",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AdminUndelivered"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "recentChanges": {
             "type": [
@@ -9907,6 +9919,45 @@
             "minimum": 0
           }
         }
+      },
+      "AdminUndelivered": {
+        "type": "object",
+        "description": "The addresses whose newest message of the last seven days did not reach\nthem: sending it failed for good, it bounced, or it was not sent because\nan earlier one had bounced or was marked as spam. An address leaves the\ncount when a later message reaches it, and when its account is disabled\nor has another address by now. An address that is no account's, only a\nrecipient of consultation requests, is counted for a caller who also\nholds `system.settings.write`.\n",
+        "required": [
+          "count",
+          "emailAddress",
+          "emailKind"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "emailAddress": {
+            "type": "string",
+            "description": "The address of the newest such message."
+          },
+          "emailKind": {
+            "$ref": "#/components/schemas/AdminEmailKind"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The account whose address it is. Absent for an address that is only a recipient of consultation requests."
+          }
+        }
+      },
+      "AdminEmailKind": {
+        "type": "string",
+        "description": "What an email was for, as the Admin console names it. `invite`: the\ninvitation to set a password or sign in. `password_reset`: the link to\nset a new one. `data_export`: an export is ready. `lead`: someone asked\nfor a consultation. `notification`: any other, the emails people turn on\nand off in their settings among them.\n",
+        "enum": [
+          "invite",
+          "password_reset",
+          "data_export",
+          "lead",
+          "notification"
+        ]
       },
       "AdminSummary": {
         "type": "object",
@@ -36444,7 +36495,7 @@
           "admin-overview"
         ],
         "summary": "The Admin console's Overview",
-        "description": "Everything the Overview draws in one read: the centre's name, how many\npeople and classes it holds, who was active on each of the last\nfourteen days, what needs attention, the five newest audit entries and\nthe storage meters.\n\nEach section is `null` for a caller who lacks its key, never an error,\nso a custom role sees only what it may: `people` and `dailyActive` need\n`people.users.manage`, `classes` needs `scope.all`, `recentChanges`\n`system.audit.read` and `storage` `system.settings.write`. An attention\nrow is held to the key of the page it leads to: `must_change_password`\nand `never_signed_in` need `people.users.manage`,\n`disabled_teacher_classes` `scope.all`, `storage` `system.settings.write`\nand `ai_credit_requests` `ai.credits.manage`, which exists only while the\nAI assistant is configured. A row whose count is zero is left out.\n\nDays are the local dates of the centre's `APP_TIMEZONE`, the same days\nthe activity table records. `people.activeThisWeek` counts the\ndistinct accounts active on any of the last seven of them, today\nincluded.\n",
+        "description": "Everything the Overview draws in one read: the centre's name, how many\npeople and classes it holds, who was active on each of the last\nfourteen days, what needs attention, the five newest audit entries and\nthe storage meters.\n\nEach section is `null` for a caller who lacks its key, never an error,\nso a custom role sees only what it may: `people`, `dailyActive` and\n`undelivered` need `people.users.manage`, `classes` needs `scope.all`,\n`recentChanges` `system.audit.read` and `storage`\n`system.settings.write`. An attention row is held to the key of the page\nit leads to: `must_change_password`\nand `never_signed_in` need `people.users.manage`,\n`disabled_teacher_classes` `scope.all`, `storage` `system.settings.write`\nand `ai_credit_requests` `ai.credits.manage`, which exists only while the\nAI assistant is configured. A row whose count is zero is left out.\n\nDays are the local dates of the centre's `APP_TIMEZONE`, the same days\nthe activity table records. `people.activeThisWeek` counts the\ndistinct accounts active on any of the last seven of them, today\nincluded.\n",
         "responses": {
           "200": {
             "description": "OK",
