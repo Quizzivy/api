@@ -32,7 +32,7 @@ func (s AdminOverviewHandler) Handle(ctx context.Context, q AdminOverview) (doma
 		today:   domain.LocalDay(s.Now(), s.Location),
 		out:     domain.AdminOverview{OrganizationName: brand.Name, Attention: []domain.Attention{}},
 	}
-	for _, step := range []func(context.Context) error{read.credits, read.accounts, read.people, read.classes, read.recentChanges, read.storage} {
+	for _, step := range []func(context.Context) error{read.credits, read.accounts, read.people, read.undelivered, read.classes, read.recentChanges, read.storage} {
 		if err := step(ctx); err != nil {
 			return domain.AdminOverview{}, err
 		}
@@ -98,6 +98,20 @@ func (r *overviewRead) people(ctx context.Context) error {
 			Kind: domain.AttentionNeverSignedIn, Count: a.NeverSignedIn,
 			Detail: &domain.AttentionDetail{OldestCreatedAt: a.OldestNeverSignedIn},
 		})
+	}
+	return nil
+}
+
+func (r *overviewRead) undelivered(ctx context.Context) error {
+	if !r.viewer.Users {
+		return nil
+	}
+	found, err := r.service.Repo.Undelivered(ctx, r.service.Now().Add(-domain.UndeliveredFor), r.viewer.Settings)
+	if err != nil {
+		return err
+	}
+	if row := found.Attention(); row != nil {
+		r.out.Attention = append(r.out.Attention, *row)
 	}
 	return nil
 }

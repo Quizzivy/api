@@ -597,7 +597,9 @@ path one of its routes serves, under any method, with 503 `MAINTENANCE`, except
 GET/HEAD `/livez`, `/healthz` and `/public/status`, so a migration or a provider
 change can run without users working against it. A path that no route serves gets
 its 404 without the gate asking about a window, so a scanner probing for `/.env`
-never makes the API read the database.
+never makes the API read the database. Those 503s carry `Retry-After` and
+`X-Quizzivy-Maintenance: 1`, by which the watch on the production box knows them
+from an outage (Quizzivy/infra, `docs/monitoring.md`).
 Plan one for anything that could fail half-way under live traffic. A window lasts at
 most 12 hours, starts no earlier than a minute ago, and never overlaps another.
 

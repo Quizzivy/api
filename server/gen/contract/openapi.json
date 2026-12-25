@@ -9821,6 +9821,7 @@
           "storage",
           "email_held",
           "email_expired",
+          "email_undelivered",
           "ai_credit_requests"
         ]
       },
@@ -9840,7 +9841,7 @@
           "count": {
             "type": "integer",
             "minimum": 1,
-            "description": "`must_change_password`: enabled accounts on a temporary password.\n`never_signed_in`: enabled accounts that have never signed in and\nare not on a temporary password. `disabled_teacher_classes`: classes,\narchived ones too, whose teacher is disabled. `storage`: how many of\nthe seat, teacher, file storage, largest media library, open\nimports and database readings are at `Usage.warnAtPercent` of their\nlimit or more, as `detail` quotes them (rounded half up).\n`email_held`: messages an email cap holds until a cap allows them.\n`email_expired`: this local month's messages a cap held until their\nlink expired, never sent. `ai_credit_requests`: the\nteachers waiting for more credits this month.\n"
+            "description": "`must_change_password`: enabled accounts on a temporary password.\n`never_signed_in`: enabled accounts that have never signed in and\nare not on a temporary password. `disabled_teacher_classes`: classes,\narchived ones too, whose teacher is disabled. `storage`: how many of\nthe seat, teacher, file storage, largest media library, open\nimports and database readings are at `Usage.warnAtPercent` of their\nlimit or more, as `detail` quotes them (rounded half up).\n`email_held`: messages an email cap holds until a cap allows them.\n`email_expired`: this local month's messages a cap held until their\nlink expired, never sent. `email_undelivered`: the addresses whose\nnewest message of the last seven days did not reach them: sending it\nfailed for good, it bounced, or it was not sent because an earlier\none had bounced or was marked as spam. An address leaves the count when a later message reaches\nit, and when its account is disabled or has another address by now.\n`ai_credit_requests`: the teachers waiting for more credits this\nmonth.\n"
           },
           "detail": {
             "description": "What the row's line quotes. `null` for `must_change_password` and `email_expired`.",
@@ -9857,7 +9858,7 @@
       },
       "AdminAttentionDetail": {
         "type": "object",
-        "description": "The facts a row quotes, by kind; a field its kind does not use is\nabsent. `never_signed_in`: `oldestCreatedAt`.\n`disabled_teacher_classes`: `className` and `teacherName` of the newest\nsuch class. `storage`: `seatsPercent`, `teachersPercent`,\n`storagePercent`, `mediaPercent`, `importsPercent` and\n`databasePercent`, each present only for a reading at or over\n`warnAtPercent` of its limit. `email_held`: `heldUntil`, when the first held\nmessage may go. `ai_credit_requests`: `teacherName`,\n`used` and `allowance` of the request waiting longest.\n",
+        "description": "The facts a row quotes, by kind; a field its kind does not use is\nabsent. `never_signed_in`: `oldestCreatedAt`.\n`disabled_teacher_classes`: `className` and `teacherName` of the newest\nsuch class. `storage`: `seatsPercent`, `teachersPercent`,\n`storagePercent`, `mediaPercent`, `importsPercent` and\n`databasePercent`, each present only for a reading at or over\n`warnAtPercent` of its limit. `email_held`: `heldUntil`, when the first held\nmessage may go. `email_undelivered`: `emailAddress` and `emailKind` of\nthe newest such message, and `userId`, the account whose address it is,\nabsent when it is only a recipient of consultation requests.\n`ai_credit_requests`: `teacherName`,\n`used` and `allowance` of the request waiting longest.\n",
         "additionalProperties": false,
         "properties": {
           "oldestCreatedAt": {
@@ -9898,6 +9899,16 @@
             "type": "string",
             "format": "date-time"
           },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "emailAddress": {
+            "type": "string"
+          },
+          "emailKind": {
+            "$ref": "#/components/schemas/AdminEmailKind"
+          },
           "used": {
             "type": "integer",
             "minimum": 0
@@ -9907,6 +9918,17 @@
             "minimum": 0
           }
         }
+      },
+      "AdminEmailKind": {
+        "type": "string",
+        "description": "What an email was for, as the Admin console names it. `invite`: the\ninvitation to set a password or sign in. `password_reset`: the link to\nset a new one. `data_export`: an export is ready. `lead`: someone asked\nfor a consultation. `notification`: any other, the emails people turn on\nand off in their settings among them.\n",
+        "enum": [
+          "invite",
+          "password_reset",
+          "data_export",
+          "lead",
+          "notification"
+        ]
       },
       "AdminSummary": {
         "type": "object",
@@ -36444,7 +36466,7 @@
           "admin-overview"
         ],
         "summary": "The Admin console's Overview",
-        "description": "Everything the Overview draws in one read: the centre's name, how many\npeople and classes it holds, who was active on each of the last\nfourteen days, what needs attention, the five newest audit entries and\nthe storage meters.\n\nEach section is `null` for a caller who lacks its key, never an error,\nso a custom role sees only what it may: `people` and `dailyActive` need\n`people.users.manage`, `classes` needs `scope.all`, `recentChanges`\n`system.audit.read` and `storage` `system.settings.write`. An attention\nrow is held to the key of the page it leads to: `must_change_password`\nand `never_signed_in` need `people.users.manage`,\n`disabled_teacher_classes` `scope.all`, `storage` `system.settings.write`\nand `ai_credit_requests` `ai.credits.manage`, which exists only while the\nAI assistant is configured. A row whose count is zero is left out.\n\nDays are the local dates of the centre's `APP_TIMEZONE`, the same days\nthe activity table records. `people.activeThisWeek` counts the\ndistinct accounts active on any of the last seven of them, today\nincluded.\n",
+        "description": "Everything the Overview draws in one read: the centre's name, how many\npeople and classes it holds, who was active on each of the last\nfourteen days, what needs attention, the five newest audit entries and\nthe storage meters.\n\nEach section is `null` for a caller who lacks its key, never an error,\nso a custom role sees only what it may: `people` and `dailyActive` need\n`people.users.manage`, `classes` needs `scope.all`, `recentChanges`\n`system.audit.read` and `storage` `system.settings.write`. An attention\nrow is held to the key of the page it leads to: `email_undelivered`,\n`must_change_password` and `never_signed_in` need `people.users.manage`,\n`disabled_teacher_classes` `scope.all`, `storage` `system.settings.write`\n(which `email_undelivered` needs too before it counts an address that is\nno account's, only a recipient of consultation requests) and\n`ai_credit_requests` `ai.credits.manage`, which exists only while the\nAI assistant is configured. A row whose count is zero is left out.\n\nDays are the local dates of the centre's `APP_TIMEZONE`, the same days\nthe activity table records. `people.activeThisWeek` counts the\ndistinct accounts active on any of the last seven of them, today\nincluded.\n",
         "responses": {
           "200": {
             "description": "OK",

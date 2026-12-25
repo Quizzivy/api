@@ -18,6 +18,11 @@ type MaintenanceSource interface {
 // the 503 is written, so a caller can add headers to that answer.
 type MaintenanceRefusal func(w http.ResponseWriter, r *http.Request)
 
+// maintenanceHeader marks the answers of a window. The watch on the production
+// box counts 5xx answers in the proxy's log, which holds no bodies, and leaves
+// these out: Retry-After alone does not tell them from a provider that is down.
+const maintenanceHeader = "X-Quizzivy-Maintenance"
+
 var maintenanceExempt = map[string]bool{"/livez": true, "/healthz": true, "/public/status": true}
 
 // Maintenance answers every request with 503 MAINTENANCE while a window is
@@ -45,6 +50,7 @@ func Maintenance(source MaintenanceSource, onRefuse ...MaintenanceRefusal) func(
 			}
 			wait := int(math.Ceil(time.Until(endsAt).Seconds()))
 			w.Header().Set("Retry-After", strconv.Itoa(max(wait, 1)))
+			w.Header().Set(maintenanceHeader, "1")
 			for _, refuse := range onRefuse {
 				refuse(w, r)
 			}

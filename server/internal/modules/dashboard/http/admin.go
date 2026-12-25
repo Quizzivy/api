@@ -10,6 +10,7 @@ import (
 	audithttp "quizzivy/internal/modules/audit/http"
 	"quizzivy/internal/modules/dashboard/application/query"
 	"quizzivy/internal/modules/dashboard/domain"
+	"quizzivy/internal/platform/httpapi"
 	"quizzivy/internal/platform/httpx"
 	"quizzivy/internal/shared/access"
 )
@@ -109,7 +110,13 @@ func toAPIDetail(d *domain.AttentionDetail) *openapi.AdminAttentionDetail {
 	if d == nil {
 		return nil
 	}
+	var user *openapi_types.UUID
+	if d.UserID != nil {
+		id := httpapi.RawUUID(*d.UserID)
+		user = &id
+	}
 	return &openapi.AdminAttentionDetail{
+		UserId: user, EmailAddress: d.EmailAddress, EmailKind: (*openapi.AdminEmailKind)(d.EmailKind),
 		OldestCreatedAt: d.OldestCreatedAt, ClassName: d.ClassName, TeacherName: d.TeacherName,
 		SeatsPercent: d.SeatsPercent, TeachersPercent: d.TeachersPercent,
 		MediaPercent: d.MediaPercent, ImportsPercent: d.ImportsPercent, StoragePercent: d.StoragePercent,
