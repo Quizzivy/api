@@ -17,6 +17,7 @@ import (
 	"quizzivy/internal/modules/dashboard/repositories"
 	"quizzivy/internal/platform/db"
 	"quizzivy/internal/shared/access"
+	"quizzivy/internal/shared/retention"
 )
 
 type homeWorld struct {
@@ -246,8 +247,24 @@ func TestScopeAllReadsExactlyWhatTheUnscopedHomeRead(t *testing.T) {
 	if after.ClosingSoon-before.ClosingSoon != 3 {
 		t.Fatalf("the fixture moved closing soon by %d, want 3", after.ClosingSoon-before.ClosingSoon)
 	}
+	w.scopeAllReads(t, after)
+
+	// The retention sweep takes the answer of p7, the only paper of s8: there
+	// is nothing left to mark. Other packages commit such rows to the shared
+	// database, so both sides have to leave them out (#217).
+	w.id(t, `UPDATE app.attempt_answers SET payload = $2::jsonb WHERE attempt_id = $1 RETURNING attempt_id::text`, w.p7, retention.RemovedAnswer)
+	removed := legacySummary(t, tx)
+	if removed.AwaitingGrading != after.AwaitingGrading-1 || removed.WaitingStudents != after.WaitingStudents-1 {
+		t.Fatalf("with an answer removed the unscoped home counts %d answers of %d students, want one less than %d of %d",
+			removed.AwaitingGrading, removed.WaitingStudents, after.AwaitingGrading, after.WaitingStudents)
+	}
+	w.scopeAllReads(t, removed)
+}
+
+func (w *homeWorld) scopeAllReads(t *testing.T, unscoped domain.Summary) {
+	t.Helper()
 	for name, scope := range map[string]access.Scope{"everyone": everyone, "a scope.all reader who teaches classes of their own": {UserID: w.b, All: true}} {
-		if got, want := figuresOf(w.summary(t, scope)), figuresOf(after); !sameFigures(got, want) {
+		if got, want := figuresOf(w.summary(t, scope)), figuresOf(unscoped); !sameFigures(got, want) {
 			t.Errorf("%s reads %+v, the unscoped home %+v", name, got, want)
 		}
 	}
@@ -262,7 +279,7 @@ func legacySummary(t *testing.T, q db.Querier) domain.Summary {
 		  (SELECT count(*)
 		     FROM app.attempt_answers ans
 		     JOIN app.attempts at ON at.id = ans.attempt_id
-		    WHERE ans.requires_manual AND ans.manual_score IS NULL
+		    WHERE ans.requires_manual AND ans.manual_score IS NULL AND ans.payload <> $1::jsonb
 		      AND at.status IN ('submitted', 'timed_out')),
 		  (SELECT count(*) FROM app.attempts at WHERE at.flagged),
           (SELECT count(*) FROM app.assignments a WHERE a.published_at IS NOT NULL
@@ -270,12 +287,14 @@ func legacySummary(t *testing.T, q db.Querier) domain.Summary {
              AND a.closes_at <= now() + interval '24 hours'),
           (SELECT count(DISTINCT at.student_id) FROM app.attempts at
              JOIN app.attempt_answers ans ON ans.attempt_id = at.id
-             WHERE at.status IN ('submitted','timed_out') AND ans.requires_manual AND ans.manual_score IS NULL),
+             WHERE at.status IN ('submitted','timed_out') AND ans.requires_manual AND ans.manual_score IS NULL
+               AND ans.payload <> $1::jsonb),
           (SELECT min(at.submitted_at) FROM app.attempts at
              WHERE at.status IN ('submitted','timed_out') AND EXISTS (
                SELECT 1 FROM app.attempt_answers ans WHERE ans.attempt_id = at.id
-                 AND ans.requires_manual AND ans.manual_score IS NULL))
-	`).Scan(
+                 AND ans.requires_manual AND ans.manual_score IS NULL
+                 AND ans.payload <> $1::jsonb))
+	`, retention.RemovedAnswer).Scan(
 		&out.AwaitingGrading, &out.FlaggedAttempts,
 		&out.ClosingSoon, &out.WaitingStudents, &out.OldestWaitingAt); err != nil {
 		t.Fatal(err)
