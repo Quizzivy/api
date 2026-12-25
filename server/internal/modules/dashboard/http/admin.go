@@ -110,6 +110,7 @@ func toAPIDetail(d *domain.AttentionDetail) *openapi.AdminAttentionDetail {
 		return nil
 	}
 	return &openapi.AdminAttentionDetail{
+		EmailAddress: d.EmailAddress, EmailKind: (*openapi.AdminEmailKind)(d.EmailKind),
 		OldestCreatedAt: d.OldestCreatedAt, ClassName: d.ClassName, TeacherName: d.TeacherName,
 		SeatsPercent: d.SeatsPercent, TeachersPercent: d.TeachersPercent,
 		MediaPercent: d.MediaPercent, ImportsPercent: d.ImportsPercent, StoragePercent: d.StoragePercent,

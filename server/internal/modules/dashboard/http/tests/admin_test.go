@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,6 +42,9 @@ func (centre) ClassCounts(context.Context) (domain.ClassCounts, error) {
 }
 func (centre) DisabledTeacherClasses(context.Context) (domain.DisabledTeacherClasses, error) {
 	return domain.DisabledTeacherClasses{}, nil
+}
+func (centre) Undelivered(context.Context, time.Time) (domain.Undelivered, error) {
+	return domain.Undelivered{Addresses: 1, Address: "an@example.test", Kind: domain.EmailPasswordReset}, nil
 }
 func (centre) Held(context.Context, domain.EmailWindow) (domain.Held, error) {
 	return domain.Held{Seats: 9, Attempts: 9}, nil
@@ -120,6 +124,18 @@ func TestTheOverviewIsFilledFromTheKeysTheCallerHolds(t *testing.T) {
 				t.Errorf("organizationName = %s", body["organizationName"])
 			}
 		})
+	}
+}
+
+func TestTheOverviewNamesTheAddressMailDoesNotReach(t *testing.T) {
+	ctx := gatedBy(t, holder(access.PeopleUsersManage), "GET /admin/overview", access.WorkspaceAdmin)
+	res, err := dashboardhttp.NewDashboard(adminApp()).GetAdminOverview(ctx, openapi.GetAdminOverviewRequestObject{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"count":1,"detail":{"emailAddress":"an@example.test","emailKind":"password_reset"},"kind":"email_undelivered"}`
+	if attention := string(asJSON(t, res)["attention"]); !strings.Contains(attention, want) {
+		t.Errorf("attention = %s, want the row %s", attention, want)
 	}
 }
 

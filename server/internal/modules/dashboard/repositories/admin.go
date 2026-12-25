@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"quizzivy/internal/modules/dashboard/domain"
+	"quizzivy/internal/platform/email"
 	"quizzivy/internal/shared/limits"
 )
 
@@ -116,6 +117,67 @@ func (p *Postgres) DisabledTeacherClasses(ctx context.Context) (domain.DisabledT
 	).Scan(&out.Count, &out.ClassName, &out.TeacherName)
 	if err != nil {
 		return domain.DisabledTeacherClasses{}, fmt.Errorf("dashboard: count classes of disabled teachers: %w", err)
+	}
+	return out, nil
+}
+
+// kindOf is what a message of template was for. A template not named here is a notification.
+func kindOf(template string) domain.EmailKind {
+	switch email.Template(template) {
+	case email.AccountInvite, email.SignInInvite:
+		return domain.EmailInvite
+	case email.PasswordResetLink:
+		return domain.EmailPasswordReset
+	case email.DataExportReady:
+		return domain.EmailDataExport
+	case email.LeadReceived:
+		return domain.EmailLead
+	default:
+		return domain.EmailNotification
+	}
+}
+
+// Undelivered counts the addresses mail does not reach, and names the newest.
+// Of each address it judges the newest message that was tried since then: one
+// that failed for good, or that was sent before the address bounced, did not
+// arrive. A message closed without a try says nothing: one its settings turned
+// off, one the morning's digest carried, one that was called back, and one that
+// waited under a cap until its link expired, which Held counts. An account's
+// address counts while the account is enabled and still has it, and one with no
+// account while the centre's consultation requests go to it.
+func (p *Postgres) Undelivered(ctx context.Context, since time.Time) (domain.Undelivered, error) {
+	var out domain.Undelivered
+	var template string
+	err := p.QueryRow(ctx, `
+		WITH newest AS (
+		  SELECT DISTINCT ON (address) address, o.id, o.to_user_id, o.template, o.sent_at, o.failed_at, closed_at
+		    FROM app.email_outbox o
+		   CROSS JOIN LATERAL (SELECT lower(btrim(o.to_address)) AS address, coalesce(o.sent_at, o.failed_at) AS closed_at,
+		                              coalesce(o.last_error_code, '') AS code) m
+		   WHERE closed_at >= $1
+		     AND code <> ALL($2::text[])
+		     AND (code <> 'expired' OR o.held_by IS NULL)
+		   ORDER BY address, closed_at DESC, o.id DESC
+		), lost AS (
+		  SELECT n.address, n.template, n.closed_at, n.id
+		    FROM newest n
+		    LEFT JOIN app.users u ON u.id = n.to_user_id
+		   WHERE (n.failed_at IS NOT NULL
+		          OR EXISTS (SELECT 1 FROM app.email_suppressions s
+		                      WHERE s.address = n.address AND s.reason = 'bounced' AND s.created_at >= n.sent_at))
+		     AND CASE WHEN n.to_user_id IS NULL
+		              THEN EXISTS (SELECT 1 FROM app.organization_settings g WHERE n.address = ANY (g.lead_recipients))
+		              ELSE u.disabled_at IS NULL AND lower(u.email) = n.address END)
+		SELECT (SELECT count(*)::int FROM lost), coalesce(l.address, ''), coalesce(l.template, '')
+		  FROM (VALUES (1)) anchor(one)
+		  LEFT JOIN LATERAL (SELECT address, template FROM lost ORDER BY closed_at DESC, id DESC LIMIT 1) l ON TRUE`,
+		since, []string{email.SkippedCode, email.DigestedCode, "cancelled"},
+	).Scan(&out.Addresses, &out.Address, &template)
+	if err != nil {
+		return domain.Undelivered{}, fmt.Errorf("dashboard: count undelivered addresses: %w", err)
+	}
+	if out.Addresses > 0 {
+		out.Kind = kindOf(template)
 	}
 	return out, nil
 }
