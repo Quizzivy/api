@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"quizzivy/internal/core/jobs"
 )
 
 // WorkerWake sends the import worker its wake signal. Signals coalesce into one
@@ -19,7 +21,7 @@ type WorkerWake struct {
 func NewWorkerWake(ctx context.Context, url string, logger *slog.Logger) *WorkerWake {
 	w := &WorkerWake{pending: make(chan struct{}, 1)}
 	client := &http.Client{Timeout: 2 * time.Second}
-	go func() {
+	go jobs.Keep(ctx, logger, "import worker wake", jobs.KeepPause, func(ctx context.Context) {
 		for {
 			select {
 			case <-ctx.Done():
@@ -30,7 +32,7 @@ func NewWorkerWake(ctx context.Context, url string, logger *slog.Logger) *Worker
 				}
 			}
 		}
-	}()
+	})
 	return w
 }
 

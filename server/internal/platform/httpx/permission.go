@@ -60,8 +60,7 @@ func RequirePermission(requirements map[string]access.Requirement, resolver Prin
 				WriteClientGone(w)
 				return
 			case err != nil:
-				WriteError(w, r, http.StatusInternalServerError, CodeInternal,
-					TextFor(r, "Đã xảy ra lỗi. Vui lòng thử lại.", "Something went wrong. Try again."))
+				WriteInternal(w, r)
 				return
 			case resolved.Disabled, caller.Epoch < resolved.Epoch:
 				writeUnauthenticated(w, r)

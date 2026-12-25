@@ -93,3 +93,27 @@ func TestNoBeatOnceAJobIsStuck(t *testing.T) {
 		}
 	})
 }
+
+// Fails when a worker whose every job panics looks alive, or one that panicked once never does again.
+func TestNoBeatWhileTheLastJobPanicked(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pulse := &jobs.Pulse{ImportRunner: &fakeRunner{run: func(call int) (bool, error) {
+			if call == 1 {
+				explode()
+			}
+			return false, nil
+		}}}
+		runs := 0
+		jobs.Keep(t.Context(), (&housekeepingLog{}).logger(), "imports", time.Minute, func(ctx context.Context) {
+			if runs++; runs == 2 {
+				if got := beatFor(t, 150*time.Second, answering, pulse); !slices.Equal(got, []string{"WORKER_JOB_PANICKED", "WORKER_JOB_PANICKED"}) {
+					t.Errorf("after a panic it logged %v, want two beats withheld", got)
+				}
+			}
+			_, _ = pulse.RunOne(ctx)
+		})
+		if got := beatFor(t, 61*time.Second, answering, pulse); !slices.Equal(got, []string{"alive"}) {
+			t.Errorf("after a run that returned it logged %v, want one beat", got)
+		}
+	})
+}

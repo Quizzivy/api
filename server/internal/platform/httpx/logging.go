@@ -57,28 +57,32 @@ func (s *statusRecorder) Write(p []byte) (int, error) {
 // 499, though the connection has carried only the first. It also remembers the
 // first failed write of the response, which ClientGone reads. The fields the
 // chain added with AddLogFields follow the request's own, and a 429 is logged
-// as a warning.
+// as a warning. A request that ends in a panic has its line too.
 func Logging(logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
 			rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+			defer rec.log(logger, r, start)
 			next.ServeHTTP(rec, r.WithContext(context.WithValue(r.Context(), recorderKey{}, rec)))
-			args := []any{
-				"method", r.Method,
-				"path", r.URL.Path,
-				"status", rec.status,
-				"duration_ms", time.Since(start).Milliseconds(),
-				"request_id", RequestIDFromContext(r.Context()),
-			}
-			rec.mu.Lock()
-			args = append(args, rec.fields...)
-			rec.mu.Unlock()
-			level := slog.LevelInfo
-			if rec.status == http.StatusTooManyRequests {
-				level = slog.LevelWarn
-			}
-			logger.Log(r.Context(), level, "http", args...)
 		})
 	}
+}
+
+func (s *statusRecorder) log(logger *slog.Logger, r *http.Request, start time.Time) {
+	args := []any{
+		"method", r.Method,
+		"path", r.URL.Path,
+		"status", s.status,
+		"duration_ms", time.Since(start).Milliseconds(),
+		"request_id", RequestIDFromContext(r.Context()),
+	}
+	s.mu.Lock()
+	args = append(args, s.fields...)
+	s.mu.Unlock()
+	level := slog.LevelInfo
+	if s.status == http.StatusTooManyRequests {
+		level = slog.LevelWarn
+	}
+	logger.Log(r.Context(), level, "http", args...)
 }

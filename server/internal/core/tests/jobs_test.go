@@ -9,36 +9,66 @@ import (
 	"testing"
 )
 
-func startedBy(t *testing.T, method string) []string {
+// kept lists the jobs that method starts through its keep, which runs each
+// under jobs.Keep, and counts the goroutines it starts in any other way.
+func kept(t *testing.T, method string) (started []string, bare int) {
 	t.Helper()
 	file, err := parser.ParseFile(token.NewFileSet(), filepath.Join("..", "core.go"), nil, parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var started []string
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
 		if !ok || fn.Recv == nil || fn.Name.Name != method {
 			continue
 		}
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
-			spawned, ok := n.(*ast.GoStmt)
-			if !ok {
-				return true
-			}
-			if call, ok := spawned.Call.Fun.(*ast.SelectorExpr); ok {
-				if pkg, ok := call.X.(*ast.Ident); ok && pkg.Name == "jobs" {
-					started = append(started, call.Sel.Name)
+			switch node := n.(type) {
+			case *ast.GoStmt:
+				if name, ok := jobOf(node.Call); !ok || name != "Keep" {
+					bare++
+				}
+			case *ast.CallExpr:
+				if own, ok := node.Fun.(*ast.Ident); ok && own.Name == "keep" {
+					started = append(started, jobsIn(node.Args[1])...)
 				}
 			}
 			return true
 		})
 	}
-	return started
+	return started, bare
+}
+
+func jobsIn(body ast.Expr) []string {
+	var found []string
+	ast.Inspect(body, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok {
+			if name, ok := jobOf(call); ok {
+				found = append(found, name)
+			}
+		}
+		return true
+	})
+	return found
+}
+
+func jobOf(call *ast.CallExpr) (string, bool) {
+	fn, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return "", false
+	}
+	pkg, ok := fn.X.(*ast.Ident)
+	return fn.Sel.Name, ok && pkg.Name == "jobs"
+}
+
+func TestServeStartsNothingThatAPanicCouldStopTheProcessWith(t *testing.T) {
+	if started, bare := kept(t, "Serve"); bare != 0 || len(started) == 0 {
+		t.Errorf("Serve starts %v under jobs.Keep and %d goroutines outside it, want none outside", started, bare)
+	}
 }
 
 func TestServeStartsTheDailyPrunes(t *testing.T) {
-	started := startedBy(t, "Serve")
+	started, _ := kept(t, "Serve")
 	for _, job := range []string{"PruneRefreshTokens", "PruneNotifications"} {
 		if !slices.Contains(started, job) {
 			t.Errorf("Serve starts %v, so %s never runs", started, job)
@@ -64,12 +94,11 @@ func TestServeStartsTheMediaSweepOnceAndOnlyWhileItsSwitchIsOn(t *testing.T) {
 				return true
 			}
 			enclosing = append(enclosing, n)
-			spawned, ok := n.(*ast.GoStmt)
+			call, ok := n.(*ast.CallExpr)
 			if !ok {
 				return true
 			}
-			call, ok := spawned.Call.Fun.(*ast.SelectorExpr)
-			if !ok || call.Sel.Name != "SweepRetiredMedia" {
+			if name, ok := jobOf(call); !ok || name != "SweepRetiredMedia" {
 				return true
 			}
 			starts++
