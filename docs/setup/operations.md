@@ -36,8 +36,9 @@ This is a best-effort starting point: GitHub schedules can be delayed, and
 notification routing depends on the workflow actor/account settings. Upgrade to
 an external uptime service if prompt detection is required. No service account
 or billable subscription was created. Unexpected errors remain in the API
-container's structured logs with request IDs (`vps/scripts/compose logs api` on
-the box); an external error collector is deferred until a
+container's structured logs with request IDs (`journalctl -t quizzivy-api` on
+the box, kept across deploys; `docs/vps.md` in Quizzivy/infra, "Logs", has how to
+search them by request, by user and by status); an external error collector is deferred until a
 service and data handling policy are chosen. Never send answers, tokens or
 integrity payloads to an error collector by default.
 
@@ -52,7 +53,8 @@ References: [GitHub scheduled-workflow limitations](https://docs.github.com/en/a
 ## Request logs and what counts as a server error
 
 Every request logs one `http` line at INFO: `method`, `path`, `status`,
-`duration_ms` and `request_id`. A failure a handler returns also logs one
+`duration_ms` and `request_id`, with `client_ip`, and with `user_id` once a
+valid token names a user, whatever the answer is. A failure a handler returns also logs one
 `handler` line at ERROR with the same `request_id` and the error, and answers
 `500 INTERNAL`; the permission gate's and the API-reference gate's 500 log only
 the `http` line. Count 5xx from `status`.
