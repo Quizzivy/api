@@ -601,7 +601,7 @@ func (h Attempts) GradeAttempt(ctx context.Context, request openapi.GradeAttempt
 		resp := httpapi.Error(ctx, openapi.ANSWERREMOVED, httpx.Text(ctx,
 			"Câu trả lời đã được xoá theo chính sách lưu trữ của trung tâm, nên không thể chấm.",
 			"This answer was removed under the centre's retention policy, so it cannot be graded."))
-		details := map[string]interface{}{"questionIds": removed.QuestionIDs}
+		details := questionIDsDetail(removed.QuestionIDs)
 		resp.Error.Details = &details
 		return openapi.GradeAttempt409JSONResponse(resp), nil
 	case errors.As(err, &invalid):
@@ -652,7 +652,7 @@ func gradeRefusal(ctx context.Context, refused *domain.GradeShapeError) openapi.
 			"Câu này cần được chấm bằng điểm số.",
 			"This question needs a score in points."))
 	}
-	details := map[string]interface{}{"questionIds": refused.QuestionIDs}
+	details := questionIDsDetail(refused.QuestionIDs)
 	resp.Error.Details = &details
 	return resp
 }

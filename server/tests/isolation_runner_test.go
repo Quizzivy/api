@@ -99,6 +99,7 @@ type iso struct {
 	cases  map[string]isoCase
 	shared string
 	made   []string
+	late   map[string]*party
 }
 
 func setPointer(t *testing.T, root any, pointer string, value string, must bool) (any, bool) {

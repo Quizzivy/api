@@ -40,6 +40,7 @@ func TestTheSettingsImpactCountsWhatTheSweepsDryRunCountsUnderTheAppRole(t *test
 	old := w.closedAt(cutoff.Add(-24 * time.Hour))
 	attempt := w.attempt(old, w.user("Học viên", "student"), "submitted", cutoff.Add(-24*time.Hour))
 	w.answers(attempt)
+	w.late(attempt, false)
 	w.event(attempt, w.cutoff(6).Add(-time.Hour))
 	w.event(attempt, w.cutoff(6).Add(time.Hour))
 	swept := w.attempt(old, w.user("Học viên đã xoá bài", "student"), "graded", cutoff.Add(-24*time.Hour))
@@ -85,9 +86,9 @@ func TestTheSettingsImpactCountsWhatTheSweepsDryRunCountsUnderTheAppRole(t *test
 		if a := got.Accounts; a != nil && (a.Anonymise != dry.Accounts.Anonymise || a.SkippedOwners != dry.Accounts.SkippedOwners) {
 			t.Errorf("policy %+v: the impact counts accounts %+v, the dry run %+v", policy, *a, dry.Accounts)
 		}
-		if policy.KeepFocusEventsMonths == 6 && (got.Answers.Attempts != 1 || got.Answers.Answers != 2 ||
+		if policy.KeepFocusEventsMonths == 6 && (got.Answers.Attempts != 1 || got.Answers.Answers != 3 ||
 			got.FocusEvents != 1 || got.Accounts.Anonymise != 1 || got.Accounts.SkippedOwners != 1) {
-			t.Errorf("the twelve-month policy counted %+v %+v %+v, want 1 attempt, 2 answers, 1 event, 1 account and 1 owner",
+			t.Errorf("the twelve-month policy counted %+v %+v %+v, want 1 attempt, 3 answers, 1 event, 1 account and 1 owner",
 				*got.Answers, got.FocusEvents, *got.Accounts)
 		}
 	}

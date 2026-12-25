@@ -195,6 +195,50 @@ func freshAttempt(x *iso, own *party) *party {
 	return own.with("attempt", attempt)
 }
 
+// lateSitting is B's assignment sat by a student of their own whose time ran
+// out before they handed it in, with an answer they have sent since. Doing the
+// same to that answer again changes nothing, so an operation's requests share
+// the one sitting.
+func lateSitting(x *iso, own *party, operation string) *party {
+	if made := x.late[operation]; made != nil {
+		late := own.with("attempt", made.id("attempt")).with("version-question", made.id("version-question")).with("option", made.id("option"))
+		late.session, late.mate = made.session, made.mate
+		return late
+	}
+	created := x.b.c.must(http.StatusCreated, http.MethodPost, "/teacher/students", map[string]any{
+		"email": "nop-tre-" + nonce(x.t) + "@example.com", "fullName": "Học viên gửi trễ", "classIds": []any{x.b.id("class")},
+	})
+	user := created["user"].(map[string]any)
+	learner := x.w.settledIn(user["email"].(string), created["temporaryPassword"].(string))
+	session := learner.must(http.StatusOK, http.MethodPost, "/app/assignments/"+x.b.id("assignment")+"/attempts", nil)
+	question := session["questions"].([]any)[0].(map[string]any)
+	late := own.with("attempt", id(session["attempt"].(map[string]any))).with("version-question", id(question)).
+		with("option", id(question["options"].([]any)[0].(map[string]any)))
+	late.session = session["sessionId"].(string)
+	x.w.runOut(late.id("attempt"))
+	learner.must(http.StatusOK, http.MethodPost, "/app/attempts/"+late.id("attempt")+"/late-answers", lateAnswer(late, late.id("version-question")))
+	late.mate = learner
+	if x.late == nil {
+		x.late = map[string]*party{}
+	}
+	x.late[operation] = late
+	return late
+}
+
+func lateSession(x *iso, own *party) *party {
+	late := lateSitting(x, own, "sendLateAnswers")
+	late.c = late.mate
+	return late
+}
+
+func lateAttempt(x *iso, own *party) *party { return lateSitting(x, own, "acceptLateAnswers") }
+
+func lateAnswer(own *party, question string) map[string]any {
+	return map[string]any{"sessionId": own.session, "answers": map[string]any{
+		question: map[string]any{"answer": map[string]any{"type": "choice", "optionIds": []any{own.id("option")}}},
+	}}
+}
+
 func freshSet(_ *iso, own *party) *party {
 	return own.with("question-set", id(own.c.must(http.StatusCreated, http.MethodPost, "/teacher/question-sets", map[string]any{
 		"name": "Bộ dùng một lần", "questionIds": []any{own.id("question")},
@@ -368,6 +412,7 @@ const (
 	notMember       = "removing someone who is not a member answers as removing a member does"
 	outsideEvent    = "an event naming a question outside the attempt's paper is kept without it; the cross-reference scan proves the id is not stored"
 	outsideAnswer   = "an answer to a question outside the attempt's paper is dropped; the cross-reference scan proves no row names it"
+	noLateAnswer    = "a question names its own late answer on this attempt, so every other id is refused as having none, whoever it belongs to"
 	ownOnly         = "marks only the caller's own notifications; any other id is skipped"
 
 	clientMade     = "a clientId is made by the client for its own message and names no resource; a repeat answers the message it made, and another sender's clientId is another key (messages_sender_client_key)"
@@ -692,9 +737,13 @@ func isolationCases() map[string]isoCase {
 		"flagAttempt":         {body: fixed(map[string]any{"flagged": true})},
 		"gradeAttempt":        {body: fixed(map[string]any{"items": []any{map[string]any{"questionId": "", "points": 1}}})},
 		"finishGrading":       {},
-		"getDashboard":        {},
-		"getTeacherSummary":   {},
-		"listStudents":        {excuse: map[string]string{"query classId": "a filter by a missing class lists nothing"}},
+		"acceptLateAnswers": {
+			fresh: lateAttempt, excuse: map[string]string{"body /questionIds/-": noLateAnswer},
+			body: fixed(map[string]any{"questionIds": []any{""}}),
+		},
+		"getDashboard":      {},
+		"getTeacherSummary": {},
+		"listStudents":      {excuse: map[string]string{"query classId": "a filter by a missing class lists nothing"}},
 		"createStudent": {body: func(x *iso, _ *party, _ string) any {
 			return map[string]any{"email": "tao-" + nonce(x.t) + "@example.com", "fullName": "Học viên mới", "classIds": []any{""}}
 		}},
@@ -740,6 +789,11 @@ func isolationCases() map[string]isoCase {
 			excuse:  map[string]string{"body /events/-/questionId": outsideEvent},
 			blind:   map[string]string{"body /events/-/questionId": outsideEvent},
 			body:    events(map[string]any{}),
+		},
+		"sendLateAnswers": {
+			student: true, fresh: lateSession,
+			excuse: map[string]string{"body /answers/+": outsideAnswer},
+			body:   func(_ *iso, own *party, _ string) any { return lateAnswer(own, "") },
 		},
 		"recordAudioPlay": {student: true, body: fixed(map[string]any{"questionId": ""})},
 		"recordGroupAudioPlay": {student: true, body: func(_ *iso, own *party, _ string) any {

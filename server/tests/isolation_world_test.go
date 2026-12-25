@@ -543,6 +543,7 @@ func (w *world) snapshotOf(p *party) string {
 		  UNION ALL SELECT row_to_json(x)::text FROM app.assignment_student_overrides x JOIN app.assignments a ON a.id = x.assignment_id WHERE a.created_by = $1::uuid
 		  UNION ALL SELECT row_to_json(x)::text FROM app.attempts x JOIN app.assignments a ON a.id = x.assignment_id WHERE a.created_by = $1::uuid
 		  UNION ALL SELECT row_to_json(x)::text FROM app.attempt_answers x JOIN app.attempts at ON at.id = x.attempt_id JOIN app.assignments a ON a.id = at.assignment_id WHERE a.created_by = $1::uuid
+		  UNION ALL SELECT row_to_json(x)::text FROM app.attempt_late_answers x JOIN app.attempts at ON at.id = x.attempt_id JOIN app.assignments a ON a.id = at.assignment_id WHERE a.created_by = $1::uuid
 		  UNION ALL SELECT row_to_json(x)::text FROM app.notifications x WHERE x.user_id = $1::uuid
 		  UNION ALL SELECT row_to_json(u)::text FROM app.users u WHERE u.id = $2::uuid
 		)

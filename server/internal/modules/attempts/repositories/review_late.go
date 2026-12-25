@@ -36,40 +36,43 @@ func (s *Reviews) AcceptLate(ctx context.Context, scope access.Scope, attemptID 
 		if err != nil {
 			return err
 		}
-		late, err := lockLate(ctx, tx, attemptID, questionIDs)
+		due, err := lockLate(ctx, tx, attemptID, questionIDs)
 		if err != nil {
-			return err
-		}
-		due, err := late.acceptable(questionIDs)
-		if err != nil {
-			return err
-		}
-		waiting, err := awaitingGrade(ctx, tx, attemptID)
-		if err != nil {
-			return err
-		}
-		if len(due) > 0 {
-			if err := takePlace(ctx, tx, attemptID, paper.versionID, grader.ActorID, s.now(), due); err != nil {
-				return err
-			}
-		}
-		if out.Score, err = recomputeScore(ctx, tx, attemptID); err != nil {
 			return err
 		}
 		if len(due) == 0 {
-			return nil
+			out.Score, err = recomputeScore(ctx, tx, attemptID)
+			return err
 		}
-		if out.PendingManual > 0 {
-			if err := reopenGrading(ctx, tx, attemptID); err != nil {
-				return err
-			}
-		} else if !waiting {
-			out.Before = paper.earned
+		if out, err = countLate(ctx, tx, attemptID, paper, grader.ActorID, s.now(), due); err != nil {
+			return err
 		}
 		return auditAcceptance(ctx, tx, attemptID, grader, s.now(), due, paper.earned, out.Earned)
 	})
 	if err != nil {
 		return domain.Marked{}, err
+	}
+	return out, nil
+}
+
+// countLate puts the due answers in place and scores the paper again.
+func countLate(ctx context.Context, tx pgx.Tx, attemptID string, paper lockedPaper, graderID string, now time.Time, due []lateRow) (domain.Marked, error) {
+	var out domain.Marked
+	waiting, err := awaitingGrade(ctx, tx, attemptID)
+	if err != nil {
+		return out, err
+	}
+	if err := takePlace(ctx, tx, attemptID, paper.versionID, graderID, now, due); err != nil {
+		return out, err
+	}
+	if out.Score, err = recomputeScore(ctx, tx, attemptID); err != nil {
+		return out, err
+	}
+	if out.PendingManual > 0 {
+		return out, reopenGrading(ctx, tx, attemptID)
+	}
+	if !waiting {
+		out.Before = paper.earned
 	}
 	return out, nil
 }
@@ -85,10 +88,10 @@ type lateRow struct {
 
 type lateRows map[string]lateRow
 
-// lockLate reads the late answers to questionIDs, and locks them with the
-// answers they would replace, so that the retention sweep removes neither
+// lockLate is the late answers to questionIDs still to accept. It locks them with
+// the answers they would replace, so that the retention sweep removes neither
 // meanwhile.
-func lockLate(ctx context.Context, tx pgx.Tx, attemptID string, questionIDs []string) (lateRows, error) {
+func lockLate(ctx context.Context, tx pgx.Tx, attemptID string, questionIDs []string) ([]lateRow, error) {
 	counted, err := tx.Query(ctx, `
 		SELECT question_id::text, payload FROM app.attempt_answers
 		 WHERE attempt_id = $1::uuid AND question_id = ANY($2::uuid[])
@@ -121,7 +124,7 @@ func lockLate(ctx context.Context, tx pgx.Tx, attemptID string, questionIDs []st
 	}); err != nil {
 		return nil, fmt.Errorf("review: lock late answers: %w", err)
 	}
-	return out, nil
+	return out.acceptable(questionIDs)
 }
 
 // acceptable is the late answers to questionIDs still to accept, in the order of

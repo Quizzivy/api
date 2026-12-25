@@ -99,7 +99,7 @@ func (h Attempts) AcceptLateAnswers(ctx context.Context, request openapi.AcceptL
 		return openapi.AcceptLateAnswers409JSONResponse(httpapi.ErrorWithDetails(ctx, openapi.ANSWERREMOVED, httpx.Text(ctx,
 			"Câu trả lời đã được xoá theo chính sách lưu trữ của trung tâm, nên không thể tính.",
 			"This answer was removed under the centre's retention policy, so it cannot be accepted."),
-			map[string]interface{}{"questionIds": removed.QuestionIDs})), nil
+			questionIDsDetail(removed.QuestionIDs))), nil
 	case errors.Is(err, domain.ErrPaperNotFound):
 		return openapi.AcceptLateAnswers404JSONResponse{NotFoundJSONResponse: openapi.NotFoundJSONResponse(httpapi.NotFound(ctx, msgAttemptNotFound(ctx)))}, nil
 	case errors.Is(err, domain.ErrPaperVoided):
@@ -108,6 +108,11 @@ func (h Attempts) AcceptLateAnswers(ctx context.Context, request openapi.AcceptL
 		return nil, err
 	}
 	return openapi.AcceptLateAnswers200JSONResponse(*toAPIScore(score)), nil
+}
+
+// questionIDsDetail names, in a refusal's details, the questions it is about.
+func questionIDsDetail(ids []string) map[string]interface{} {
+	return map[string]interface{}{"questionIds": ids}
 }
 
 func noLateAnswer(ctx context.Context, questionIDs []string) openapi.ErrorResponse {
@@ -165,7 +170,7 @@ func storedAnswer(questionID string, payload []byte) (*openapi.Answer, *bool, er
 	}
 	var decoded openapi.Answer
 	if err := json.Unmarshal(payload, &decoded); err != nil {
-		return nil, nil, fmt.Errorf("decode late answer for %s: %w", questionID, err)
+		return nil, nil, fmt.Errorf("decode stored answer for %s: %w", questionID, err)
 	}
 	return &decoded, nil, nil
 }

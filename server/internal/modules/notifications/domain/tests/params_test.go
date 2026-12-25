@@ -25,6 +25,7 @@ var everyKind = []struct {
 }{
 	{domain.Submitted{Title: "Đề giữa kỳ", Count: 6, ToGrade: 2}, domain.AttemptSubmitted, []string{"count", "title", "toGrade"}},
 	{domain.Flagged{StudentName: "Lê Hoàng Nam", Title: "Đề giữa kỳ", FocusLost: 3}, domain.AttemptFlagged, []string{"focusLost", "studentName", "title"}},
+	{domain.LateAnswers{StudentName: "Lê Hoàng Nam", Title: "Đề giữa kỳ", Count: 2}, domain.AttemptLateAnswers, []string{"count", "studentName", "title"}},
 	{domain.Closing{Title: "Đề giữa kỳ", NotSubmitted: 4}, domain.AssignmentClosing, []string{"notSubmitted", "title"}},
 	{domain.Joined{StudentName: "Nguyễn Gia Bảo", ClassName: "IELTS Foundation A"}, domain.ClassJoined, []string{"className", "studentName"}},
 	{domain.Opened{Title: "Đề giữa kỳ", ClosesAt: closes}, domain.AssignmentOpened, []string{"closesAt", "title"}},

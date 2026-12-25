@@ -2,7 +2,6 @@ package http
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"quizzivy/gen/openapi"
@@ -103,14 +102,8 @@ func (h Attempts) toAPIResultQuestion(ctx context.Context, studentID string, q d
 		}
 		out.ExplanationAssets = &assets
 	}
-	if domain.AnswerRemoved(q.Answer) {
-		out.AnswerRemoved = httpapi.Ptr(true)
-	} else if len(q.Answer) > 0 {
-		var decoded openapi.Answer
-		if err := json.Unmarshal(q.Answer, &decoded); err != nil {
-			return openapi.ResultQuestion{}, fmt.Errorf("decode stored answer for %s: %w", q.ID, err)
-		}
-		out.Answer = &decoded
+	if out.Answer, out.AnswerRemoved, err = storedAnswer(q.ID, q.Answer); err != nil {
+		return openapi.ResultQuestion{}, err
 	}
 	if q.CorrectOptions != nil {
 		ids := make([]openapi.Uuid, len(q.CorrectOptions))

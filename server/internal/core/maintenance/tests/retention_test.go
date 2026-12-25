@@ -193,6 +193,16 @@ func (w *sweepWorld) answers(attempt string) {
 	}
 }
 
+// late is an answer that arrived after the time ran out, over one that counted
+// when accepted is true.
+func (w *sweepWorld) late(attempt string, accepted bool) {
+	w.t.Helper()
+	w.exec(`INSERT INTO app.attempt_late_answers(attempt_id, question_id, payload, received_at, last_heard_at, key_released,
+			accepted_at, accepted_by, replaced_payload)
+		VALUES ($1, $2, $3::text::jsonb, now(), now(), false, CASE WHEN $4 THEN now() END, CASE WHEN $4 THEN $5::uuid END,
+			CASE WHEN $4 THEN $3::text::jsonb END)`, attempt, w.questions[0], answerPayload, accepted, w.teacher)
+}
+
 func (w *sweepWorld) payloads(attempt string) []string {
 	w.t.Helper()
 	rows, err := w.q.Query(w.ctx, `SELECT payload::text FROM app.attempt_answers WHERE attempt_id = $1 ORDER BY question_id`, attempt)
@@ -377,6 +387,41 @@ func TestTheAnswersStepRemovesAnswersOncePastTheCutoffOnBothClocks(t *testing.T)
 		again := w.sweep(maintenance.SweepOptions{Apply: true})
 		if again.Answers.Attempts != 0 || again.Answers.Answers != 0 || w.audits("retention.answers_removed") != 1 {
 			t.Errorf("a second run did work: %+v, %d entries", again.Answers, w.audits("retention.answers_removed"))
+		}
+	})
+}
+
+// TestTheAnswersStepRemovesTheLateAnswersToo fails when what a student wrote
+// outlives the policy because it arrived after the time ran out: beside the
+// answers that count, on a paper with none, or as what an accepted one replaced.
+func TestTheAnswersStepRemovesTheLateAnswersToo(t *testing.T) {
+	eachWorld(t, func(t *testing.T, w *sweepWorld) {
+		w.retention(months(12), 13, nil)
+		before, after := w.cutoff(12).Add(-w.margin), w.cutoff(12).Add(w.margin)
+		old := w.closedAt(before)
+		both := w.attempt(old, w.user("Học viên", "student"), "timed_out", before)
+		w.answers(both)
+		w.late(both, true)
+		alone := w.attempt(old, w.user("Học viên", "student"), "timed_out", before)
+		w.late(alone, false)
+		recent := w.attempt(old, w.user("Học viên", "student"), "timed_out", after)
+		w.late(recent, true)
+
+		first := w.sweep(maintenance.SweepOptions{Apply: true})
+		if first.Answers.Attempts != 2 || first.Answers.Answers != 4 {
+			t.Errorf("removed %d answers of %d attempts, want 4 of 2", first.Answers.Answers, first.Answers.Attempts)
+		}
+		held := func(attempt string) int {
+			return w.count(`SELECT count(*) FROM app.attempt_late_answers WHERE attempt_id = $1 AND (payload <> $2::text::jsonb OR replaced_payload IS NOT NULL)`, attempt, removedPayload)
+		}
+		if held(both) != 0 || held(alone) != 0 || held(recent) != 1 {
+			t.Errorf("late answers still held: %d, %d and %d, want 0, 0 and the recent one", held(both), held(alone), held(recent))
+		}
+		if got := w.count(`SELECT count(*) FROM app.attempt_late_answers WHERE accepted_at IS NOT NULL AND accepted_by IS NOT NULL`); got != 2 {
+			t.Errorf("%d acceptances are still on record, want 2", got)
+		}
+		if again := w.sweep(maintenance.SweepOptions{Apply: true}); again.Answers.Answers != 0 || w.audits("retention.answers_removed") != 1 {
+			t.Errorf("a second run did work: %+v", again.Answers)
 		}
 	})
 }

@@ -340,7 +340,7 @@ var lateAnswersFile = File{LateAnswersFile, "Các câu trả lời đến sau kh
 		col("typed_at", "Lúc học viên gõ, theo đồng hồ của thiết bị; hệ thống không kiểm chứng được", "When the student typed it, by the device's clock; the server could not check it"),
 		col("received_at", "Lúc máy chủ nhận được", "When the server received it"),
 		col("last_heard_at", "Lần cuối máy chủ nhận tín hiệu từ bài làm trước khi hết giờ", "The last time the server heard from the paper before the time ran out"),
-		col("key_released", "true nếu khi đó học viên đã xem được đáp án hoặc lời giải", "true if the student could already read the correct answers or explanations by then"),
+		col("answers_released", "true nếu khi đó học viên đã xem được đáp án hoặc lời giải", "true if the student could already read the correct answers or explanations by then"),
 		col("accepted_at", "Lúc giáo viên chấp nhận tính câu này; trống nếu chưa", "When a teacher let it count; empty if none did"),
 		col("accepted_by", "Mã tài khoản đã chấp nhận (users.csv)", "ID of the account that accepted it (users.csv)"),
 		col("replaced_answer", "Câu trả lời đã được tính trước đó, dạng JSON; trống nếu câu bị bỏ trống", "The answer that counted before, as JSON; empty if the question was left blank"),

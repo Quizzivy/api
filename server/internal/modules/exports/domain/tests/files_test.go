@@ -63,19 +63,19 @@ func TestNoFileHoldsASecret(t *testing.T) {
 	}
 }
 
-func TestAnswersAreAFileOnlyWhenAsked(t *testing.T) {
+func TestAnswersAreFilesOnlyWhenAsked(t *testing.T) {
 	without := domain.Files(false)
 	with := domain.Files(true)
-	if len(with) != len(without)+1 {
-		t.Fatalf("asking for answers added %d files, want 1", len(with)-len(without))
+	if len(with) != len(without)+2 {
+		t.Fatalf("asking for answers added %d files, want 2", len(with)-len(without))
 	}
 	for _, file := range without {
-		if file.Name == domain.AnswersFile {
+		if file.Name == domain.AnswersFile || file.Name == domain.LateAnswersFile {
 			t.Fatalf("%s is in an export that did not ask for answers", file.Name)
 		}
 	}
-	if last := with[len(with)-1]; last.Name != domain.AnswersFile {
-		t.Fatalf("the last file is %s, want %s", last.Name, domain.AnswersFile)
+	if late, last := with[len(with)-2], with[len(with)-1]; late.Name != domain.LateAnswersFile || last.Name != domain.AnswersFile {
+		t.Fatalf("the last files are %s and %s, want %s and %s", late.Name, last.Name, domain.LateAnswersFile, domain.AnswersFile)
 	}
 	if again := domain.Files(false); len(again) != len(without) {
 		t.Fatal("asking for answers changed the catalogue for the next export")
