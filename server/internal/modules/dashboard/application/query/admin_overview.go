@@ -110,8 +110,8 @@ func (r *overviewRead) undelivered(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if row := found.Attention(); row != nil {
-		r.out.Attention = append(r.out.Attention, *row)
+	if found.Addresses > 0 {
+		r.out.Undelivered = &found
 	}
 	return nil
 }
