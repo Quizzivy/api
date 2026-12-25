@@ -23060,18 +23060,22 @@ paths:
           description: |
             Taken. `late` names the questions of this request whose late answer
             is kept and does not count, those kept by an earlier request
-            included. A question of the request that is not in it lost nothing:
-            its answer already counts, was accepted since, or was not kept for
-            one of the reasons above.
+            included. `typedAfter` names those whose answer was not kept because
+            the device itself says it was typed after the deadline, as when the
+            assignment was closed early while the device was offline: the client
+            tells the student. A question in neither lost nothing: its answer
+            already counts, was accepted since, says nothing or is not on the
+            paper.
           content:
             application/json:
               schema:
                 type: object
-                required: [receivedAt, late]
+                required: [receivedAt, late, typedAfter]
                 additionalProperties: false
                 properties:
                   receivedAt: { $ref: '#/components/schemas/Timestamp' }
                   late: { type: array, items: { $ref: '#/components/schemas/Uuid' } }
+                  typedAfter: { type: array, items: { $ref: '#/components/schemas/Uuid' } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':

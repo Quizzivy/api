@@ -68,10 +68,11 @@ func (s *Postgres) TakeLate(ctx context.Context, in domain.LateInput, now time.T
 		if err != nil {
 			return err
 		}
-		kept := domain.Late.Keep(in.Answers, counted, paper.startedAt, paper.deadlineAt)
+		kept, after := domain.Late.Keep(in.Answers, counted, paper.startedAt, paper.deadlineAt)
 		if reached.LateAnswers, out.Dropped, err = insertLate(ctx, tx, in.AttemptID, paper, !reached.HandedIn && paper.showsKey, kept, now); err != nil {
 			return err
 		}
+		out.TypedAfter = after
 		out.Late, err = uncounted(ctx, tx, in)
 		return err
 	})

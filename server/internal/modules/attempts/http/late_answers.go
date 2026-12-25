@@ -65,11 +65,17 @@ func (h Attempts) SendLateAnswers(ctx context.Context, request openapi.SendLateA
 			"dropped_question_ids", taken.Dropped,
 			"submitted", len(in.Answers))
 	}
-	late := make([]openapi.Uuid, len(taken.Late))
-	for i, id := range taken.Late {
-		late[i] = httpapi.ParseUUID(id)
+	return openapi.SendLateAnswers200JSONResponse{
+		ReceivedAt: taken.ReceivedAt, Late: questionUUIDs(taken.Late), TypedAfter: questionUUIDs(taken.TypedAfter),
+	}, nil
+}
+
+func questionUUIDs(ids []string) []openapi.Uuid {
+	out := make([]openapi.Uuid, len(ids))
+	for i, id := range ids {
+		out[i] = httpapi.ParseUUID(id)
 	}
-	return openapi.SendLateAnswers200JSONResponse{ReceivedAt: taken.ReceivedAt, Late: late}, nil
+	return out
 }
 
 // AcceptLateAnswers lets the late answers a teacher has read count.

@@ -102,6 +102,15 @@ func TestAnswersTypedOfflineReachTheTeacherWhoMayAcceptThem(t *testing.T) {
 	if taken = student.must(http.StatusOK, http.MethodPost, path, late(entry)); len(taken["late"].([]any)) != 0 {
 		t.Errorf("sending again after it was accepted answered %v", taken)
 	}
+	var wrong string
+	if err := w.pool.QueryRow(context.Background(), `SELECT id::text FROM app.test_version_options WHERE test_version_question_id = $1::uuid AND NOT is_correct LIMIT 1`, questionID).Scan(&wrong); err != nil {
+		t.Fatal(err)
+	}
+	after := map[string]any{"answer": map[string]any{"type": "choice", "optionIds": []string{wrong}}, "typedAt": time.Now().UTC().Format(time.RFC3339Nano)}
+	taken = student.must(http.StatusOK, http.MethodPost, path, late(after))
+	if ids, _ := taken["typedAfter"].([]any); len(ids) != 1 || ids[0] != questionID || len(taken["late"].([]any)) != 0 {
+		t.Errorf("an answer typed after the deadline answered %v, want its question under typedAfter alone", taken)
+	}
 
 	teacher.must(http.StatusOK, http.MethodPost, "/teacher/attempts/"+attempt+"/void", map[string]any{"reason": "Làm lại"})
 	for who, answered := range map[string]func() (int, map[string]any){

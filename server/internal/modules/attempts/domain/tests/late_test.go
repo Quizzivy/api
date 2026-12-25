@@ -41,7 +41,7 @@ func TestALateAnswerIsKeptOnlyWhenItWouldHaveChangedTheOneThatCounts(t *testing.
 				counted["q"] = []byte(c.counted)
 			}
 			end := time.Date(2026, 12, 25, 13, 30, 0, 0, time.UTC)
-			got := domain.Late.Keep([]domain.LateSubmission{{Answer: domain.Answer{QuestionID: "q", Payload: []byte(c.given)}}}, counted, end.Add(-time.Hour), end)
+			got, _ := domain.Late.Keep([]domain.LateSubmission{{Answer: domain.Answer{QuestionID: "q", Payload: []byte(c.given)}}}, counted, end.Add(-time.Hour), end)
 			if kept := len(got) == 1; kept != c.kept {
 				t.Errorf("kept = %v, want %v", kept, c.kept)
 			}
@@ -50,7 +50,7 @@ func TestALateAnswerIsKeptOnlyWhenItWouldHaveChangedTheOneThatCounts(t *testing.
 }
 
 // TestTheDevicesClockOnlyEverRulesAnAnswerOut fails when an answer typed after
-// the deadline by its own device's word is kept, or when a time that cannot be
+// the deadline by its own device's word is kept or goes unnamed, or when a time that cannot be
 // is passed on as one.
 func TestTheDevicesClockOnlyEverRulesAnAnswerOut(t *testing.T) {
 	start := time.Date(2026, 12, 25, 12, 30, 0, 0, time.UTC)
@@ -59,10 +59,10 @@ func TestTheDevicesClockOnlyEverRulesAnAnswerOut(t *testing.T) {
 	given := func(id string, typed *time.Time) domain.LateSubmission {
 		return domain.LateSubmission{Answer: domain.Answer{QuestionID: id, Payload: []byte(`{"type":"true_false","value":true}`)}, TypedAt: typed}
 	}
-	got := domain.Late.Keep([]domain.LateSubmission{
+	got, after := domain.Late.Keep([]domain.LateSubmission{
 		given("before", at(-time.Minute)), given("on it", at(0)), given("after", at(time.Second)),
-		given("unsaid", nil), given("before the paper began", at(-2*time.Hour)),
-	}, nil, start, end)
+		given("unsaid", nil), given("before the paper began", at(-2*time.Hour)), given("after, and counted", at(time.Second)),
+	}, map[string][]byte{"after, and counted": []byte(`{"type":"true_false","value":true}`)}, start, end)
 	var ids []string
 	typed := map[string]*time.Time{}
 	for _, a := range got {
@@ -71,6 +71,9 @@ func TestTheDevicesClockOnlyEverRulesAnAnswerOut(t *testing.T) {
 	}
 	if want := []string{"before", "on it", "unsaid", "before the paper began"}; !slices.Equal(ids, want) {
 		t.Errorf("kept %v, want %v", ids, want)
+	}
+	if want := []string{"after"}; !slices.Equal(after, want) {
+		t.Errorf("typed after the deadline: %v, want %v: an answer that counts already lost nothing", after, want)
 	}
 	if typed["before"] == nil || !typed["before"].Equal(*at(-time.Minute)) {
 		t.Errorf("typedAt = %v, want the device's", typed["before"])

@@ -27,10 +27,12 @@ type LateSubmission struct {
 
 // LateResult is what became of a LateInput. Late names its questions whose late
 // answer is kept and does not count, those kept by an earlier request included,
-// and Dropped the ones whose answer does not fit the paper.
+// TypedAfter the ones whose answer was not kept because its device says it was
+// typed after the deadline, and Dropped those whose answer does not fit the paper.
 type LateResult struct {
 	ReceivedAt time.Time
 	Late       []string
+	TypedAfter []string
 	Dropped    []string
 }
 
@@ -74,26 +76,27 @@ var Late LateManager
 
 // Keep returns the answers of a paper that ran from startedAt to deadlineAt that
 // are kept as late, where counted holds the ones that count. It leaves out an
-// answer that is the counted one, one that says nothing, and one its own device
-// says was typed after the deadline. A TypedAt before the paper began is no time
-// at all, and is cleared.
-func (LateManager) Keep(answers []LateSubmission, counted map[string][]byte, startedAt, deadlineAt time.Time) []LateSubmission {
-	var out []LateSubmission
+// answer that is the counted one and one that says nothing, and names in after
+// the questions of those its own device says were typed after the deadline, which
+// are not kept either. A TypedAt before the paper began is no time at all, and is
+// cleared.
+func (LateManager) Keep(answers []LateSubmission, counted map[string][]byte, startedAt, deadlineAt time.Time) (kept []LateSubmission, after []string) {
 	for _, a := range answers {
-		if a.TypedAt != nil && a.TypedAt.After(deadlineAt) {
-			continue
-		}
-		if a.TypedAt != nil && a.TypedAt.Before(startedAt) {
-			a.TypedAt = nil
-		}
 		given := readAnswer(a.Payload)
 		stored, answered := counted[a.QuestionID]
 		if given.blank() || answered && given.same(readAnswer(stored)) {
 			continue
 		}
-		out = append(out, a)
+		if a.TypedAt != nil && a.TypedAt.After(deadlineAt) {
+			after = append(after, a.QuestionID)
+			continue
+		}
+		if a.TypedAt != nil && a.TypedAt.Before(startedAt) {
+			a.TypedAt = nil
+		}
+		kept = append(kept, a)
 	}
-	return out
+	return kept, after
 }
 
 // answerBody is what an answer of any type says, with nothing in it that two

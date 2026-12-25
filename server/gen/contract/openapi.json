@@ -40937,14 +40937,15 @@
         },
         "responses": {
           "200": {
-            "description": "Taken. `late` names the questions of this request whose late answer\nis kept and does not count, those kept by an earlier request\nincluded. A question of the request that is not in it lost nothing:\nits answer already counts, was accepted since, or was not kept for\none of the reasons above.\n",
+            "description": "Taken. `late` names the questions of this request whose late answer\nis kept and does not count, those kept by an earlier request\nincluded. `typedAfter` names those whose answer was not kept because\nthe device itself says it was typed after the deadline, as when the\nassignment was closed early while the device was offline: the client\ntells the student. A question in neither lost nothing: its answer\nalready counts, was accepted since, says nothing or is not on the\npaper.\n",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "required": [
                     "receivedAt",
-                    "late"
+                    "late",
+                    "typedAfter"
                   ],
                   "additionalProperties": false,
                   "properties": {
@@ -40952,6 +40953,12 @@
                       "$ref": "#/components/schemas/Timestamp"
                     },
                     "late": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Uuid"
+                      }
+                    },
+                    "typedAfter": {
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/Uuid"
