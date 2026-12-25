@@ -251,7 +251,7 @@ var queries = map[string]string{
 		SELECT l.attempt_id::text AS attempt_id, l.question_id::text AS question_id, l.payload::text AS answer,
 		       (l.payload = '{"removed": true}'::jsonb)::text AS removed,
 		       ` + at("l.typed_at") + ` AS typed_at, ` + at("l.received_at") + ` AS received_at,
-		       ` + at("l.last_heard_at") + ` AS last_heard_at, l.key_released::text AS answers_released,
+		       ` + at("l.last_heard_at") + ` AS last_heard_at, l.result_released::text AS result_released,
 		       ` + at("l.accepted_at") + ` AS accepted_at, l.accepted_by::text AS accepted_by,
 		       l.replaced_payload::text AS replaced_answer
 		  FROM app.attempt_late_answers l

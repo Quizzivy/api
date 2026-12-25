@@ -13579,13 +13579,13 @@
       },
       "LateAnswer": {
         "type": "object",
-        "description": "An answer that arrived after the paper's time ran out, as the teacher\nreads it. `receivedAt`, `lastHeardAt` and `keyReleased` are the\nserver's own; `typedAt` is what the student's device says, and nothing\nchecked it.\n",
+        "description": "An answer that arrived after the paper's time ran out, as the teacher\nreads it. `receivedAt`, `lastHeardAt` and `resultReleased` are the\nserver's own; `typedAt` is what the student's device says, and nothing\nchecked it.\n",
         "required": [
           "answer",
           "typedAt",
           "receivedAt",
           "lastHeardAt",
-          "keyReleased",
+          "resultReleased",
           "acceptedAt"
         ],
         "additionalProperties": false,
@@ -13619,11 +13619,11 @@
           },
           "lastHeardAt": {
             "$ref": "#/components/schemas/Timestamp",
-            "description": "The last time before the deadline that the server heard from the\nopen paper: a save, a report of time on the paper or an integrity\nevent, or its start when there was none. A device that was offline\nleaves a gap from here to the deadline.\n"
+            "description": "The last sign of the paper before its deadline that the server\nstill holds: when an answer that counts was last saved, time on the\npaper reported or an integrity event received, or the start when\nthere was none. A device that was offline leaves a gap from here to\nthe deadline.\n"
           },
-          "keyReleased": {
+          "resultReleased": {
             "type": "boolean",
-            "description": "Whether the student could already read this paper's correct answers\nor explanations when the answer arrived: the attempt had been closed\nbefore, and the review policy showed them. Whether they did read\nthem is not known.\n"
+            "description": "Whether the student could already read something of this paper's\nresult when the answer arrived: the attempt had been closed before,\nand the review policy showed the score of each question, the correct\nanswers or the explanations, or a recording's transcript was out.\nWhether they did read it is not known.\n"
           },
           "acceptedAt": {
             "type": [
@@ -40903,7 +40903,7 @@
           "take-test"
         ],
         "summary": "Hand over answers that could not be sent before the time ran out",
-        "description": "For the answers a tab still holds after `saveAnswers` answered\n`DEADLINE_PASSED` or `ATTEMPT_CLOSED`: typed while the connection was\ngone, and never saved. They are kept **apart from the answers that\ncount** and change no mark. The teacher sees them on the paper and may\naccept them (`acceptLateAnswers`); the student reads them on the result\n(`ResultQuestion.lateAnswer`).\n\nTaken only once the paper's time ran out and nobody handed the paper in\nbefore that, and only from the attempt's current session. An attempt\nstill in progress past its deadline is closed first.\n\nThe first answer to a question that arrives stands: sending it again,\nor another one, changes nothing, so a lost response may be retried. An\nanswer equal to the one that counts is not kept, nor is one that says\nnothing, one the device itself says was typed after the deadline, or one\nthat is not on the paper.\n",
+        "description": "For the answers a tab still holds after `saveAnswers` answered\n`DEADLINE_PASSED` or `ATTEMPT_CLOSED`: typed while the connection was\ngone, and never saved. They are kept **apart from the answers that\ncount** and change no mark. The teacher sees them on the paper and may\naccept them (`acceptLateAnswers`); the student reads them on the result\n(`ResultQuestion.lateAnswer`).\n\nTaken only once the paper's time ran out and nobody handed the paper in\nbefore that, and only from the attempt's current session. An attempt\nstill in progress past its deadline is closed first.\n\nThe first late answer to a question that arrives stands: sending it\nagain, or another one, changes nothing, so a lost response may be\nretried. An answer equal to the one that counts is not kept, nor is one\nthat says nothing, one the device itself says was typed after the\ndeadline, or one that does not fit the paper.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -40937,7 +40937,7 @@
         },
         "responses": {
           "200": {
-            "description": "Taken. `late` names the questions of this request whose late answer\nis kept and does not count, those kept by an earlier request\nincluded. `typedAfter` names those whose answer was not kept because\nthe device itself says it was typed after the deadline, as when the\nassignment was closed early while the device was offline: the client\ntells the student. A question in neither lost nothing: its answer\nalready counts, was accepted since, says nothing or is not on the\npaper.\n",
+            "description": "Taken. `late` names the questions whose answer in this request is\nkept for the teacher and does not count, whether this request or an\nearlier one brought it. `notKept` names those whose answer neither\ncounts nor is kept: the device itself says it was typed after the\ndeadline, another late answer to the question arrived first, or it\ndoes not fit the paper. The client tells the student of both. A\nquestion in neither lost nothing: its answer already counts, or says\nnothing.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -40945,7 +40945,7 @@
                   "required": [
                     "receivedAt",
                     "late",
-                    "typedAfter"
+                    "notKept"
                   ],
                   "additionalProperties": false,
                   "properties": {
@@ -40958,7 +40958,7 @@
                         "$ref": "#/components/schemas/Uuid"
                       }
                     },
-                    "typedAfter": {
+                    "notKept": {
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/Uuid"
@@ -40976,7 +40976,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "409": {
-            "description": "Nothing was kept.\n`DEADLINE_NOT_REACHED` — the time was extended meanwhile and the\npaper is open: the client saves the answers with `saveAnswers`.\n`details.deadlineAt` is the deadline as it stands.\n`ATTEMPT_CLOSED` — the paper was handed in before its deadline.\n`SESSION_SUPERSEDED` — the student went on with the paper in another\ntab or device, whose answers are the newer ones.\n`ATTEMPT_VOIDED` — the attempt no longer counts.\nAfter any of the last three the client forgets the answers.\n",
+            "description": "Nothing was kept.\n`DEADLINE_NOT_REACHED` — the time was extended meanwhile and the\npaper is open, or the device's clock runs ahead: the client saves\nthe answers with `saveAnswers`. `details.deadlineAt` is the deadline\nas it stands and `details.serverTime` the server's clock, which is\nthe one to count down on.\n`ATTEMPT_CLOSED` — the paper was handed in before its deadline.\n`details.questionIds` names the questions whose answer in this\nrequest is not the one handed in; the others lost nothing.\n`SESSION_SUPERSEDED` — the student went on with the paper in another\ntab or device, whose answers are the newer ones.\n`ATTEMPT_VOIDED` — the attempt no longer counts.\nAfter any of the last three the client forgets the answers.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -41322,7 +41322,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "409": {
-            "description": "`ATTEMPT_CLOSED`.\n\n`DEADLINE_NOT_REACHED` — `reason` was `timer_expired` while the\nattempt's deadline is still more than five seconds away, which\nhappens when the deadline moved after the client last saved.\n`details.deadlineAt` is the deadline to wait for; nothing changed.\n",
+            "description": "`ATTEMPT_CLOSED`.\n\n`DEADLINE_NOT_REACHED` — `reason` was `timer_expired` while the\nattempt's deadline is still more than five seconds away, which\nhappens when the deadline moved after the client last saved, or when\nthe device's clock runs ahead. `details.deadlineAt` is the deadline\nto wait for and `details.serverTime` the server's clock, which is the\none to count down on; nothing changed.\n",
             "content": {
               "application/json": {
                 "schema": {

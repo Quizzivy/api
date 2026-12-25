@@ -607,7 +607,7 @@ func (h Attempts) SubmitAttempt(ctx context.Context, request openapi.SubmitAttem
 	case errors.As(err, &early):
 		return openapi.SubmitAttempt409JSONResponse(httpapi.ErrorWithDetails(ctx, openapi.DEADLINENOTREACHED,
 			httpx.Text(ctx, "Chưa hết giờ: thời gian làm bài đã được gia hạn.", "Time is not up yet: the attempt has been extended."),
-			map[string]interface{}{"deadlineAt": early.DeadlineAt.UTC().Format(time.RFC3339Nano)})), nil
+			deadlineToWaitFor(early))), nil
 	case errors.Is(err, domain.ErrForbidden):
 		return openapi.SubmitAttempt403JSONResponse{
 			ForbiddenJSONResponse: openapi.ForbiddenJSONResponse(

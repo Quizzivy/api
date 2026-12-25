@@ -36,6 +36,7 @@ func (h Attempts) SendLateAnswers(ctx context.Context, request openapi.SendLateA
 
 	taken, err := h.app.Commands.SendLate.Handle(ctx, command.SendLate{Input: in})
 	var open *domain.DeadlineNotReachedError
+	var refused *domain.LateRefusedError
 	switch {
 	case errors.Is(err, domain.ErrForbidden):
 		return openapi.SendLateAnswers403JSONResponse{ForbiddenJSONResponse: openapi.ForbiddenJSONResponse(
@@ -44,13 +45,14 @@ func (h Attempts) SendLateAnswers(ctx context.Context, request openapi.SendLateA
 	case errors.As(err, &open):
 		return openapi.SendLateAnswers409JSONResponse(httpapi.ErrorWithDetails(ctx, openapi.DEADLINENOTREACHED,
 			httpx.Text(ctx, "Chưa hết giờ: thời gian làm bài đã được gia hạn.", "Time is not up yet: the attempt has been extended."),
-			map[string]interface{}{"deadlineAt": open.DeadlineAt.UTC().Format(time.RFC3339Nano)})), nil
+			deadlineToWaitFor(open))), nil
 	case errors.Is(err, domain.ErrSessionSuperseded):
 		return openapi.SendLateAnswers409JSONResponse(httpapi.Error(ctx, openapi.SESSIONSUPERSEDED,
 			httpx.Text(ctx, "Bài làm này đã được mở ở nơi khác.", "This attempt was opened somewhere else."))), nil
-	case errors.Is(err, domain.ErrAttemptClosed):
-		return openapi.SendLateAnswers409JSONResponse(httpapi.Error(ctx, openapi.ATTEMPTCLOSED,
-			httpx.Text(ctx, "Bài làm này đã được nộp trước khi hết giờ.", "This attempt was submitted before its time ran out."))), nil
+	case errors.As(err, &refused):
+		return openapi.SendLateAnswers409JSONResponse(httpapi.ErrorWithDetails(ctx, openapi.ATTEMPTCLOSED,
+			httpx.Text(ctx, "Bài làm này đã được nộp trước khi hết giờ.", "This attempt was submitted before its time ran out."),
+			questionIDsDetail(refused.QuestionIDs))), nil
 	case errors.Is(err, domain.ErrAttemptVoided):
 		return openapi.SendLateAnswers409JSONResponse(attemptVoided(ctx)), nil
 	case err != nil:
@@ -66,8 +68,17 @@ func (h Attempts) SendLateAnswers(ctx context.Context, request openapi.SendLateA
 			"submitted", len(in.Answers))
 	}
 	return openapi.SendLateAnswers200JSONResponse{
-		ReceivedAt: taken.ReceivedAt, Late: questionUUIDs(taken.Late), TypedAfter: questionUUIDs(taken.TypedAfter),
+		ReceivedAt: taken.ReceivedAt, Late: questionUUIDs(taken.Late), NotKept: questionUUIDs(taken.NotKept),
 	}, nil
+}
+
+// deadlineToWaitFor is the details of a DEADLINE_NOT_REACHED refusal: the
+// deadline, and the server's clock to measure it on.
+func deadlineToWaitFor(e *domain.DeadlineNotReachedError) map[string]interface{} {
+	return map[string]interface{}{
+		"deadlineAt": e.DeadlineAt.UTC().Format(time.RFC3339Nano),
+		"serverTime": e.ServerTime.UTC().Format(time.RFC3339Nano),
+	}
 }
 
 func questionUUIDs(ids []string) []openapi.Uuid {
@@ -118,7 +129,7 @@ func (h Attempts) AcceptLateAnswers(ctx context.Context, request openapi.AcceptL
 
 // questionIDsDetail names, in a refusal's details, the questions it is about.
 func questionIDsDetail(ids []string) map[string]interface{} {
-	return map[string]interface{}{"questionIds": ids}
+	return map[string]interface{}{"questionIds": append([]string{}, ids...)}
 }
 
 func noLateAnswer(ctx context.Context, questionIDs []string) openapi.ErrorResponse {
@@ -146,7 +157,7 @@ func toAPILateAnswers(late map[string]domain.LateAnswer) (*map[string]openapi.La
 		}
 		out[id] = openapi.LateAnswer{
 			Answer: answer, AnswerRemoved: removed, TypedAt: l.TypedAt, ReceivedAt: l.ReceivedAt, LastHeardAt: l.LastHeardAt,
-			KeyReleased: l.KeyReleased, AcceptedAt: l.AcceptedAt, AcceptedBy: l.AcceptedBy, Replaced: replaced,
+			ResultReleased: l.ResultReleased, AcceptedAt: l.AcceptedAt, AcceptedBy: l.AcceptedBy, Replaced: replaced,
 		}
 	}
 	return &out, nil

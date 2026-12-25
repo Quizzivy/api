@@ -6,11 +6,11 @@
 -- changes none of them until a teacher accepts it: it then takes the counted
 -- answer's place there, and what it replaced is kept here.
 --
--- received_at, last_heard_at and key_released are the server's own: when the
+-- received_at, last_heard_at and result_released are the server's own: when the
 -- answer came, when the paper was last heard from before its deadline, and
--- whether the student could already read the right answers. typed_at is what the
--- device says, checked by nothing. The first answer to a question that arrives
--- stands, and only an acceptance or the retention sweep changes a row.
+-- whether the student could already read something of the result. typed_at is
+-- what the device says, checked by nothing. The first answer to a question that
+-- arrives stands, and only an acceptance or the retention sweep changes a row.
 SET LOCAL lock_timeout = '5s';
 
 CREATE TABLE app.attempt_late_answers (
@@ -20,7 +20,7 @@ CREATE TABLE app.attempt_late_answers (
   typed_at         timestamptz,
   received_at      timestamptz NOT NULL,
   last_heard_at    timestamptz NOT NULL,
-  key_released     boolean NOT NULL,
+  result_released  boolean NOT NULL,
 
   accepted_at      timestamptz,
   accepted_by      uuid REFERENCES app.users(id) ON DELETE SET NULL,

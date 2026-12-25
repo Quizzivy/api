@@ -43,7 +43,7 @@ func TestAnswersTypedOfflineReachTheTeacherWhoMayAcceptThem(t *testing.T) {
 	path := "/app/attempts/" + attempt + "/late-answers"
 
 	status, body := student.call(http.MethodPost, path, late(map[string]any{"answer": given}))
-	if code, details := refusalOf(body); status != http.StatusConflict || code != "DEADLINE_NOT_REACHED" || details["deadlineAt"] == nil {
+	if code, details := refusalOf(body); status != http.StatusConflict || code != "DEADLINE_NOT_REACHED" || details["deadlineAt"] == nil || details["serverTime"] == nil {
 		t.Errorf("sending before the time ran out answered %d %v", status, body)
 	}
 
@@ -62,7 +62,7 @@ func TestAnswersTypedOfflineReachTheTeacherWhoMayAcceptThem(t *testing.T) {
 	reviewed := teacher.must(http.StatusOK, http.MethodGet, "/teacher/attempts/"+attempt, nil)
 	held, _ := reviewed["lateAnswers"].(map[string]any)
 	kept, _ := held[questionID].(map[string]any)
-	if kept == nil || kept["answer"] == nil || kept["receivedAt"] == nil || kept["lastHeardAt"] == nil || kept["keyReleased"] != false || kept["acceptedAt"] != nil {
+	if kept == nil || kept["answer"] == nil || kept["receivedAt"] == nil || kept["lastHeardAt"] == nil || kept["resultReleased"] != false || kept["acceptedAt"] != nil {
 		t.Fatalf("the teacher reads %v", held)
 	}
 	if at, err := time.Parse(time.RFC3339Nano, kept["typedAt"].(string)); err != nil || !at.Equal(typed) {
@@ -96,7 +96,7 @@ func TestAnswersTypedOfflineReachTheTeacherWhoMayAcceptThem(t *testing.T) {
 
 	result := student.must(http.StatusOK, http.MethodGet, "/app/attempts/"+attempt+"/result", nil)
 	told, _ := result["questions"].([]any)[0].(map[string]any)["lateAnswer"].(map[string]any)
-	if told == nil || told["accepted"] != true || told["receivedAt"] == nil || told["typedAt"] != nil || told["keyReleased"] != nil {
+	if told == nil || told["accepted"] != true || told["receivedAt"] == nil || told["typedAt"] != nil || told["resultReleased"] != nil {
 		t.Errorf("the student reads %v", told)
 	}
 	if taken = student.must(http.StatusOK, http.MethodPost, path, late(entry)); len(taken["late"].([]any)) != 0 {
@@ -108,8 +108,8 @@ func TestAnswersTypedOfflineReachTheTeacherWhoMayAcceptThem(t *testing.T) {
 	}
 	after := map[string]any{"answer": map[string]any{"type": "choice", "optionIds": []string{wrong}}, "typedAt": time.Now().UTC().Format(time.RFC3339Nano)}
 	taken = student.must(http.StatusOK, http.MethodPost, path, late(after))
-	if ids, _ := taken["typedAfter"].([]any); len(ids) != 1 || ids[0] != questionID || len(taken["late"].([]any)) != 0 {
-		t.Errorf("an answer typed after the deadline answered %v, want its question under typedAfter alone", taken)
+	if ids, _ := taken["notKept"].([]any); len(ids) != 1 || ids[0] != questionID || len(taken["late"].([]any)) != 0 {
+		t.Errorf("an answer typed after the deadline answered %v, want its question under notKept alone", taken)
 	}
 
 	teacher.must(http.StatusOK, http.MethodPost, "/teacher/attempts/"+attempt+"/void", map[string]any{"reason": "Làm lại"})

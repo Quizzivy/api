@@ -25,20 +25,21 @@ type LateSubmission struct {
 	TypedAt *time.Time
 }
 
-// LateResult is what became of a LateInput. Late names its questions whose late
-// answer is kept and does not count, those kept by an earlier request included,
-// TypedAfter the ones whose answer was not kept because its device says it was
-// typed after the deadline, and Dropped those whose answer does not fit the paper.
+// LateResult is what became of a LateInput. Late names its questions whose
+// answer is kept for the teacher and does not count, those an earlier request
+// brought included, and NotKept those whose answer neither counts nor is kept:
+// typed after the deadline by its own device's word, second to another late
+// answer, or not one that fits the paper. Dropped is the last of these alone.
 type LateResult struct {
 	ReceivedAt time.Time
 	Late       []string
-	TypedAfter []string
+	NotKept    []string
 	Dropped    []string
 }
 
 // LateAnswer is an answer that arrived after its paper's time ran out. It is
 // kept apart from the answers that count and is worth nothing until a teacher
-// accepts it. ReceivedAt, LastHeardAt and KeyReleased are the server's own;
+// accepts it. ReceivedAt, LastHeardAt and ResultReleased are the server's own;
 // TypedAt is the device's word.
 type LateAnswer struct {
 	Payload []byte
@@ -48,10 +49,11 @@ type LateAnswer struct {
 	// LastHeardAt is the last time before the deadline that the server heard
 	// from the paper.
 	LastHeardAt time.Time
-	// KeyReleased is set when the student could already read the paper's correct
-	// answers or explanations when it arrived.
-	KeyReleased bool
-	AcceptedAt  *time.Time
+	// ResultReleased is set when the student could already read something of the
+	// paper's result when it arrived: the score of each question, its key, its
+	// explanations or a transcript.
+	ResultReleased bool
+	AcceptedAt     *time.Time
 	// AcceptedBy is the name of who accepted it, nil until then and once that
 	// account was anonymised.
 	AcceptedBy *string
@@ -68,35 +70,69 @@ func (e *LateAnswerMissingError) Error() string {
 	return "review: no late answer for: " + strings.Join(e.QuestionIDs, ", ")
 }
 
+// LateRefusedError refuses late answers for a paper that was handed in before its
+// time ran out. QuestionIDs names those whose answer is not the one handed in.
+type LateRefusedError struct{ QuestionIDs []string }
+
+func (e *LateRefusedError) Error() string {
+	return "attempts: late answers: " + ErrAttemptClosed.Error()
+}
+
+func (e *LateRefusedError) Unwrap() error { return ErrAttemptClosed }
+
 // LateManager decides which of the answers that arrive late are worth keeping.
 type LateManager struct{}
 
 // Late is the one LateManager.
 var Late LateManager
 
-// Keep returns the answers of a paper that ran from startedAt to deadlineAt that
-// are kept as late, where counted holds the ones that count. It leaves out an
-// answer that is the counted one and one that says nothing, and names in after
-// the questions of those its own device says were typed after the deadline, which
-// are not kept either. A TypedAt before the paper began is no time at all, and is
-// cleared.
-func (LateManager) Keep(answers []LateSubmission, counted map[string][]byte, startedAt, deadlineAt time.Time) (kept []LateSubmission, after []string) {
+// Uncounted returns the answers that would have changed the paper, where counted
+// holds the ones that count: it leaves out one that is the counted one and one
+// that says nothing.
+func (LateManager) Uncounted(answers []LateSubmission, counted map[string][]byte) []LateSubmission {
+	var out []LateSubmission
 	for _, a := range answers {
 		given := readAnswer(a.Payload)
 		stored, answered := counted[a.QuestionID]
 		if given.blank() || answered && given.same(readAnswer(stored)) {
 			continue
 		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// Keep returns the uncounted answers of a paper that ran from startedAt to
+// deadlineAt that are kept as late: all but those their own device says were
+// typed after the deadline. A TypedAt before the paper began is no time at all,
+// and is cleared.
+func (LateManager) Keep(uncounted []LateSubmission, startedAt, deadlineAt time.Time) []LateSubmission {
+	var out []LateSubmission
+	for _, a := range uncounted {
 		if a.TypedAt != nil && a.TypedAt.After(deadlineAt) {
-			after = append(after, a.QuestionID)
 			continue
 		}
 		if a.TypedAt != nil && a.TypedAt.Before(startedAt) {
 			a.TypedAt = nil
 		}
-		kept = append(kept, a)
+		out = append(out, a)
 	}
-	return kept, after
+	return out
+}
+
+// Settle tells the uncounted answers a teacher can read, being the ones held on
+// the paper as late, from those nobody can.
+func (LateManager) Settle(uncounted []LateSubmission, held map[string]LateAnswer) (late, notKept []string) {
+	for _, a := range uncounted {
+		if kept, ok := held[a.QuestionID]; ok && readAnswer(kept.Payload).same(readAnswer(a.Payload)) {
+			late = append(late, a.QuestionID)
+		} else {
+			notKept = append(notKept, a.QuestionID)
+		}
+	}
+	slices.Sort(late)
+	slices.Sort(notKept)
+	return late, notKept
 }
 
 // answerBody is what an answer of any type says, with nothing in it that two

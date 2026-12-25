@@ -155,9 +155,13 @@ func TestAnswersThatArriveLateAreKeptApartAndChangeNoMark(t *testing.T) {
 func TestSendingLateAnswersAgainChangesNothing(t *testing.T) {
 	pool, tell, svc, w, session := lateWorld(t)
 	first := sendLate(t, svc, lateInput(w, session, map[string][]byte{w.essay: write("Lần một")}))
-	again := sendLate(t, svc, lateInput(w, session, map[string][]byte{w.essay: write("Lần hai")}))
-	if !slices.Equal(first.Late, []string{w.essay}) || !slices.Equal(again.Late, first.Late) {
-		t.Errorf("late = %v then %v, want the essay both times", first.Late, again.Late)
+	again := sendLate(t, svc, lateInput(w, session, map[string][]byte{w.essay: write("Lần một")}))
+	if want := []string{w.essay}; !slices.Equal(first.Late, want) || !slices.Equal(again.Late, want) || len(first.NotKept)+len(again.NotKept) != 0 {
+		t.Errorf("told %+v then %+v, want the essay as late both times", first, again)
+	}
+	second := sendLate(t, svc, lateInput(w, session, map[string][]byte{w.essay: write("Lần hai")}))
+	if len(second.Late) != 0 || !slices.Equal(second.NotKept, []string{w.essay}) {
+		t.Errorf("told %+v of other words, want them not kept: the teacher reads the first", second)
 	}
 	var words string
 	if err := pool.QueryRow(t.Context(), `SELECT payload->>'value' FROM app.attempt_late_answers WHERE attempt_id = $1::uuid`, session.Attempt.ID).Scan(&words); err != nil {
@@ -168,6 +172,22 @@ func TestSendingLateAnswersAgainChangesNothing(t *testing.T) {
 	}
 	if n := len(tell.of(notificationsdomain.AttemptLateAnswers)); n != 1 {
 		t.Errorf("told %d times, want once", n)
+	}
+}
+
+// TestAPaperHandedInOnTimeNamesTheAnswersItLacks fails when a student is told
+// that an answer was lost whose save did arrive, only its response did not, or
+// is not told of one that did not.
+func TestAPaperHandedInOnTimeNamesTheAnswersItLacks(t *testing.T) {
+	pool := newPool(t)
+	svc, w, session := started(t, pool)
+	picked := choose(correctOption(t, pool, w.choice))
+	saveOne(t, svc, w, session, w.choice, picked)
+	hand(t, svc, session, w.student)
+	_, err := svc.Commands.SendLate.Handle(t.Context(), command.SendLate{Input: lateInput(w, session, map[string][]byte{w.choice: picked, w.essay: write("Tôi dậy sớm")})})
+	var refused *domain.LateRefusedError
+	if !errors.As(err, &refused) || !slices.Equal(refused.QuestionIDs, []string{w.essay}) {
+		t.Errorf("refused with %v, want the essay named alone", err)
 	}
 }
 
@@ -230,24 +250,29 @@ func TestAPaperThatDidNotRunOutOfTimeTakesNoLateAnswer(t *testing.T) {
 }
 
 // TestWhatTheServerSaysOfALateAnswer fails when the teacher is told the wrong
-// moment the paper was last heard from, or that the answers were out when they
-// were not, or not when they were.
+// moment the paper was last heard from, or that the result was out when it was
+// not, or not when it was.
 func TestWhatTheServerSaysOfALateAnswer(t *testing.T) {
 	const shown = `review_show_correct_answers = true, review_show_explanations = false, review_release = 'on_submit'`
+	const hidden = `review_show_score = false, review_show_correct_answers = false, review_show_explanations = false, review_release = 'on_submit'`
 	for name, c := range map[string]struct {
 		policy       string
+		transcript   bool
 		closedBefore bool
 		released     bool
 	}{
-		"closed by its own arrival":           {shown, false, false},
-		"closed before, with the answers out": {shown, true, true},
-		"closed before, explanations out":     {`review_show_correct_answers = false, review_show_explanations = true, review_release = 'on_submit'`, true, true},
-		"closed before, answers after close":  {`review_show_correct_answers = true, review_release = 'after_close'`, true, false},
-		"closed before, answers never shown":  {`review_show_correct_answers = false, review_show_explanations = false`, true, false},
+		"closed by its own arrival":           {shown, true, false, false},
+		"closed before, with the answers out": {shown, false, true, true},
+		"closed before, explanations out":     {`review_show_score = false, review_show_correct_answers = false, review_show_explanations = true, review_release = 'on_submit'`, false, true, true},
+		"closed before, only the scores out":  {`review_show_score = true, review_show_correct_answers = false, review_show_explanations = false, review_release = 'on_submit'`, false, true, true},
+		"closed before, a transcript out":     {hidden, true, true, true},
+		"closed before, answers after close":  {`review_show_correct_answers = true, review_release = 'after_close'`, false, true, false},
+		"closed before, nothing ever shown":   {hidden, false, true, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			pool, _, svc, w, session := lateWorld(t)
 			exec(t, pool, `UPDATE app.assignments SET `+c.policy+` WHERE id = $1::uuid`, w.assignment)
+			exec(t, pool, `UPDATE app.test_version_questions SET audio_show_transcript_after = $2 WHERE id = $1::uuid`, w.listening, c.transcript)
 			var heard time.Time
 			if err := pool.QueryRow(t.Context(), `UPDATE app.attempts SET active_reported_at = deadline_at - interval '18 minutes' WHERE id = $1::uuid RETURNING active_reported_at`,
 				session.Attempt.ID).Scan(&heard); err != nil {
@@ -264,8 +289,8 @@ func TestWhatTheServerSaysOfALateAnswer(t *testing.T) {
 				t.Fatal(err)
 			}
 			late := review.LateAnswers[w.essay]
-			if late.KeyReleased != c.released {
-				t.Errorf("key released = %v, want %v", late.KeyReleased, c.released)
+			if late.ResultReleased != c.released {
+				t.Errorf("result released = %v, want %v", late.ResultReleased, c.released)
 			}
 			if !late.LastHeardAt.Equal(heard) || late.ReceivedAt.Sub(taken.ReceivedAt).Abs() > time.Millisecond || late.TypedAt != nil {
 				t.Errorf("last heard %v, received %v, typed %v; want %v, %v and nothing", late.LastHeardAt, late.ReceivedAt, late.TypedAt, heard, taken.ReceivedAt)

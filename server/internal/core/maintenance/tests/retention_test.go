@@ -197,7 +197,7 @@ func (w *sweepWorld) answers(attempt string) {
 // when accepted is true.
 func (w *sweepWorld) late(attempt string, accepted bool) {
 	w.t.Helper()
-	w.exec(`INSERT INTO app.attempt_late_answers(attempt_id, question_id, payload, received_at, last_heard_at, key_released,
+	w.exec(`INSERT INTO app.attempt_late_answers(attempt_id, question_id, payload, received_at, last_heard_at, result_released,
 			accepted_at, accepted_by, replaced_payload)
 		VALUES ($1, $2, $3::text::jsonb, now(), now(), false, CASE WHEN $4 THEN now() END, CASE WHEN $4 THEN $5::uuid END,
 			CASE WHEN $4 THEN $3::text::jsonb END)`, attempt, w.questions[0], answerPayload, accepted, w.teacher)
