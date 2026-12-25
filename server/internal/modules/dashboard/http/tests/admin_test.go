@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -93,13 +92,13 @@ func TestTheOverviewIsFilledFromTheKeysTheCallerHolds(t *testing.T) {
 		want map[string]bool
 	}{
 		{"a custom role holding only the audit key", holder(access.SystemAuditRead),
-			map[string]bool{"people": false, "classes": false, "dailyActive": false, "recentChanges": true, "storage": false}},
+			map[string]bool{"people": false, "classes": false, "dailyActive": false, "undelivered": false, "recentChanges": true, "storage": false}},
 		{"a manager of people", holder(access.PeopleUsersManage),
-			map[string]bool{"people": true, "classes": false, "dailyActive": true, "recentChanges": false, "storage": false}},
+			map[string]bool{"people": true, "classes": false, "dailyActive": true, "undelivered": true, "recentChanges": false, "storage": false}},
 		{"the owner of the settings", holder(access.SystemSettingsWrite),
-			map[string]bool{"people": false, "classes": false, "dailyActive": false, "recentChanges": false, "storage": true}},
+			map[string]bool{"people": false, "classes": false, "dailyActive": false, "undelivered": false, "recentChanges": false, "storage": true}},
 		{"an Admin", holder(access.All()...),
-			map[string]bool{"people": true, "classes": true, "dailyActive": true, "recentChanges": true, "storage": true}},
+			map[string]bool{"people": true, "classes": true, "dailyActive": true, "undelivered": true, "recentChanges": true, "storage": true}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -133,9 +132,9 @@ func TestTheOverviewNamesTheAddressMailDoesNotReach(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"count":1,"detail":{"emailAddress":"an@example.test","emailKind":"password_reset","userId":"0198c0de-0000-7000-8000-000000000001"},"kind":"email_undelivered"}`
-	if attention := string(asJSON(t, res)["attention"]); !strings.Contains(attention, want) {
-		t.Errorf("attention = %s, want the row %s", attention, want)
+	want := `{"count":1,"emailAddress":"an@example.test","emailKind":"password_reset","userId":"0198c0de-0000-7000-8000-000000000001"}`
+	if got := string(asJSON(t, res)["undelivered"]); got != want {
+		t.Errorf("undelivered = %s, want %s", got, want)
 	}
 }
 

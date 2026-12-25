@@ -208,7 +208,7 @@ func TestTheOverviewOfAnAdminHoldingEveryKeyFillsEverySection(t *testing.T) {
 	}
 	wantKinds := []domain.AttentionKind{
 		domain.AttentionCreditRequests, domain.AttentionMustChange, domain.AttentionNeverSignedIn,
-		domain.AttentionUndelivered, domain.AttentionDisabledTeachers, domain.AttentionStorage,
+		domain.AttentionDisabledTeachers, domain.AttentionStorage,
 	}
 	if !slices.Equal(kinds(got.Attention), wantKinds) {
 		t.Errorf("attention = %v, want %v", kinds(got.Attention), wantKinds)
@@ -218,24 +218,20 @@ func TestTheOverviewOfAnAdminHoldingEveryKeyFillsEverySection(t *testing.T) {
 		counts[r.Kind] = r.Count
 	}
 	if counts[domain.AttentionCreditRequests] != 1 || counts[domain.AttentionMustChange] != 3 || counts[domain.AttentionNeverSignedIn] != 4 ||
-		counts[domain.AttentionUndelivered] != 2 || counts[domain.AttentionDisabledTeachers] != 2 || counts[domain.AttentionStorage] != 1 {
+		counts[domain.AttentionDisabledTeachers] != 2 || counts[domain.AttentionStorage] != 1 {
 		t.Errorf("attention counts = %v", counts)
 	}
 	never := got.Attention[2].Detail
 	if never == nil || never.OldestCreatedAt == nil || !never.OldestCreatedAt.Equal(*repo.accounts.OldestNeverSignedIn) {
 		t.Errorf("never signed in detail = %+v, want the oldest account's date", never)
 	}
-	lost := got.Attention[3].Detail
-	if lost == nil || lost.EmailAddress == nil || *lost.EmailAddress != "an@example.test" || lost.EmailKind == nil || *lost.EmailKind != domain.EmailInvite {
-		t.Errorf("undelivered detail = %+v, want the newest address and what its message was for", lost)
-	}
-	if lost != nil && (lost.UserID == nil || *lost.UserID != "an") {
-		t.Errorf("undelivered detail names the account %v, want the one that has the address", lost.UserID)
+	if got.Undelivered == nil || *got.Undelivered != repo.lost {
+		t.Errorf("undelivered = %+v, want %+v", got.Undelivered, repo.lost)
 	}
 	if want := marchFourth.Add(-domain.UndeliveredFor); !repo.lostSince.Equal(want) {
 		t.Errorf("undelivered mail is read since %v, want %v", repo.lostSince, want)
 	}
-	orphaned := got.Attention[4].Detail
+	orphaned := got.Attention[3].Detail
 	if orphaned == nil || orphaned.ClassName == nil || *orphaned.ClassName != "Lớp 9A" || orphaned.TeacherName == nil || *orphaned.TeacherName != "Cô Lan" {
 		t.Errorf("disabled teacher detail = %+v", orphaned)
 	}
@@ -298,7 +294,7 @@ func TestACustomRoleHoldingOnlyTheAuditKeySeesOnlyTheRecentChanges(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.People != nil || got.Classes != nil || got.DailyActive != nil || got.Storage != nil {
+	if got.People != nil || got.Classes != nil || got.DailyActive != nil || got.Undelivered != nil || got.Storage != nil {
 		t.Errorf("sections the keys do not open were filled: %+v", got)
 	}
 	if got.Attention == nil || len(got.Attention) != 0 {
@@ -313,15 +309,15 @@ func TestACustomRoleHoldingOnlyTheAuditKeySeesOnlyTheRecentChanges(t *testing.T)
 }
 
 func TestEachKeyOpensItsOwnSectionAndNothingElse(t *testing.T) {
-	type opens struct{ people, daily, classes, recent, storage bool }
+	type opens struct{ people, daily, undelivered, classes, recent, storage bool }
 	cases := []struct {
 		name   string
 		viewer domain.AdminViewer
 		want   opens
 		rows   []domain.AttentionKind
 	}{
-		{"people.users.manage", domain.AdminViewer{Users: true}, opens{people: true, daily: true},
-			[]domain.AttentionKind{domain.AttentionMustChange, domain.AttentionNeverSignedIn, domain.AttentionUndelivered}},
+		{"people.users.manage", domain.AdminViewer{Users: true}, opens{people: true, daily: true, undelivered: true},
+			[]domain.AttentionKind{domain.AttentionMustChange, domain.AttentionNeverSignedIn}},
 		{"scope.all", domain.AdminViewer{All: true}, opens{classes: true}, []domain.AttentionKind{domain.AttentionDisabledTeachers}},
 		{"system.audit.read", domain.AdminViewer{Audit: true}, opens{recent: true}, nil},
 		{"system.settings.write", domain.AdminViewer{Settings: true}, opens{storage: true}, []domain.AttentionKind{domain.AttentionStorage}},
@@ -335,7 +331,7 @@ func TestEachKeyOpensItsOwnSectionAndNothingElse(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			have := opens{got.People != nil, got.DailyActive != nil, got.Classes != nil, got.RecentChanges != nil, got.Storage != nil}
+			have := opens{got.People != nil, got.DailyActive != nil, got.Undelivered != nil, got.Classes != nil, got.RecentChanges != nil, got.Storage != nil}
 			if have != c.want {
 				t.Errorf("sections filled = %+v, want %+v", have, c.want)
 			}
@@ -357,8 +353,8 @@ func TestAnAddressThatIsNoAccountsIsCountedOnlyForWhoMayChangeTheRecipients(t *t
 		if repo.recipients != settings {
 			t.Errorf("with system.settings.write %v the recipients are counted: %v", settings, repo.recipients)
 		}
-		if detail := got.Attention[2].Detail; detail == nil || detail.UserID != nil {
-			t.Errorf("undelivered detail = %+v, want no account", detail)
+		if got.Undelivered == nil || got.Undelivered.UserID != "" {
+			t.Errorf("undelivered = %+v, want no account", got.Undelivered)
 		}
 	}
 }
@@ -375,6 +371,9 @@ func TestAnAttentionRowWithNothingToCountIsLeftOut(t *testing.T) {
 	}
 	if len(got.Attention) != 0 {
 		t.Errorf("attention = %v, want none: every count is zero and storage is under 80%%", kinds(got.Attention))
+	}
+	if got.Undelivered != nil {
+		t.Errorf("undelivered = %+v, want none: mail reaches every address", got.Undelivered)
 	}
 	if got.Storage == nil {
 		t.Error("the storage section is the usage, not an alert: it stays")

@@ -118,7 +118,6 @@ const (
 	AttentionStorage          AttentionKind = "storage"
 	AttentionEmailHeld        AttentionKind = "email_held"
 	AttentionEmailExpired     AttentionKind = "email_expired"
-	AttentionUndelivered      AttentionKind = "email_undelivered"
 )
 
 // EmailKind is what an email was for, as the Admin console names it.
@@ -144,18 +143,6 @@ type Undelivered struct {
 	Kind      EmailKind
 }
 
-// Attention is the row that says mail does not reach some addresses, and nil when it reaches all.
-func (u Undelivered) Attention() *Attention {
-	if u.Addresses == 0 {
-		return nil
-	}
-	detail := &AttentionDetail{EmailAddress: &u.Address, EmailKind: &u.Kind}
-	if u.UserID != "" {
-		detail.UserID = &u.UserID
-	}
-	return &Attention{Kind: AttentionUndelivered, Count: u.Addresses, Detail: detail}
-}
-
 // AttentionDetail holds the facts a row quotes; a field its kind does not use is nil.
 type AttentionDetail struct {
 	OldestCreatedAt *time.Time
@@ -168,9 +155,6 @@ type AttentionDetail struct {
 	StoragePercent  *int
 	DatabasePercent *int
 	HeldUntil       *time.Time
-	UserID          *string
-	EmailAddress    *string
-	EmailKind       *EmailKind
 	Used            *int
 	Allowance       *int
 }
@@ -208,13 +192,14 @@ func (c CreditsView) Attention() *Attention {
 	}
 }
 
-// AdminOverview is the Admin console's Overview. A section the viewer's keys do not open is nil; RecentChanges is nil when withheld and empty when the log is.
+// AdminOverview is the Admin console's Overview. A section the viewer's keys do not open is nil; Undelivered is nil when mail reaches every address too, and RecentChanges is nil when withheld and empty when the log is.
 type AdminOverview struct {
 	OrganizationName string
 	People           *People
 	Classes          *ClassCounts
 	DailyActive      *DailyActive
 	Attention        []Attention
+	Undelivered      *Undelivered
 	RecentChanges    []auditdomain.Entry
 	Storage          *Usage
 }
