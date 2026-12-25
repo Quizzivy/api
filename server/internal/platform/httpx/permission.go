@@ -35,7 +35,8 @@ type PrincipalResolver interface {
 // whatever the user's permissions. A resolve
 // that fails because the client cancelled the request answers
 // StatusClientClosedRequest, and any other failure 500. On success the
-// resolved principal joins the context.
+// resolved principal joins the context. The request's log line carries the
+// token's user id, whatever the answer.
 func RequirePermission(requirements map[string]access.Requirement, resolver PrincipalResolver) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -49,6 +50,7 @@ func RequirePermission(requirements map[string]access.Requirement, resolver Prin
 				writeUnauthenticated(w, r)
 				return
 			}
+			AddLogFields(r.Context(), "user_id", caller.UserID)
 			resolved, err := resolver.Resolve(r.Context(), caller.UserID)
 			switch {
 			case errors.Is(err, ErrUnknownPrincipal):
