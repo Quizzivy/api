@@ -590,6 +590,33 @@ func TestAMarkCountsOnlyForTheAnswerItWasReadWith(t *testing.T) {
 	}
 }
 
+// TestAMarkForABlankDoesNotGoToTheLateAnswerThere fails when a mark given to a
+// question the paper left blank lands on the answer accepted there since.
+func TestAMarkForABlankDoesNotGoToTheLateAnswerThere(t *testing.T) {
+	pool := newPool(t)
+	w := seedWorld(t, pool, openAssignment())
+	svc := announcing(pool, &told{}, nil)
+	session := startFor(t, svc, w, w.student)
+	attempt, closed := session.Attempt.ID, domain.AnswerAsClosed
+	expire(t, pool, attempt)
+	sendLate(t, svc, lateInput(w, session, map[string][]byte{w.essay: write("Tôi dậy lúc 6 giờ.")}))
+
+	var invalid *domain.GradeValidationError
+	if err := markEssay(t.Context(), svc, w, attempt, 0, &closed); !errors.As(err, &invalid) || invalid.Items[0].Reason != "unanswered" {
+		t.Errorf("a mark for the blank: %v", err)
+	}
+	if _, err := acceptLate(svc, w, attempt, w.essay); err != nil {
+		t.Fatal(err)
+	}
+	var changed *domain.AnswerChangedError
+	if err := markEssay(t.Context(), svc, w, attempt, 0, &closed); !errors.As(err, &changed) {
+		t.Errorf("a mark for the blank after the acceptance: %v", err)
+	}
+	if mark := essayMark(t, pool, w, attempt); mark != nil {
+		t.Errorf("the late answer got the mark %v", *mark)
+	}
+}
+
 // TestAMarkAndAnAcceptanceAtTheSameMoment fails when either order leaves the
 // mark of one answer on the other: both wait for the paper, and the second to
 // get it finds what the first one did.
