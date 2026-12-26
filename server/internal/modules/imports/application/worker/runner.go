@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"quizzivy/internal/modules/imports/domain"
+	"quizzivy/internal/shared/crash"
 	"slices"
 	"time"
 )
@@ -85,10 +86,16 @@ func (r Runner) execute(ctx context.Context, run domain.Run) (domain.Outcome, er
 	done, stopped := make(chan struct{}), make(chan struct{})
 	heartbeatError := make(chan error, 1)
 	progressError := make(chan error, 1)
-	go func() { defer close(stopped); r.heartbeat(work, run.Claim(), done, heartbeatError, cancel) }()
+	var relay crash.Relay
+	go func() {
+		defer close(stopped)
+		defer relay.Catch(cancel)
+		r.heartbeat(work, run.Claim(), done, heartbeatError, cancel)
+	}()
 	result, err := r.Processor.Process(work, run, r.progress(work, run, progressError, cancel))
 	close(done)
 	<-stopped
+	relay.Raise()
 	select {
 	case leaseErr := <-heartbeatError:
 		return domain.Outcome{}, leaseErr

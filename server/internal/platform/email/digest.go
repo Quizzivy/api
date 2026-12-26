@@ -93,17 +93,19 @@ func (d *Dispatcher) overDay(ctx context.Context, tx pgx.Tx, row pending, params
 	return true, holdForDigest(ctx, tx, row, morning)
 }
 
+// holdForDigest writes the digest before it holds row, so that a row is never
+// held for a digest that does not exist.
 func holdForDigest(ctx context.Context, tx pgx.Tx, row pending, morning time.Time) error {
-	if _, err := tx.Exec(ctx, `UPDATE app.email_outbox SET held_by = $2, deliver_after = $3 WHERE id = $1`,
-		row.id, heldForDigest, morning); err != nil {
-		return fmt.Errorf("email: hold a message for the digest: %w", err)
-	}
 	day := time.Date(morning.Year(), morning.Month(), morning.Day(), 0, 0, 0, 0, time.UTC)
 	if _, _, err := NewOutbox(nil).Enqueue(ctx, tx, Mail{
 		ToUserID: *row.toUserID, To: row.to, Params: StudentDigestParams{Day: day}, DeliverAfter: morning,
 		DedupeKey: "email:digest:" + *row.toUserID + ":" + day.Format(time.DateOnly),
 	}); err != nil {
 		return fmt.Errorf("email: write a digest: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE app.email_outbox SET held_by = $2, deliver_after = $3 WHERE id = $1`,
+		row.id, heldForDigest, morning); err != nil {
+		return fmt.Errorf("email: hold a message for the digest: %w", err)
 	}
 	return nil
 }

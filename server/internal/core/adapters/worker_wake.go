@@ -21,7 +21,7 @@ type WorkerWake struct {
 func NewWorkerWake(ctx context.Context, url string, logger *slog.Logger) *WorkerWake {
 	w := &WorkerWake{pending: make(chan struct{}, 1)}
 	client := &http.Client{Timeout: 2 * time.Second}
-	go jobs.Keep(ctx, logger, "import worker wake", jobs.KeepPause, func(ctx context.Context) {
+	go jobs.NewKeeper(logger).Keep(ctx, "import worker wake", func(ctx context.Context) {
 		for {
 			select {
 			case <-ctx.Done():

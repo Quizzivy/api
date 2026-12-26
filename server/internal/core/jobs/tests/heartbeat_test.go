@@ -20,10 +20,15 @@ var beats = jobs.HeartbeatSchedule{Every: time.Minute, Stuck: 30 * time.Minute}
 // or the code it was withheld with.
 func beatFor(t *testing.T, d time.Duration, ping func(context.Context) error, pulse *jobs.Pulse) []string {
 	t.Helper()
+	return beatWith(t, d, ping, pulse, func() string { return "" })
+}
+
+func beatWith(t *testing.T, d time.Duration, ping func(context.Context) error, pulse *jobs.Pulse, failing func() string) []string {
+	t.Helper()
 	var logs bytes.Buffer
 	ctx, cancel := context.WithTimeout(context.Background(), d)
 	defer cancel()
-	jobs.Beat(ctx, slog.New(slog.NewTextHandler(&logs, nil)), ping, pulse, beats)
+	jobs.Beat(ctx, slog.New(slog.NewTextHandler(&logs, nil)), ping, pulse, failing, beats)
 	var out []string
 	for line := range strings.Lines(logs.String()) {
 		switch {
@@ -94,26 +99,38 @@ func TestNoBeatOnceAJobIsStuck(t *testing.T) {
 	})
 }
 
-// Fails when a worker whose every job panics looks alive, or one that panicked once never does again.
-func TestNoBeatWhileTheLastJobPanicked(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		pulse := &jobs.Pulse{ImportRunner: &fakeRunner{run: func(call int) (bool, error) {
-			if call == 1 {
+// Fails when a worker looks alive while one of its loops, the mail's for one,
+// only ever panics, or falls silent over a single panic while it works.
+func TestNoBeatWhileAnyJobOfTheWorkerOnlyPanics(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mail func(ctx context.Context, start int)
+		want []string
+	}{
+		"every start": {mail: func(context.Context, int) { explode() }, want: []string{"WORKER_JOB_PANICKED"}},
+		"the first": {mail: func(ctx context.Context, start int) {
+			if start == 1 {
 				explode()
 			}
-			return false, nil
-		}}}
-		runs := 0
-		jobs.Keep(t.Context(), (&housekeepingLog{}).logger(), "imports", time.Minute, func(ctx context.Context) {
-			if runs++; runs == 2 {
-				if got := beatFor(t, 150*time.Second, answering, pulse); !slices.Equal(got, []string{"WORKER_JOB_PANICKED", "WORKER_JOB_PANICKED"}) {
-					t.Errorf("after a panic it logged %v, want two beats withheld", got)
+			<-ctx.Done()
+		}, want: []string{"alive"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				keeper := jobs.NewKeeper((&housekeepingLog{}).logger())
+				start, done := 0, make(chan struct{})
+				go func() {
+					defer close(done)
+					keeper.Keep(ctx, "mail", func(ctx context.Context) { start++; tc.mail(ctx, start) })
+				}()
+				time.Sleep(30 * time.Second)
+				got := beatWith(t, 20*time.Minute, answering, &jobs.Pulse{ImportRunner: &fakeRunner{}}, keeper.Failing)
+				if len(got) < 19 || !slices.Equal(slices.Compact(got), tc.want) {
+					t.Errorf("in twenty minutes it logged %v, want only %v", got, tc.want)
 				}
-			}
-			_, _ = pulse.RunOne(ctx)
+				cancel()
+				<-done
+			})
 		})
-		if got := beatFor(t, 61*time.Second, answering, pulse); !slices.Equal(got, []string{"alive"}) {
-			t.Errorf("after a run that returned it logged %v, want one beat", got)
-		}
-	})
+	}
 }

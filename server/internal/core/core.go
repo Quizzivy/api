@@ -111,7 +111,7 @@ func (a *App) Handler() (http.Handler, error) {
 	return router.New(deps, a.logger, a.cfg.AllowedOrigins, a.cfg.ClientIPHeader)
 }
 
-// Serve starts the background jobs, each under jobs.Keep, and the HTTP server,
+// Serve starts the background jobs, each under a jobs.Keeper, and the HTTP server,
 // and shuts down when ctx is cancelled. The notification scheduler runs here, in the API process, and
 // not in the import worker: its work is light.
 func (a *App) Serve(ctx context.Context) error {
@@ -121,9 +121,8 @@ func (a *App) Serve(ctx context.Context) error {
 	}
 
 	background := db.WithStatementTimeout(ctx, backgroundStatement)
-	keep := func(name string, job func(context.Context)) {
-		go jobs.Keep(background, a.logger, name, jobs.KeepPause, job)
-	}
+	keeper := jobs.NewKeeper(a.logger)
+	keep := func(name string, job func(context.Context)) { go keeper.Keep(background, name, job) }
 	keep("daily housekeeping", func(ctx context.Context) {
 		jobs.PruneRefreshTokens(ctx, a.logger, a.assembly.Identity, a.housekeep)
 	})

@@ -10,7 +10,7 @@ import (
 )
 
 // kept lists the jobs that method starts through its keep, which runs each
-// under jobs.Keep, and counts the goroutines it starts in any other way.
+// under a jobs.Keeper, and counts the goroutines it starts in any other way.
 func kept(t *testing.T, method string) (started []string, bare int) {
 	t.Helper()
 	file, err := parser.ParseFile(token.NewFileSet(), filepath.Join("..", "core.go"), nil, parser.SkipObjectResolution)
@@ -25,7 +25,7 @@ func kept(t *testing.T, method string) (started []string, bare int) {
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
 			switch node := n.(type) {
 			case *ast.GoStmt:
-				if name, ok := jobOf(node.Call); !ok || name != "Keep" {
+				if pkg, name := calledOn(node.Call); pkg != "keeper" || name != "Keep" {
 					bare++
 				}
 			case *ast.CallExpr:
@@ -43,7 +43,7 @@ func jobsIn(body ast.Expr) []string {
 	var found []string
 	ast.Inspect(body, func(n ast.Node) bool {
 		if call, ok := n.(*ast.CallExpr); ok {
-			if name, ok := jobOf(call); ok {
+			if pkg, name := calledOn(call); pkg == "jobs" {
 				found = append(found, name)
 			}
 		}
@@ -52,18 +52,20 @@ func jobsIn(body ast.Expr) []string {
 	return found
 }
 
-func jobOf(call *ast.CallExpr) (string, bool) {
+func calledOn(call *ast.CallExpr) (on, name string) {
 	fn, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok {
-		return "", false
+		return "", ""
 	}
-	pkg, ok := fn.X.(*ast.Ident)
-	return fn.Sel.Name, ok && pkg.Name == "jobs"
+	if ident, ok := fn.X.(*ast.Ident); ok {
+		on = ident.Name
+	}
+	return on, fn.Sel.Name
 }
 
 func TestServeStartsNothingThatAPanicCouldStopTheProcessWith(t *testing.T) {
 	if started, bare := kept(t, "Serve"); bare != 0 || len(started) == 0 {
-		t.Errorf("Serve starts %v under jobs.Keep and %d goroutines outside it, want none outside", started, bare)
+		t.Errorf("Serve starts %v under its keeper and %d goroutines outside it, want none outside", started, bare)
 	}
 }
 
@@ -98,7 +100,7 @@ func TestServeStartsTheMediaSweepOnceAndOnlyWhileItsSwitchIsOn(t *testing.T) {
 			if !ok {
 				return true
 			}
-			if name, ok := jobOf(call); !ok || name != "SweepRetiredMedia" {
+			if pkg, name := calledOn(call); pkg != "jobs" || name != "SweepRetiredMedia" {
 				return true
 			}
 			starts++

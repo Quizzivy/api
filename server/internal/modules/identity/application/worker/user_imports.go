@@ -20,6 +20,7 @@ import (
 	"quizzivy/internal/modules/identity/domain"
 	organizationmodel "quizzivy/internal/modules/organization/application/model"
 	"quizzivy/internal/shared/access"
+	"quizzivy/internal/shared/crash"
 )
 
 const (
@@ -245,8 +246,10 @@ func (r UserImports) passwords(ctx context.Context, job domain.ImportJob, todo [
 	}
 	failures := make([]error, len(todo))
 	var group sync.WaitGroup
+	var relay crash.Relay
 	for i, row := range todo {
 		group.Go(func() {
+			defer relay.Catch(nil)
 			password, hash, err := r.Passwords(ctx)
 			if err != nil {
 				failures[i] = err
@@ -257,6 +260,7 @@ func (r UserImports) passwords(ctx context.Context, job domain.ImportJob, todo [
 		})
 	}
 	group.Wait()
+	relay.Raise()
 	return out, errors.Join(failures...)
 }
 

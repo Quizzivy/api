@@ -8,10 +8,12 @@ import (
 	"time"
 )
 
-const (
-	sweepBatch         = 100
-	objectDeleteBudget = 30 * time.Second
-)
+const sweepBatch = 100
+
+// objectDeleteBudget is how long the storage may take to delete one file. The
+// file's row is held meanwhile, and a request that needs the row has less than
+// db.StatementTimeout to wait for it. One that fails is tried by the next sweep.
+const objectDeleteBudget = 10 * time.Second
 
 // Sweep is one pass of the retention policy over the files that have left the
 // library, as of Now, or of the service's clock when Now is zero. It dates the

@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 	"quizzivy/internal/platform/word"
+	"quizzivy/internal/shared/crash"
 )
 
 var (
@@ -116,13 +117,19 @@ func (c *Converter) run(ctx context.Context, job, format string) error {
 	defer cancel()
 	finished := make(chan struct{})
 	monitored := make(chan error, 1)
-	go monitorDisk(work, job, finished, monitored, cancel)
+	var relay crash.Relay
+	go func() {
+		defer close(monitored)
+		defer relay.Catch(cancel)
+		monitorDisk(work, job, finished, monitored, cancel)
+	}()
 	cmd := exec.CommandContext(work, c.executable, c.arguments(job, owner, format)...)
 	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
 	runErr := cmd.Run()
 	close(finished)
 	limitErr := <-monitored
 	owned, err := c.removeOwnedContainer(job, owner)
+	relay.Raise()
 	switch {
 	case err != nil:
 		return err

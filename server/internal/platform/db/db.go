@@ -16,14 +16,20 @@ import (
 // its locks for as long as it likes.
 const StatementTimeout = 15 * time.Second
 
+// BehindOutsideCall is the timeout for a request that may wait for a row which
+// a background job holds while it calls a service outside: longer than such a
+// call mostly takes, and within the server's limit for an answer.
+const BehindOutsideCall = 90 * time.Second
+
 const statementTimeoutSetting = "statement_timeout"
 
 type statementTimeoutKey struct{}
 
 // WithStatementTimeout gives the statements run under ctx d in place of
-// StatementTimeout. It is for work nobody waits for. It reaches a statement
-// through the connection the pool hands out for it, so ctx has to be the one
-// that acquires: a transaction keeps the timeout it began with.
+// StatementTimeout. It is for background work, and for a request that has to
+// wait for some (BehindOutsideCall). It reaches a statement through the
+// connection the pool hands out for it, so ctx has to be the one that
+// acquires: a transaction keeps the timeout it began with.
 func WithStatementTimeout(ctx context.Context, d time.Duration) context.Context {
 	return context.WithValue(ctx, statementTimeoutKey{}, d)
 }

@@ -59,16 +59,17 @@ func RunImportWorker(ctx context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	go jobs.Keep(ctx, logger, "mail", jobs.KeepPause, func(ctx context.Context) { mail.Run(ctx, logger) })
+	keeper := jobs.NewKeeper(logger)
+	go keeper.Keep(ctx, "mail", func(ctx context.Context) { mail.Run(ctx, logger) })
 	wake := make(chan struct{}, 1)
 	if err := jobs.ServeWake(ctx, logger, cfg.WakeAddress, wake); err != nil {
 		return err
 	}
 	logger.Info("import worker started", "pipeline", runner.Policy.PipelineVersion, "workerId", runner.Policy.WorkerID)
 	pulse := &jobs.Pulse{ImportRunner: jobs.ImportRunners{runner, userImports, exporter}}
-	go jobs.Keep(ctx, logger, "heartbeat", jobs.KeepPause, func(ctx context.Context) { jobs.Beat(ctx, logger, pool.Ping, pulse, heartbeat) })
+	go keeper.Keep(ctx, "heartbeat", func(ctx context.Context) { jobs.Beat(ctx, logger, pool.Ping, pulse, keeper.Failing, heartbeat) })
 	var refused error
-	jobs.Keep(ctx, logger, "imports", jobs.KeepPause, func(ctx context.Context) {
+	keeper.Keep(ctx, "imports", func(ctx context.Context) {
 		refused = jobs.RunImports(ctx, logger, pulse, jobs.ImportSchedule{Wake: wake, Idle: cfg.IdlePoll, Retry: 2 * time.Second})
 	})
 	return refused

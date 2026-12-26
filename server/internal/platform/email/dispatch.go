@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"runtime/debug"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -126,7 +127,7 @@ type outcome struct {
 // out. A row of a Prepared template is handed to its Preparer before it is
 // rendered: one the Preparer drops is closed as failed with SkippedCode and
 // costs neither a send nor the pause between sends, and one whose Preparer
-// fails is retried as a transient failure. A due row whose recipient is on
+// fails, or whose template panics anywhere, is retried as a transient failure. A due row whose recipient is on
 // the suppression list (T-R7.15) is closed as failed with SuppressedCode
 // before anything is claimed, whatever the budgets: it is never prepared,
 // sent or deferred, spends no attempt, and leaves its claim slot to mail that
@@ -295,6 +296,7 @@ func (d *Dispatcher) sendDue(ctx context.Context, tx pgx.Tx, now time.Time, limi
 // that ends it without a send. One its student's day has no room for is held
 // for the digest instead, and a digest has gathered what was held for it.
 func (d *Dispatcher) ready(ctx context.Context, tx pgx.Tx, row pending, org string) (params Params, early *outcome, held bool, err error) {
+	defer d.spare(row, func(o outcome) { early = &o })
 	if params, early = d.prepare(ctx, row); early != nil {
 		return nil, early, false, nil
 	}
@@ -336,7 +338,8 @@ func (d *Dispatcher) prepare(ctx context.Context, row pending) (Params, *outcome
 	return prepared, nil
 }
 
-func (d *Dispatcher) deliver(ctx context.Context, row pending, params Params, org string) outcome {
+func (d *Dispatcher) deliver(ctx context.Context, row pending, params Params, org string) (result outcome) {
+	defer d.spare(row, func(o outcome) { result = o })
 	var secret string
 	if row.secret != nil {
 		if d.Sealer == nil {
@@ -366,6 +369,19 @@ func (d *Dispatcher) deliver(ctx context.Context, row pending, params Params, or
 		return outcome{kind: ErrTransient, code: "send_failed"}
 	}
 	return outcome{provider: provider}
+}
+
+// spare is deferred by the steps that run a template's own code. When one
+// panics on row, the row alone answers for it: it is logged with its stack and
+// ends as a transient failure, so it is retried, given up like any other, and
+// takes neither the batch nor what the batch has already sent with it.
+func (d *Dispatcher) spare(row pending, end func(outcome)) {
+	fault := recover()
+	if fault == nil {
+		return
+	}
+	d.Logger.Error("email panicked", "code", "EMAIL_PANICKED", "id", row.id, "template", row.template, "panic", fault, "stack", string(debug.Stack()))
+	end(outcome{kind: ErrTransient, code: PanickedCode})
 }
 
 // letter is params as a message to row's recipient, on the host they belong at.

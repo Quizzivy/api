@@ -298,6 +298,25 @@ func TestTheWorkerHandsASheetJobItsPasswordsOnceAndOnlyToItsImporter(t *testing.
 	}
 }
 
+// Fails when a panic while a sheet's passwords are made, each on a goroutine of its own, ends the worker.
+func TestAPanicWhileThePasswordsAreMadeReachesTheCaller(t *testing.T) {
+	w := newWorkerWorld(t)
+	w.dropJobsOnCleanup(t)
+	run := w.runner()
+	run.Passwords = func(context.Context) (string, string, error) { panic("the hasher crashed") }
+	w.submitRows(t, domain.ImportSheet, csvOf("full_name,email,role,class", "Nguyễn Văn An,"+w.email("an")+",,"))
+	defer func() {
+		if fault := recover(); fault == nil || !strings.Contains(fmt.Sprint(fault), "the hasher crashed") {
+			t.Errorf("the caller was handed %v, want the panic", fault)
+		}
+		if got := w.count(t, `SELECT count(*) FROM app.users WHERE created_by = $1::uuid`, w.importer); got != 0 {
+			t.Errorf("%d account(s) were created, want none", got)
+		}
+	}()
+	_, err := run.RunOne(context.Background())
+	t.Errorf("RunOne returned %v", err)
+}
+
 func TestASheetThatIsNotReadyOrHasExpiredOrBelongsToAnEmailJobIsNotHandedOut(t *testing.T) {
 	w := newWorkerWorld(t)
 	ask := func(id string) error {
