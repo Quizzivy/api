@@ -41,8 +41,8 @@ func TestASearchMatchesTheSentenceInEitherLanguageWithoutAccents(t *testing.T) {
 		q    string
 		want string
 	}{
-		{"phát hành bài kiểm tra", "test.published"},
-		{"PHAT HANH BAI KIEM TRA", "test.published"},
+		{"phát hành đề thi", "test.published"},
+		{"PHAT HANH DE THI", "test.published"},
 		{"published a test", "test.published"},
 		{"  Published A Test  ", "test.published"},
 		{"mã tham gia lớp", "class.join_code_issued"},
@@ -79,7 +79,7 @@ func TestSentenceFallsBackToTheKeyForAnActionItDoesNotKnow(t *testing.T) {
 	if got := domain.Sentence("test.published", domain.English); got != "Published a test" {
 		t.Errorf("English: %q", got)
 	}
-	if got := domain.Sentence("test.published", domain.Vietnamese); got != "Đã phát hành bài kiểm tra" {
+	if got := domain.Sentence("test.published", domain.Vietnamese); got != "Đã phát hành đề thi" {
 		t.Errorf("Vietnamese: %q", got)
 	}
 	if got := domain.Sentence("widget.frobnicated_twice", domain.English); got != "widget frobnicated twice" {

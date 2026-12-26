@@ -595,7 +595,7 @@ func uuidString(id *openapi.Uuid) string {
 }
 
 func msgTestNotFound(ctx context.Context) string {
-	return httpx.Text(ctx, "Không tìm thấy bài kiểm tra.", "The test was not found.")
+	return httpx.Text(ctx, "Không tìm thấy đề thi.", "The test was not found.")
 }
 
 func optionID(id *openapi.Uuid) *string {

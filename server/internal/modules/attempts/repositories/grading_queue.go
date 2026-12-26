@@ -24,6 +24,7 @@ type queueSelection struct {
 	QuestionNumber  int
 	PublishedAt     time.Time
 	Payload         json.RawMessage
+	AnswerVersion   int
 	ManualScore     *float64
 	GraderComment   *string
 	GroupKey        string
@@ -102,7 +103,7 @@ func (s *Reviews) appendQueueItem(mode string, out *domain.GradingQueue, row que
 		AttemptID: row.AttemptID, AssignmentID: row.AssignmentID, AssignmentTitle: row.AssignmentTitle,
 		StudentID: row.StudentID, StudentName: row.StudentName, QuestionNumber: row.QuestionNumber,
 		VersionID: row.VersionID, PublishedAt: row.PublishedAt, Question: question,
-		Answer: domain.ReviewAnswer{Payload: row.Payload, ManualScore: row.ManualScore, RequiresManual: true, GraderComment: row.GraderComment},
+		Answer: domain.ReviewAnswer{Payload: row.Payload, Version: row.AnswerVersion, ManualScore: row.ManualScore, RequiresManual: true, GraderComment: row.GraderComment},
 	})
 	if !groups[row.GroupKey] {
 		label := row.StudentName
@@ -171,7 +172,7 @@ func gradingQueueSQL() string {
    'AttemptID',p.attempt_id,'AssignmentID',p.assignment_id,'AssignmentTitle',p.assignment_title,
    'StudentID',p.student_id,'StudentName',p.student_name,'VersionID',p.test_version_id,
    'QuestionID',p.question_id,'QuestionNumber',p.question_number,'PublishedAt',p.published_at,
-   'Payload',p.payload,'ManualScore',p.manual_score,'GraderComment',p.grader_comment,
+   'Payload',p.payload,'AnswerVersion',` + answerVersion("p.attempt_id", "p.question_id") + `,'ManualScore',p.manual_score,'GraderComment',p.grader_comment,
    'GroupKey',p.group_key,'GroupRemaining',p.remaining) ORDER BY p.position) FROM prefix p),'[]'::jsonb)
  FROM reference_flags f CROSS JOIN totals t`
 }

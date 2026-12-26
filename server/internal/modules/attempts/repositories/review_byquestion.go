@@ -61,7 +61,7 @@ func (s *Reviews) answersByQuestion(ctx context.Context, scope access.Scope, ass
 	var items []domain.QuestionAnswer
 	rows, err := s.Query(ctx, `
 		SELECT at.id::text, at.student_id::text, u.full_name, at.attempt_no,
-		       ans.payload, ans.manual_score, ans.band, ans.grader_comment
+		       ans.payload, `+answerVersion("at.id", "$2::uuid")+`, ans.manual_score, ans.band, ans.grader_comment
 		  FROM app.attempts at
 		  JOIN app.users u ON u.id = at.student_id
 		  LEFT JOIN app.attempt_answers ans ON ans.attempt_id = at.id AND ans.question_id = $2::uuid
@@ -76,7 +76,7 @@ func (s *Reviews) answersByQuestion(ctx context.Context, scope access.Scope, ass
 	for rows.Next() {
 		var item domain.QuestionAnswer
 		if err := rows.Scan(&item.AttemptID, &item.StudentID, &item.StudentName, &item.AttemptNo,
-			&item.Payload, &item.ManualScore, &item.Band, &item.GraderComment); err != nil {
+			&item.Payload, &item.Version, &item.ManualScore, &item.Band, &item.GraderComment); err != nil {
 			return nil, fmt.Errorf("review: scan answer by question: %w", err)
 		}
 		items = append(items, item)

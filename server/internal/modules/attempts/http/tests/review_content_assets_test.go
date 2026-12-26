@@ -73,7 +73,8 @@ func assertSignedForTheGrader(t *testing.T, got *[]openapi.MediaAsset) {
 func TestTheReviewSignsWhatTheFrozenPromptAndExplanationShow(t *testing.T) {
 	media := &staffMedia{}
 	paper := domain.Review{Attempt: domain.Attempt{ID: uuid.NewString(), StudentID: uuid.NewString(), Status: domain.Submitted},
-		PublishedAt: time.Now(), Questions: []domain.ReviewQuestion{essayWithMedia()}}
+		PublishedAt: time.Now(), Questions: []domain.ReviewQuestion{essayWithMedia()},
+		Answers: map[string]domain.ReviewAnswer{"essay": {Version: domain.AnswerAccepted}}}
 	app := &application.Application{Queries: application.Queries{
 		Review:   cqrs.HandlerFunc[query.Review, domain.Review](func(context.Context, query.Review) (domain.Review, error) { return paper, nil }),
 		Timeline: cqrs.HandlerFunc[query.Timeline, domain.Timeline](func(context.Context, query.Timeline) (domain.Timeline, error) { return domain.Timeline{}, nil }),
@@ -90,19 +91,27 @@ func TestTheReviewSignsWhatTheFrozenPromptAndExplanationShow(t *testing.T) {
 		t.Fatalf("response=%T", response)
 	}
 	assertSignedForTheGrader(t, body.Questions[0].ContentAssets)
+	if got := body.Answers["essay"].AnswerVersion; got != domain.AnswerAccepted {
+		t.Errorf("the answer is version %d, want %d", got, domain.AnswerAccepted)
+	}
 }
 
 func TestTheByQuestionReadSignsWhatTheFrozenPromptAndExplanationShow(t *testing.T) {
 	app := &application.Application{Queries: application.Queries{AnswersForQuestion: cqrs.HandlerFunc[query.AnswersForQuestion, domain.ByQuestion](
 		func(context.Context, query.AnswersForQuestion) (domain.ByQuestion, error) {
-			return domain.ByQuestion{Question: essayWithMedia(), PublishedAt: time.Now(), Number: 1, Count: 1}, nil
+			return domain.ByQuestion{Question: essayWithMedia(), PublishedAt: time.Now(), Number: 1, Count: 1,
+				Items: []domain.QuestionAnswer{{AttemptID: uuid.NewString(), StudentID: uuid.NewString(), Version: domain.AnswerAccepted}}}, nil
 		})}}
 	response, err := attemptshttp.NewAttempts(app, &staffMedia{}, nil, nil).ListAnswersForQuestion(context.Background(), openapi.ListAnswersForQuestionRequestObject{
 		Id: uuid.New(), Params: openapi.ListAnswersForQuestionParams{QuestionId: uuid.New()}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertSignedForTheGrader(t, response.(openapi.ListAnswersForQuestion200JSONResponse).Question.ContentAssets)
+	body := response.(openapi.ListAnswersForQuestion200JSONResponse)
+	assertSignedForTheGrader(t, body.Question.ContentAssets)
+	if got := body.Items[0].AnswerVersion; got != domain.AnswerAccepted {
+		t.Errorf("the answer is version %d, want %d", got, domain.AnswerAccepted)
+	}
 }
 
 func TestAQueuedAnswerCarriesWhatTheFrozenPromptAndExplanationShow(t *testing.T) {

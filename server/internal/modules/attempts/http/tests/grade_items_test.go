@@ -80,7 +80,7 @@ func TestTheGradeBodyReachesTheCommandAsSentForTheRepositoryToJudge(t *testing.T
 	points, band, criteria, criterion := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
 	var got []domain.GradeItem
 	band7 := 7.0
-	recorder := gradeThrough(t, "", `[{"questionId":"`+points+`","points":1.5},{"questionId":"`+band+`","band":6.5,"points":2},`+
+	recorder := gradeThrough(t, "", `[{"questionId":"`+points+`","points":1.5,"answerVersion":2},{"questionId":"`+band+`","band":6.5,"points":2},`+
 		`{"questionId":"`+criteria+`","criteria":[{"criterionId":"`+criterion+`","band":7}]}]`, func(cmd command.Grade) (domain.Score, error) {
 		got = cmd.Items
 		return domain.Score{Earned: 3, Total: 9, Band: &band7}, nil
@@ -88,10 +88,10 @@ func TestTheGradeBodyReachesTheCommandAsSentForTheRepositoryToJudge(t *testing.T
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("answered %d: %s", recorder.Code, recorder.Body.String())
 	}
-	if len(got) != 3 || *got[0].Points != 1.5 || got[0].Band != nil || got[0].Criteria != nil {
+	if len(got) != 3 || *got[0].Points != 1.5 || got[0].AnswerVersion == nil || *got[0].AnswerVersion != 2 || got[0].Band != nil || got[0].Criteria != nil {
 		t.Fatalf("points item %+v", got)
 	}
-	if *got[1].Band != 6.5 || *got[1].Points != 2 {
+	if *got[1].Band != 6.5 || *got[1].Points != 2 || got[1].AnswerVersion != nil {
 		t.Errorf("band item %+v: the shape is the repository's to judge, so both reach it", got[1])
 	}
 	if got[2].Points != nil || got[2].Band != nil || !slices.Equal(got[2].Criteria, []domain.CriterionBand{{CriterionID: criterion, Band: 7}}) {

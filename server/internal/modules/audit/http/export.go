@@ -241,7 +241,7 @@ func categoryName(ctx context.Context, c domain.Category) string {
 	case domain.Attempts:
 		return httpx.Text(ctx, "Bài làm", "Attempts")
 	case domain.Tests:
-		return httpx.Text(ctx, "Bài kiểm tra", "Tests")
+		return httpx.Text(ctx, "Đề thi", "Tests")
 	case domain.Media:
 		return httpx.Text(ctx, "Phương tiện", "Media")
 	case domain.Imports:

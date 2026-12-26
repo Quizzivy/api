@@ -417,7 +417,7 @@
     },
     {
       "key": "question_group.removed",
-      "vi": "Đã gỡ bài đọc, điền từ hoặc bài nghe khỏi bài kiểm tra",
+      "vi": "Đã gỡ bài đọc, điền từ hoặc bài nghe khỏi đề thi",
       "en": "Removed a passage, cloze or recording from a test"
     },
     {
@@ -577,17 +577,17 @@
     },
     {
       "key": "test.created",
-      "vi": "Đã tạo bài kiểm tra",
+      "vi": "Đã tạo đề thi",
       "en": "Created a test"
     },
     {
       "key": "test.current_version_changed",
-      "vi": "Đã đổi phiên bản hiện hành của bài kiểm tra",
+      "vi": "Đã đổi phiên bản hiện hành của đề thi",
       "en": "Changed a test's current version"
     },
     {
       "key": "test.deleted",
-      "vi": "Đã xoá bài kiểm tra",
+      "vi": "Đã xoá đề thi",
       "en": "Deleted a test"
     },
     {
@@ -597,12 +597,12 @@
     },
     {
       "key": "test.duplicated",
-      "vi": "Đã nhân bản bài kiểm tra",
+      "vi": "Đã nhân bản đề thi",
       "en": "Duplicated a test"
     },
     {
       "key": "test.published",
-      "vi": "Đã phát hành bài kiểm tra",
+      "vi": "Đã phát hành đề thi",
       "en": "Published a test"
     },
     {
@@ -612,12 +612,12 @@
     },
     {
       "key": "test.updated",
-      "vi": "Đã cập nhật bài kiểm tra",
+      "vi": "Đã cập nhật đề thi",
       "en": "Updated a test"
     },
     {
       "key": "test.version_deleted",
-      "vi": "Đã xoá một phiên bản của bài kiểm tra",
+      "vi": "Đã xoá một phiên bản của đề thi",
       "en": "Deleted a version of a test"
     },
     {
