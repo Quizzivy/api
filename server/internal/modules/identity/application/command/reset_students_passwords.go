@@ -108,7 +108,7 @@ func (s ResetStudentsPasswordsHandler) resetOne(ctx context.Context, req domain.
 	outcome.attempted = true
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			s.Logger.Error("password reset panicked", slog.String("student_id", id), slog.Any("panic", recovered))
+			logPanic(s.Logger, "student password reset", id, recovered)
 			outcome.err = domain.ErrResetFailed
 		}
 	}()

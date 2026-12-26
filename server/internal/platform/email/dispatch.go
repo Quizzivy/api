@@ -373,8 +373,9 @@ func (d *Dispatcher) deliver(ctx context.Context, row pending, params Params, or
 
 // spare is deferred by the steps that run a template's own code. When one
 // panics on row, the row alone answers for it: it is logged with its stack and
-// ends as a transient failure, so it is retried, given up like any other, and
-// takes neither the batch nor what the batch has already sent with it.
+// ends as a transient failure, so it is retried and given up like any other
+// (a digest's line ends it for good), and takes neither the batch nor what the
+// batch has already sent with it.
 func (d *Dispatcher) spare(row pending, end func(outcome)) {
 	fault := recover()
 	if fault == nil {

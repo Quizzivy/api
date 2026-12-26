@@ -83,9 +83,11 @@ func TestAJobIsFailingFromItsSecondPanicInARowUntilItHasRunAWhile(t *testing.T) 
 		from, to time.Duration
 		failing  string
 	}{
-		"one panic":               {lives: []time.Duration{0}},
-		"two, an hour apart":      {lives: []time.Duration{0, time.Hour}},
-		"three in a row":          {lives: []time.Duration{0, 0, 0}, from: 75 * time.Second, to: 5*time.Minute + 15*time.Second, failing: "mail"},
+		"one panic":          {lives: []time.Duration{0}},
+		"two, an hour apart": {lives: []time.Duration{0, time.Hour}},
+		"three in a row":     {lives: []time.Duration{0, 0, 0}, from: 75 * time.Second, to: 5*time.Minute + 15*time.Second, failing: "mail"},
+		"each after a minute's work": {lives: []time.Duration{90 * time.Second, 90 * time.Second, 90 * time.Second, 90 * time.Second},
+			from: 4*time.Minute + 15*time.Second, to: 12*time.Minute + 15*time.Second, failing: "mail"},
 		"again after a long life": {lives: []time.Duration{0, 0, time.Hour}, from: 75 * time.Second, to: 4*time.Minute + 15*time.Second, failing: "mail"},
 	} {
 		t.Run(name, func(t *testing.T) {

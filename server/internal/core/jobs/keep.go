@@ -24,10 +24,11 @@ type Keeper struct {
 	runs   map[string]run
 }
 
-// run is a job's latest start, and how many starts in a row ended in a panic
-// before the job was sound.
+// run is a job's latest start, whether that start has ended in a panic, and how
+// many in a row have before the job was sound.
 type run struct {
 	started time.Time
+	down    bool
 	panics  int
 }
 
@@ -73,17 +74,21 @@ func (k *Keeper) panicked(name string) {
 		r.panics = 0
 	}
 	r.panics++
+	r.down = true
 	k.runs[name] = r
 }
 
-// Failing names a job that only ever panics: its last two starts both ended
-// so, and it has not been sound since. It is empty when there is none. One
-// panic is not enough, or the job that starts well after it would be blamed.
+// Failing names a job that only ever panics: its last two starts both ended so
+// before it was sound, and it is not sound now, which it cannot be while it
+// waits to start again. It is empty when there is none. One panic is not
+// enough, or the job that starts well after it would be blamed. A job that
+// works for longer than soundAfter between its panics is not named: the watch
+// on the server tells of each panic.
 func (k *Keeper) Failing() string {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	for name, r := range k.runs {
-		if r.panics > 1 && time.Since(r.started) < soundAfter {
+		if r.panics > 1 && (r.down || time.Since(r.started) < soundAfter) {
 			return name
 		}
 	}

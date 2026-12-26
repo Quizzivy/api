@@ -496,7 +496,7 @@ func TestABulkDisableReportsEachRefusalAndDisablesTheRest(t *testing.T) {
 	if strings.Contains(fmt.Sprint(result.Failed), "hunter2") {
 		t.Errorf("the answer carries the fault's text: %+v", result.Failed)
 	}
-	if !strings.Contains(r.logs.String(), "broken") || !strings.Contains(r.logs.String(), "boom") {
+	if !strings.Contains(r.logs.String(), "broken") || !strings.Contains(r.logs.String(), "code=ACCOUNT_ACTION_PANICKED action=disable user_id=boom panic=") {
 		t.Errorf("the faults were not logged: %q", r.logs.String())
 	}
 	if strings.Contains(r.logs.String(), "held") {

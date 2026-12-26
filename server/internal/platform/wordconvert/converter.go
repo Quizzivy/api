@@ -75,10 +75,14 @@ func (c *Converter) Convert(ctx context.Context, source io.Reader, format string
 	if err != nil {
 		return nil, err
 	}
+	keep := false // a panic must not leave the document behind either
+	defer func() {
+		if !keep {
+			_ = os.RemoveAll(job)
+		}
+	}()
 	result, err := c.convert(ctx, job, source, format)
-	if err != nil && !errors.Is(err, ErrCleanup) {
-		_ = os.RemoveAll(job)
-	}
+	keep = err == nil || errors.Is(err, ErrCleanup)
 	return result, err
 }
 

@@ -63,7 +63,7 @@ func (h DisableUsersHandler) Handle(ctx context.Context, cmd DisableUsers) (doma
 		if ctx.Err() != nil {
 			break
 		}
-		err := guarded(h.Students.Logger, id, func() error { return disable(ctx, h.Admin, req, id) })
+		err := guarded(h.Students.Logger, "disable", id, func() error { return disable(ctx, h.Admin, req, id) })
 		if err != nil {
 			result.Failed = append(result.Failed, domain.UserFailure{UserID: id, Reason: classifyFailure(h.Students.Logger, id, err)})
 			continue

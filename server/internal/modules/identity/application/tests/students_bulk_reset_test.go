@@ -500,7 +500,7 @@ func TestAFaultIsLoggedWithTheStudentAndTheCauseButNeverThePassword(t *testing.T
 		}
 	}
 	logs := rig.logs.String()
-	for _, want := range []string{"student_id=broken", "deadlock detected", "student_id=panics", "closed under panics"} {
+	for _, want := range []string{"student_id=broken", "deadlock detected", `code=ACCOUNT_ACTION_PANICKED action="student password reset" user_id=panics panic=`, "closed under panics"} {
 		if !strings.Contains(logs, want) {
 			t.Errorf("the log lacks %q:\n%s", want, logs)
 		}
