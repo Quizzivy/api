@@ -620,7 +620,12 @@ func TestFixtureLifecycleChild(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(os.Getenv("QUIZZIVY_E2E_READY"), raw, 0600); err != nil {
+		// The parent reads the file as soon as it is there, so it appears whole.
+		ready := os.Getenv("QUIZZIVY_E2E_READY")
+		if err := os.WriteFile(ready+".partial", raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(ready+".partial", ready); err != nil {
 			t.Fatal(err)
 		}
 		deadline := time.Now().Add(30 * time.Second)
