@@ -34111,7 +34111,7 @@
                               "$ref": "#/components/schemas/AnswerVersion"
                             }
                           ],
-                          "description": "The `answerVersion` the marked answer was read with."
+                          "description": "The `answerVersion` the marked answer was read with, or 1 for a question with no answer."
                         }
                       }
                     }
