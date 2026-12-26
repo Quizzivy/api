@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Quizzivy API",
-    "version": "1.2.0",
+    "version": "1.2.2",
     "contact": {
       "name": "Thuong",
       "url": "https://github.com/SekiroKenjii/Quizzivy"
@@ -4584,7 +4584,7 @@
       "AnswerVersion": {
         "type": "integer",
         "minimum": 1,
-        "description": "Which answer to the question counts now: 1 for the one the paper closed\nwith, and 2 once a late answer took its place (`acceptLateAnswers`).\n`gradeAttempt` takes it back, so a mark is never stored on an answer\nthe teacher has not read.\n"
+        "description": "Which answer to the question counts now: 1 for the one the paper closed\nwith, and 2 once a late answer took its place (`acceptLateAnswers`).\n`gradeAttempt` takes it back, so a mark is never stored on an answer\nthe teacher has not read. It names a fixed answer only once the paper\nis closed: while the paper is being taken, 1 is a draft that goes on\nchanging, so a client reads the answer again after that before it marks.\n"
       },
       "GradingQueue": {
         "type": "object",
