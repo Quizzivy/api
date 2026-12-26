@@ -158,6 +158,27 @@ func TestAScannedFileIsReadIntoLinesTheRecognizerAccepts(t *testing.T) {
 	}
 }
 
+// Fails when a page whose reading panics ends the worker, since each page is
+// read on a goroutine of its own, or leaves its credits held.
+func TestAPageThatPanicsReachesTheCallerWithTheCreditsSettled(t *testing.T) {
+	r := newRig(twoPages)
+	r.provider.during = func(page int) {
+		if page == 2 {
+			panic("the provider client crashed")
+		}
+	}
+	defer func() {
+		if fault := recover(); fault == nil || !strings.Contains(fmt.Sprint(fault), "the provider client crashed") {
+			t.Errorf("the caller was handed %v, want the page's panic", fault)
+		}
+		if len(r.settlements.got) != 1 {
+			t.Errorf("the hold was settled %d times, want once", len(r.settlements.got))
+		}
+	}()
+	_, err := r.reader.Read(context.Background(), scanpdf.Build(2), "teacher-1")
+	t.Errorf("Read returned %v", err)
+}
+
 func TestTheCreditsAreHeldForEveryPageBeforeTheFirstIsSent(t *testing.T) {
 	r := newRig(twoPages)
 	if _, err := r.reader.Read(context.Background(), scanpdf.Build(2), "teacher-1"); err != nil {

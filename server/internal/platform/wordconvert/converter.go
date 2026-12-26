@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 	"quizzivy/internal/platform/word"
+	"quizzivy/internal/shared/crash"
 )
 
 var (
@@ -74,10 +75,14 @@ func (c *Converter) Convert(ctx context.Context, source io.Reader, format string
 	if err != nil {
 		return nil, err
 	}
+	keep := false // a panic must not leave the document behind either
+	defer func() {
+		if !keep {
+			_ = os.RemoveAll(job)
+		}
+	}()
 	result, err := c.convert(ctx, job, source, format)
-	if err != nil && !errors.Is(err, ErrCleanup) {
-		_ = os.RemoveAll(job)
-	}
+	keep = err == nil || errors.Is(err, ErrCleanup)
 	return result, err
 }
 
@@ -116,13 +121,19 @@ func (c *Converter) run(ctx context.Context, job, format string) error {
 	defer cancel()
 	finished := make(chan struct{})
 	monitored := make(chan error, 1)
-	go monitorDisk(work, job, finished, monitored, cancel)
+	var relay crash.Relay
+	go func() {
+		defer close(monitored)
+		defer relay.Catch(cancel)
+		monitorDisk(work, job, finished, monitored, cancel)
+	}()
 	cmd := exec.CommandContext(work, c.executable, c.arguments(job, owner, format)...)
 	cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
 	runErr := cmd.Run()
 	close(finished)
 	limitErr := <-monitored
 	owned, err := c.removeOwnedContainer(job, owner)
+	relay.Raise()
 	switch {
 	case err != nil:
 		return err

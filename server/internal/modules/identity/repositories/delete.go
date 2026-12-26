@@ -86,6 +86,7 @@ func UserWriteError(err error) error {
 // preserving assigned work and retained history. Another teacher's student
 // answers ErrStudentNotFound before either refusal can reveal it.
 func (s *Students) Delete(ctx context.Context, req domain.WriteRequest, id string, now time.Time) error {
+	ctx = db.WithStatementTimeout(ctx, db.BehindOutsideCall) // the mail dispatcher holds the rows it sends
 	tx, err := s.Begin(ctx)
 	if err != nil {
 		return err

@@ -129,8 +129,7 @@ func RequireDocsSession(docs *token.Issuer, resolver httpx.PrincipalResolver) fu
 			case httpx.ClientGone(r.Context(), err):
 				httpx.WriteClientGone(w)
 			case err != nil:
-				httpx.WriteError(w, r, http.StatusInternalServerError, httpx.CodeInternal,
-					httpx.TextFor(r, "Đã xảy ra lỗi. Vui lòng thử lại.", "Something went wrong. Try again."))
+				httpx.WriteInternal(w, r)
 			case resolved.Disabled, claims.Epoch < resolved.Epoch:
 				writeDocsUnauthenticated(w, r)
 			case !resolved.Permissions.Has(access.SystemAPIReference):

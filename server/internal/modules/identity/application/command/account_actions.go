@@ -8,6 +8,7 @@ import (
 	"quizzivy/internal/modules/identity/application/internal/support"
 	"quizzivy/internal/modules/identity/domain"
 	"quizzivy/internal/shared/access"
+	"runtime/debug"
 	"sync"
 )
 
@@ -73,14 +74,21 @@ func classifyFailure(logger *slog.Logger, id string, err error) error {
 	return domain.ErrActionFailed
 }
 
-func guarded(logger *slog.Logger, id string, run func() error) (err error) {
+func guarded(logger *slog.Logger, action, id string, run func() error) (err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			logger.Error("account action panicked", slog.String("user_id", id), slog.Any("panic", recovered))
+			logPanic(logger, action, id, recovered)
 			err = domain.ErrActionFailed
 		}
 	}()
 	return run()
+}
+
+// logPanic says what panicked before the panic's own words: the watch on the
+// server reads the line up to there.
+func logPanic(logger *slog.Logger, action, id string, recovered any) {
+	logger.Error("account action panicked", slog.String("code", "ACCOUNT_ACTION_PANICKED"), slog.String("action", action),
+		slog.String("user_id", id), slog.Any("panic", recovered), slog.String("stack", string(debug.Stack())))
 }
 
 func eachBounded(ctx context.Context, count, workers int, run func(i int)) {

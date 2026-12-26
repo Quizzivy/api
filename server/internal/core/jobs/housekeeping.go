@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"runtime/debug"
 	"time"
 )
 
@@ -26,11 +27,12 @@ type HousekeepingStep struct {
 // Housekeep runs each step once, in order, under a budget of its own: it
 // repeats a step's batches while they come back full, at most
 // housekeepingRounds times, and stops the step at its first error or when its
-// budget ends. A step that fails or runs out of time is logged and does not
-// stop the others, and the next run picks up where it stopped. It logs counts
+// budget ends. A step that fails, runs out of time or panics is logged and does
+// not stop the others, and the next run picks up where it stopped. It logs counts
 // and the class of a failure (a timeout, a database SQLSTATE, a storage status,
 // the network) only: no key, id, address, endpoint, bucket, title or filename,
-// which an error from the database or the storage client may carry. A step
+// which an error from the database or the storage client may carry; a panic is
+// logged as it is, with its stack. A step
 // that reports done has had a batch come back short, not necessarily caught
 // up.
 func Housekeep(ctx context.Context, logger *slog.Logger, steps []HousekeepingStep) {
@@ -47,6 +49,11 @@ func runStep(ctx context.Context, logger *slog.Logger, step HousekeepingStep) {
 	defer cancel()
 
 	removed, more := 0, false
+	defer func() {
+		if fault := recover(); fault != nil {
+			logger.Error("housekeeping step panicked", "code", "HOUSEKEEPING_STEP_PANICKED", "step", step.Name, "removed", removed, "panic", fault, "stack", string(debug.Stack()))
+		}
+	}()
 	for range housekeepingRounds {
 		n, err := step.Batch(run, housekeepingBatch)
 		removed += n

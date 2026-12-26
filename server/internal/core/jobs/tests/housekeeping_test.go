@@ -270,3 +270,21 @@ func TestAFailureIsLoggedAsAClassAndNeverAsTheErrorsText(t *testing.T) {
 		})
 	}
 }
+
+// Fails when a panic in one step costs the steps after it their run.
+func TestAHousekeepingStepThatPanicsDoesNotStopTheOthers(t *testing.T) {
+	log := &housekeepingLog{}
+	jobs.Housekeep(context.Background(), log.logger(), []jobs.HousekeepingStep{
+		log.step("previews", func(limit int) (int, error) { return limit, nil }, func(int) (int, error) { explode(); return 0, nil }),
+		log.step("links", func(int) (int, error) { return 3, nil }),
+	})
+	if got := strings.Join(log.calls, " "); got != "previews previews links" {
+		t.Errorf("batches ran as %q", got)
+	}
+	logged := log.text()
+	for _, want := range []string{`"code":"HOUSEKEEPING_STEP_PANICKED","step":"previews","removed":500`, "tests_test.explode", `"msg":"housekeeping step done","step":"links","removed":3`} {
+		if !strings.Contains(logged, want) {
+			t.Errorf("the log does not hold %s:\n%s", want, logged)
+		}
+	}
+}

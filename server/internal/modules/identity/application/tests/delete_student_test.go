@@ -64,6 +64,61 @@ func TestUnusedDisabledStudentCanBePermanentlyDeleted(t *testing.T) {
 	}
 }
 
+// Fails when deleting a student gives up on a message of theirs that is being
+// sent: the mail dispatcher holds its rows for the whole batch, which a slow
+// provider makes longer than a request's statement may otherwise take.
+func TestDeletingAStudentWaitsForTheirMessageThatIsBeingSent(t *testing.T) {
+	pool := newPool(t)
+	w := seedWorld(t, pool, "10.00")
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `UPDATE app.users SET disabled_at = now() WHERE id = $1`, w.student); err != nil {
+		t.Fatal(err)
+	}
+	var message string
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO app.email_outbox (to_user_id, to_address, template, params, locale)
+		SELECT id, email, 'password_changed', '{}', 'vi' FROM app.users WHERE id = $1 RETURNING id::text`, w.student).Scan(&message); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM app.email_outbox WHERE id = $1::uuid`, message) })
+	sending, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sending.Rollback(ctx) }()
+	if _, err := sending.Exec(ctx, `SELECT 1 FROM app.email_outbox WHERE id = $1::uuid FOR UPDATE`, message); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := db.PoolConfig(db.TestDSN(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.RuntimeParams["statement_timeout"] = "200"
+	hurried, err := db.OpenConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hurried.Close()
+	svc := application.New(nil, nil, 0, repositories.NewStudents(db.NewContext(hurried.Pool)), nil)
+	deleted := make(chan error, 1)
+	go func() {
+		_, err := svc.Commands.DeleteStudent.Handle(ctx, command.DeleteStudent{Request: domain.WriteRequest{ActorID: w.admin}, ID: w.student})
+		deleted <- err
+	}()
+	select {
+	case err := <-deleted:
+		t.Fatalf("the deletion ended while the message was being sent: %v", err)
+	case <-time.After(time.Second):
+	}
+	if err := sending.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-deleted; err != nil {
+		t.Errorf("the deletion after the message was sent = %v", err)
+	}
+}
+
 func TestARefusedDeletionNamesWhatHoldsTheStudent(t *testing.T) {
 	w := newRosterWorld(t)
 	ctx := context.Background()

@@ -44,12 +44,15 @@ func (s *Postgres) Replace(ctx context.Context, in domain.ReplaceInput) (domain.
 	if err != nil {
 		return domain.ReplaceResult{}, &domain.ReplacementError{Outcome: domain.ReplacementNotCommitted, Cause: err}
 	}
+	rollback := func() error {
+		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		return tx.Rollback(rollbackCtx)
+	}
+	defer func() { _ = rollback() }()
 	result, err := replaceBody(ctx, tx, in)
 	if err != nil {
-		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		rollbackErr := tx.Rollback(rollbackCtx)
-		cancel()
-		return domain.ReplaceResult{}, &domain.ReplacementError{Outcome: domain.ReplacementNotCommitted, Cause: err, RollbackError: rollbackErr}
+		return domain.ReplaceResult{}, &domain.ReplacementError{Outcome: domain.ReplacementNotCommitted, Cause: err, RollbackError: rollback()}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		outcome := domain.ReplacementUnknown

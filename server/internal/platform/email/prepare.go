@@ -9,6 +9,10 @@ import (
 // failed and never sent, so housekeeping prunes it like any other.
 const SkippedCode = "SKIPPED"
 
+// PanickedCode is the last_error_code of a row whose own code panicked while it
+// was prepared, rendered or sent.
+const PanickedCode = "panicked"
+
 // Draft is a row the dispatcher is about to send, as its template's Preparer
 // sees it: the recipient's account, the params as stored, when the row was
 // written, and the dispatcher's clock.

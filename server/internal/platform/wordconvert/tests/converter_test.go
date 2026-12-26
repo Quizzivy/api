@@ -55,6 +55,39 @@ func TestConverterRefusesInvalidInputBeforeInvokingRuntime(t *testing.T) {
 	}
 }
 
+type crashing struct{}
+
+func (crashing) Read([]byte) (int, error) { panic("the storage client crashed") }
+
+// Fails when a conversion that panics leaves the document in the workspace, or its slot taken.
+func TestConverterThatPanicsLeavesNoDocumentBehind(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("runtime deliberately rejects root workers")
+	}
+	root := t.TempDir()
+	if err := os.Chmod(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	converter, err := wordconvert.New(root, filepath.Join(root, "nonexistent-docker"), "sha256:"+strings.Repeat("a", 64), time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		func() {
+			defer func() {
+				if fault := recover(); fault != "the storage client crashed" {
+					t.Errorf("the conversion ended with %v, want the reader's panic", fault)
+				}
+			}()
+			_, err := converter.Convert(context.Background(), crashing{}, "docx")
+			t.Errorf("the conversion answered %v", err)
+		}()
+	}
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
+		t.Errorf("the workspace holds %v, %v", entries, err)
+	}
+}
+
 func TestConverterRefusesSymlinkWorkspace(t *testing.T) {
 	root := t.TempDir()
 	link := filepath.Join(t.TempDir(), "linked")

@@ -3,8 +3,10 @@
 package email_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -20,12 +22,16 @@ type preparing struct {
 	drafts []email.Draft
 	send   bool
 	err    error
+	crash  bool
 }
 
 func (p *preparing) Prepare(_ context.Context, d email.Draft) (email.Params, bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.drafts = append(p.drafts, d)
+	if p.crash {
+		panic("a nil map in the template")
+	}
 	if p.err != nil || !p.send {
 		return nil, false, p.err
 	}
@@ -136,6 +142,41 @@ func TestAFailingPreparerIsRetriedAsATransientFailure(t *testing.T) {
 	r := read(t, w.pool, id)
 	if r.sentAt != nil || r.failedAt != nil || r.attempts != 1 || r.lastError != "prepare_failed" || !r.deliverAfter.Equal(day(23).Add(time.Minute)) {
 		t.Errorf("a failed Prepare left %+v, want a retry in a minute", r)
+	}
+}
+
+// Fails when a message that panics, as it is prepared or as it is sent, takes
+// its batch with it: what the batch has sent would be sent again at every
+// start, and what is behind it never.
+func TestAMessageThatPanicsSpendsItsOwnAttemptAndNoOther(t *testing.T) {
+	w := newWorld(t, day(25))
+	var logs bytes.Buffer
+	w.disp.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+	w.disp.Prepare = email.Preparers{email.AttemptFlagged: &preparing{crash: true}}
+	ahead, crashing, behind := addr(t, "truoc"), addr(t, "loi"), addr(t, "sau")
+	w.sender.panicOn = crashing
+	first, second, third := w.enqueue(t, invite(ahead)), w.enqueue(t, invite(crashing)), w.enqueue(t, invite(behind))
+	prepared := w.enqueue(t, flagged(addr(t, "chuan-bi"), newUser(t, w.pool, "vi"), someAttempt))
+	for range 2 {
+		if _, err := w.disp.Dispatch(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{first, third} {
+		if r := read(t, w.pool, id); r.sentAt == nil {
+			t.Errorf("a message beside the one that panicked was not sent: %+v", r)
+		}
+	}
+	if a, b := len(w.sender.to(ahead)), len(w.sender.to(behind)); a != 1 || b != 1 {
+		t.Errorf("the messages beside it were sent %d and %d times, want once each", a, b)
+	}
+	for _, id := range []string{second, prepared} {
+		if r := read(t, w.pool, id); r.sentAt != nil || r.failedAt != nil || r.attempts != 1 || r.lastError != email.PanickedCode || !r.deliverAfter.Equal(day(25).Add(time.Minute)) {
+			t.Errorf("the message that panicked is %+v, want a retry in a minute", r)
+		}
+	}
+	if n := strings.Count(logs.String(), `"code":"EMAIL_PANICKED"`); n != 2 || !strings.Contains(logs.String(), "fakeSender).Send") || !strings.Contains(logs.String(), `"template":"account_invite","panic":`) || strings.Contains(logs.String(), crashing) {
+		t.Errorf("%d panics logged, want both with their stack and no address:\n%s", n, logs.String())
 	}
 }
 
