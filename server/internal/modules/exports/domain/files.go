@@ -108,9 +108,9 @@ var catalogue = []File{
 		col("joined_at", "Lúc vào lớp", "When the student joined"),
 		col("added_by", "Mã tài khoản đã thêm học viên, nếu có", "ID of the account that added the student, if any"),
 	}},
-	{TestsFile, "Các bài kiểm tra, kể cả bản nháp và bài đã xoá. Câu hỏi nằm trong từng phiên bản, không nằm trong tệp này.",
+	{TestsFile, "Các đề thi, kể cả bản nháp và đề đã xoá. Câu hỏi nằm trong từng phiên bản, không nằm trong tệp này.",
 		"The tests, drafts and deleted ones included. The questions belong to the versions, not to this file.", []Column{
-			col("id", "Mã bài kiểm tra", "Test ID"),
+			col("id", "Mã đề thi", "Test ID"),
 			col("title", "Tiêu đề", "Title"),
 			col("description", "Mô tả", "Description"),
 			col("status", "Trạng thái (draft, published hoặc archived)", "Status (draft, published or archived)"),
@@ -122,9 +122,9 @@ var catalogue = []File{
 			col("updated_at", "Lần sửa gần nhất", "Latest change"),
 			col("deleted_at", "Lúc xoá; trống nếu chưa xoá", "When it was deleted; empty if it was not"),
 		}},
-	{TestVersionsFile, "Các phiên bản đã phát hành của từng bài kiểm tra.", "The published versions of each test.", []Column{
+	{TestVersionsFile, "Các phiên bản đã phát hành của từng đề thi.", "The published versions of each test.", []Column{
 		col("id", "Mã phiên bản", "Version ID"),
-		col("test_id", "Mã bài kiểm tra (tests.csv)", "Test ID (tests.csv)"),
+		col("test_id", "Mã đề thi (tests.csv)", "Test ID (tests.csv)"),
 		col("version", "Số phiên bản", "Version number"),
 		col("total_points", "Tổng điểm", "Total points"),
 		col("published_at", "Lúc phát hành", "When it was published"),
@@ -134,7 +134,7 @@ var catalogue = []File{
 	}},
 	{AssignmentsFile, "Các bài giao và cách mỗi bài được làm và xem lại.", "The assignments, and how each is taken and reviewed.", []Column{
 		col("id", "Mã bài giao", "Assignment ID"),
-		col("test_id", "Mã bài kiểm tra (tests.csv)", "Test ID (tests.csv)"),
+		col("test_id", "Mã đề thi (tests.csv)", "Test ID (tests.csv)"),
 		col("test_version_id", "Mã phiên bản được giao (test_versions.csv)", "ID of the version assigned (test_versions.csv)"),
 		col("class_ids", "Mã các lớp được giao, cách nhau bằng dấu chấm phẩy", "IDs of the classes it is assigned to, separated by semicolons"),
 		col("student_ids", "Mã các học viên được giao riêng, cách nhau bằng dấu chấm phẩy", "IDs of the students it is assigned to one by one, separated by semicolons"),

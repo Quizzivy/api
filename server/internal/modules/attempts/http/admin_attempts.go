@@ -88,6 +88,7 @@ func toAPIScore(sc domain.Score) *openapi.AttemptScore {
 type reviewAnswer = struct {
 	Answer         *openapi.Answer          `json:"answer"`
 	AnswerRemoved  *bool                    `json:"answerRemoved,omitempty"`
+	AnswerVersion  openapi.AnswerVersion    `json:"answerVersion"`
 	AutoScore      *openapi.Points          `json:"autoScore,omitempty"`
 	Band           *openapi.Band            `json:"band,omitempty"`
 	Criteria       *[]openapi.CriterionBand `json:"criteria,omitempty"`
@@ -176,7 +177,7 @@ func toAPIReviewAnswers(stored map[string]domain.ReviewAnswer) (map[string]revie
 	answers := make(map[string]reviewAnswer, len(stored))
 	for id, a := range stored {
 		entry := reviewAnswer{
-			AutoScore: a.AutoScore, ManualScore: a.ManualScore, Band: a.Band, Criteria: toAPICriteria(a.Criteria),
+			AnswerVersion: a.Version, AutoScore: a.AutoScore, ManualScore: a.ManualScore, Band: a.Band, Criteria: toAPICriteria(a.Criteria),
 			GraderComment: a.GraderComment, RequiresManual: httpapi.Ptr(a.RequiresManual),
 		}
 		switch {
@@ -225,6 +226,7 @@ func (h Attempts) ListAnswersForQuestion(ctx context.Context, request openapi.Li
 			StudentId:     httpapi.ParseUUID(it.StudentID),
 			StudentName:   it.StudentName,
 			AttemptNo:     it.AttemptNo,
+			AnswerVersion: it.Version,
 			ManualScore:   it.ManualScore,
 			Band:          it.Band,
 			Criteria:      toAPICriteria(it.Criteria),
@@ -593,6 +595,7 @@ func (h Attempts) GradeAttempt(ctx context.Context, request openapi.GradeAttempt
 	})
 	var invalid *domain.GradeValidationError
 	var removed *domain.AnswerRemovedError
+	var changed *domain.AnswerChangedError
 	var shaped *domain.GradeShapeError
 	switch {
 	case errors.As(err, &shaped):
@@ -604,6 +607,11 @@ func (h Attempts) GradeAttempt(ctx context.Context, request openapi.GradeAttempt
 		details := questionIDsDetail(removed.QuestionIDs)
 		resp.Error.Details = &details
 		return openapi.GradeAttempt409JSONResponse(resp), nil
+	case errors.As(err, &changed):
+		return openapi.GradeAttempt409JSONResponse(httpapi.ErrorWithDetails(ctx, openapi.STALEWRITE, httpx.Text(ctx,
+			"Câu trả lời này vừa được thay bằng câu trả lời đến muộn, nên điểm chưa được lưu. Hãy đọc lại rồi chấm.",
+			"A late answer has just taken the place of this one, so the score was not saved. Read it again, then grade it."),
+			questionIDsDetail(changed.QuestionIDs))), nil
 	case errors.As(err, &invalid):
 		return openapi.GradeAttempt400JSONResponse{BadRequestJSONResponse: openapi.BadRequestJSONResponse(gradeValidationError(ctx, invalid))}, nil
 	case errors.Is(err, domain.ErrPaperNotFound):
@@ -621,7 +629,9 @@ func (h Attempts) GradeAttempt(ctx context.Context, request openapi.GradeAttempt
 func toGradeItems(body *openapi.GradeAttemptJSONRequestBody) []domain.GradeItem {
 	items := make([]domain.GradeItem, len(body.Items))
 	for i, it := range body.Items {
-		items[i] = domain.GradeItem{QuestionID: it.QuestionId.String(), Points: it.Points, Band: it.Band, Comment: it.Comment}
+		items[i] = domain.GradeItem{
+			QuestionID: it.QuestionId.String(), AnswerVersion: it.AnswerVersion, Points: it.Points, Band: it.Band, Comment: it.Comment,
+		}
 		if it.Criteria != nil {
 			items[i].Criteria = make([]domain.CriterionBand, len(*it.Criteria))
 			for j, c := range *it.Criteria {

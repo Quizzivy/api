@@ -266,8 +266,9 @@ func (s *Reviews) attachBlanks(ctx context.Context, versionIDs []string, qs []do
 
 func (s *Reviews) answers(ctx context.Context, attemptID string) (map[string]domain.ReviewAnswer, error) {
 	rows, err := s.Query(ctx, `
-		SELECT question_id::text, payload, auto_score, manual_score, band, requires_manual, grader_comment
-		  FROM app.attempt_answers WHERE attempt_id = $1::uuid`, attemptID)
+		SELECT x.question_id::text, x.payload, `+answerVersion("x.attempt_id", "x.question_id")+`,
+		       x.auto_score, x.manual_score, x.band, x.requires_manual, x.grader_comment
+		  FROM app.attempt_answers x WHERE x.attempt_id = $1::uuid`, attemptID)
 	if err != nil {
 		return nil, fmt.Errorf("review: read answers: %w", err)
 	}
@@ -276,7 +277,7 @@ func (s *Reviews) answers(ctx context.Context, attemptID string) (map[string]dom
 	for rows.Next() {
 		var id string
 		var a domain.ReviewAnswer
-		if err := rows.Scan(&id, &a.Payload, &a.AutoScore, &a.ManualScore, &a.Band, &a.RequiresManual, &a.GraderComment); err != nil {
+		if err := rows.Scan(&id, &a.Payload, &a.Version, &a.AutoScore, &a.ManualScore, &a.Band, &a.RequiresManual, &a.GraderComment); err != nil {
 			return nil, fmt.Errorf("review: scan answer: %w", err)
 		}
 		out[id] = a

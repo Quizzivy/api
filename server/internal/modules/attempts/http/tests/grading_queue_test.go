@@ -27,7 +27,7 @@ func TestGradingQueueTransportKeepsFlatFrozenTeacherFieldsAndNulls(t *testing.T)
 	sample, transcript, comment := "Teacher sample", "Teacher transcript", "Teacher comment"
 	prompt := json.RawMessage(`{"format":"semantic_v1","blocks":[{"type":"paragraph","content":[{"type":"text","text":"Frozen","marks":[]}]}]}`)
 	queue := domain.GradingQueue{AnswersRemaining: 3, StudentsWaiting: 2, Groups: []domain.GradingQueueGroup{{Key: id, Kind: "student", Label: "Nguyễn An", Sub: "Live title", Remaining: 3}}, Items: []domain.GradingQueueItem{{AttemptID: id, AssignmentID: id, AssignmentTitle: "Live title", StudentID: id, StudentName: "Nguyễn An", QuestionNumber: 7, PublishedAt: time.Now(),
-		Question: domain.ReviewQuestion{ID: id, Type: "fill_blank", Prompt: "Frozen", PromptContent: prompt, Points: 12345.67, SampleAnswer: &sample, Transcript: &transcript, Options: []domain.ReviewOption{{ID: id, Text: "Correct", IsCorrect: true}}, Blanks: []domain.ReviewBlank{{ID: id, Ordinal: 1, Accepted: []string{"secret"}, CaseSensitive: true}}}, Answer: domain.ReviewAnswer{Payload: []byte(`{"type":"text","value":"Saved answer"}`), GraderComment: &comment}}}}
+		Question: domain.ReviewQuestion{ID: id, Type: "fill_blank", Prompt: "Frozen", PromptContent: prompt, Points: 12345.67, SampleAnswer: &sample, Transcript: &transcript, Options: []domain.ReviewOption{{ID: id, Text: "Correct", IsCorrect: true}}, Blanks: []domain.ReviewBlank{{ID: id, Ordinal: 1, Accepted: []string{"secret"}, CaseSensitive: true}}}, Answer: domain.ReviewAnswer{Payload: []byte(`{"type":"text","value":"Saved answer"}`), Version: domain.AnswerAccepted, GraderComment: &comment}}}}
 	response, err := queueTransport(queue, nil).ListGradingQueue(context.Background(), openapi.ListGradingQueueRequestObject{})
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func TestGradingQueueTransportKeepsFlatFrozenTeacherFieldsAndNulls(t *testing.T)
 		t.Fatal(err)
 	}
 	item := wire["items"].([]any)[0].(map[string]any)
-	if item["score"] != nil || item["comment"] != comment || item["points"] != 12345.67 || item["questionNumber"] != float64(7) || item["studentName"] != "Nguyễn An" || item["sampleAnswer"] != sample || item["transcript"] != transcript {
+	if item["score"] != nil || item["comment"] != comment || item["points"] != 12345.67 || item["questionNumber"] != float64(7) || item["answerVersion"] != float64(domain.AnswerAccepted) || item["studentName"] != "Nguyễn An" || item["sampleAnswer"] != sample || item["transcript"] != transcript {
 		t.Fatalf("flat teacher projection/nulls: %s", raw)
 	}
 	if _, present := item["score"]; !present {

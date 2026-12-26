@@ -45,6 +45,15 @@ func (p latePaper) takes(session string, now time.Time) error {
 	return nil
 }
 
+// answerVersion is, as an SQL expression, which answer to a question counts on
+// an attempt: the one the paper closed with, or the late one accepted in its
+// place. Read it in the statement that reads the answer, so that they agree.
+func answerVersion(attemptID, questionID string) string {
+	return fmt.Sprintf(`CASE WHEN EXISTS (SELECT 1 FROM app.attempt_late_answers accepted
+		 WHERE accepted.attempt_id = %s AND accepted.question_id = %s AND accepted.accepted_at IS NOT NULL)
+		THEN %d ELSE %d END`, attemptID, questionID, domain.AnswerAccepted, domain.AnswerAsClosed)
+}
+
 // TakeLate keeps answers that arrived after the paper's time ran out, apart from
 // the ones that count, in one transaction that first closes a paper nothing has
 // closed yet, as ExpireIfDue does. The first late answer to a question stands.
