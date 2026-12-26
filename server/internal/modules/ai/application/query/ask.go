@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"runtime/debug"
 	"sync"
 	"time"
 
@@ -15,6 +14,7 @@ import (
 	"quizzivy/internal/modules/ai/domain"
 	"quizzivy/internal/modules/ai/domain/prompts"
 	"quizzivy/internal/shared/actor"
+	"quizzivy/internal/shared/crash"
 )
 
 const finishBudget = 10 * time.Second
@@ -121,22 +121,13 @@ func (s *session) call(ctx context.Context, p prompts.Prompt) (ports.Response, e
 	return response, err
 }
 
-type crash struct {
-	value any
-	stack []byte
-}
-
-func (c *crash) Error() string {
-	return fmt.Sprintf("ai: a provider call panicked: %v\n%s", c.value, c.stack)
-}
-
 func (s *session) callAll(ctx context.Context, calls []prompts.Prompt) []outcome {
 	return s.callEach(ctx, calls, len(calls))
 }
 
 func (s *session) callEach(ctx context.Context, calls []prompts.Prompt, inFlight int) []outcome {
 	outcomes := make([]outcome, len(calls))
-	crashes := make([]*crash, len(calls))
+	var relay crash.Relay
 	slots := make(chan struct{}, max(inFlight, 1))
 	var wg sync.WaitGroup
 	for i := range calls {
@@ -145,20 +136,12 @@ func (s *session) callEach(ctx context.Context, calls []prompts.Prompt, inFlight
 			defer wg.Done()
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			defer func() {
-				if recovered := recover(); recovered != nil {
-					crashes[i] = &crash{value: recovered, stack: debug.Stack()}
-				}
-			}()
+			defer relay.Catch(nil)
 			outcomes[i].Response, outcomes[i].Err = s.call(ctx, calls[i])
 		}()
 	}
 	wg.Wait()
-	for _, c := range crashes {
-		if c != nil {
-			panic(c)
-		}
-	}
+	relay.Raise()
 	return outcomes
 }
 

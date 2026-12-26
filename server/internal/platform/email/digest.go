@@ -93,17 +93,19 @@ func (d *Dispatcher) overDay(ctx context.Context, tx pgx.Tx, row pending, params
 	return true, holdForDigest(ctx, tx, row, morning)
 }
 
+// holdForDigest writes the digest before it holds row, so that a row is never
+// held for a digest that does not exist.
 func holdForDigest(ctx context.Context, tx pgx.Tx, row pending, morning time.Time) error {
-	if _, err := tx.Exec(ctx, `UPDATE app.email_outbox SET held_by = $2, deliver_after = $3 WHERE id = $1`,
-		row.id, heldForDigest, morning); err != nil {
-		return fmt.Errorf("email: hold a message for the digest: %w", err)
-	}
 	day := time.Date(morning.Year(), morning.Month(), morning.Day(), 0, 0, 0, 0, time.UTC)
 	if _, _, err := NewOutbox(nil).Enqueue(ctx, tx, Mail{
 		ToUserID: *row.toUserID, To: row.to, Params: StudentDigestParams{Day: day}, DeliverAfter: morning,
 		DedupeKey: "email:digest:" + *row.toUserID + ":" + day.Format(time.DateOnly),
 	}); err != nil {
 		return fmt.Errorf("email: write a digest: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE app.email_outbox SET held_by = $2, deliver_after = $3 WHERE id = $1`,
+		row.id, heldForDigest, morning); err != nil {
+		return fmt.Errorf("email: hold a message for the digest: %w", err)
 	}
 	return nil
 }
@@ -163,11 +165,14 @@ func (d *Dispatcher) gather(ctx context.Context, tx pgx.Tx, row pending, digest 
 // templates $3.
 const heldRows = `o.to_user_id = $1::uuid AND o.held_by = $2 AND o.sent_at IS NULL AND o.failed_at IS NULL AND o.template = ANY($3::text[])`
 
-// line is part as one line of the digest row, or the outcome that ends it.
-func (d *Dispatcher) line(ctx context.Context, row, part pending, org string) (DigestLine, *outcome) {
-	params, early := d.prepare(ctx, part)
-	if early != nil {
-		return DigestLine{}, early
+// line is part as one line of the digest row, or the outcome that ends it. A
+// part that panics is ended for good, as one that cannot be rendered is: tried
+// again with the whole, it would in the end take the lines beside it along.
+func (d *Dispatcher) line(ctx context.Context, row, part pending, org string) (line DigestLine, over *outcome) {
+	defer d.spare(part, func(o outcome) { line, over = DigestLine{}, &outcome{kind: ErrPermanent, code: o.code} })
+	params, over := d.prepare(ctx, part)
+	if over != nil {
+		return DigestLine{}, over
 	}
 	line, err := d.Renderer.Line(d.letter(row, params, org))
 	if err != nil {

@@ -78,6 +78,7 @@ type fakeSender struct {
 	mu       sync.Mutex
 	sent     []email.Message
 	failWith map[string]error
+	panicOn  string
 	delay    time.Duration
 }
 
@@ -87,6 +88,9 @@ func (f *fakeSender) Send(_ context.Context, m email.Message) (string, error) {
 	defer f.mu.Unlock()
 	if err := f.failWith[m.To]; err != nil {
 		return "", err
+	}
+	if m.To == f.panicOn {
+		panic("the provider's client crashed")
 	}
 	f.sent = append(f.sent, m)
 	return "fake:" + m.IdempotencyKey, nil

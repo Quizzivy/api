@@ -27,6 +27,10 @@ const (
 	notifyBudget  = 2 * time.Minute
 	notifyRetry   = 5 * time.Minute
 	notifyBusy    = 30 * time.Second
+
+	// backgroundStatement bounds one statement of a background job: as long as
+	// the longest budget a job has. The jobs keep shorter budgets of their own.
+	backgroundStatement = 5 * time.Minute
 )
 
 // Run loads configuration, builds every module against a live database, then
@@ -107,8 +111,8 @@ func (a *App) Handler() (http.Handler, error) {
 	return router.New(deps, a.logger, a.cfg.AllowedOrigins, a.cfg.ClientIPHeader)
 }
 
-// Serve starts the background jobs and the HTTP server, and shuts down when ctx
-// is cancelled. The notification scheduler runs here, in the API process, and
+// Serve starts the background jobs, each under a jobs.Keeper, and the HTTP server,
+// and shuts down when ctx is cancelled. The notification scheduler runs here, in the API process, and
 // not in the import worker: its work is light.
 func (a *App) Serve(ctx context.Context) error {
 	handler, err := a.Handler()
@@ -116,24 +120,35 @@ func (a *App) Serve(ctx context.Context) error {
 		return err
 	}
 
-	go jobs.PruneRefreshTokens(ctx, a.logger, a.assembly.Identity, a.housekeep)
-	go a.assembly.Identity.RunActivity(ctx)
-	go jobs.PruneNotifications(ctx, a.logger, a.assembly.Notifications)
-	go a.assembly.Mail.Run(ctx, a.logger)
+	background := db.WithStatementTimeout(ctx, backgroundStatement)
+	keeper := jobs.NewKeeper(a.logger)
+	keep := func(name string, job func(context.Context)) { go keeper.Keep(background, name, job) }
+	keep("daily housekeeping", func(ctx context.Context) {
+		jobs.PruneRefreshTokens(ctx, a.logger, a.assembly.Identity, a.housekeep)
+	})
+	keep("activity", a.assembly.Identity.RunActivity)
+	keep("notification prune", func(ctx context.Context) { jobs.PruneNotifications(ctx, a.logger, a.assembly.Notifications) })
+	keep("mail", func(ctx context.Context) { a.assembly.Mail.Run(ctx, a.logger) })
 	scheduler := jobs.WithCourseWindows(jobs.NotificationSchedule(a.assembly.Notifications, notifyBudget, a.logger),
 		a.assembly.Courses.Commands.ExtendCourseWindows, a.assembly.Courses.Queries.NextExtension, a.logger)
-	go jobs.RunNotifySchedule(ctx, a.logger, scheduler, jobs.NotifySchedule{
-		Nudge: a.assembly.ScheduleNudge.C(), Idle: notificationsdomain.ScheduleIdle, Retry: notifyRetry, Busy: notifyBusy, Floor: time.Second,
+	keep("notification schedule", func(ctx context.Context) {
+		jobs.RunNotifySchedule(ctx, a.logger, scheduler, jobs.NotifySchedule{
+			Nudge: a.assembly.ScheduleNudge.C(), Idle: notificationsdomain.ScheduleIdle, Retry: notifyRetry, Busy: notifyBusy, Floor: time.Second,
+		})
 	})
 	if a.assembly.AI != nil {
-		go jobs.ReleaseStaleAiReservations(ctx, a.logger, a.assembly.AICredits)
+		keep("ai reservations", func(ctx context.Context) { jobs.ReleaseStaleAiReservations(ctx, a.logger, a.assembly.AICredits) })
 	}
 	if sweeper := a.assembly.ImportSweeper; sweeper != nil {
-		go jobs.SweepImportFiles(ctx, a.logger, sweeper.Sweep, jobs.ImportRetention{Every: 24 * time.Hour, Retry: time.Hour, Budget: 5 * time.Minute})
+		keep("import retention", func(ctx context.Context) {
+			jobs.SweepImportFiles(ctx, a.logger, sweeper.Sweep, jobs.ImportRetention{Every: 24 * time.Hour, Retry: time.Hour, Budget: 5 * time.Minute})
+		})
 	}
 	if media := a.assembly.Media; media != nil {
 		if a.cfg.MediaRetentionSweep {
-			go jobs.SweepRetiredMedia(ctx, a.logger, media.Commands.Sweep, jobs.MediaRetention{Every: time.Hour, Retry: 10 * time.Minute, Budget: 5 * time.Minute})
+			keep("media retention", func(ctx context.Context) {
+				jobs.SweepRetiredMedia(ctx, a.logger, media.Commands.Sweep, jobs.MediaRetention{Every: time.Hour, Retry: 10 * time.Minute, Budget: 5 * time.Minute})
+			})
 		} else {
 			a.logger.Warn("media retention sweep is off", "setting", "MEDIA_RETENTION_SWEEP")
 		}

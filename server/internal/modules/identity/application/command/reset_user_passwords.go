@@ -110,7 +110,7 @@ func (h ResetUsersPasswordsHandler) Handle(ctx context.Context, cmd ResetUsersPa
 	eachBounded(ctx, len(cmd.IDs), workers, func(i int) {
 		id := cmd.IDs[i]
 		outcomes[i].attempted = true
-		outcomes[i].err = guarded(h.Students.Logger, id, func() error {
+		outcomes[i].err = guarded(h.Students.Logger, "password reset", id, func() error {
 			var err error
 			outcomes[i].reset, err = resetAccount(ctx, h.Admin, req, id, cmd.Delivery)
 			return err

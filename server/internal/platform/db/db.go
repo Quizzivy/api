@@ -3,11 +3,36 @@ package db
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// StatementTimeout is how long PostgreSQL lets one statement of the pool run,
+// waiting for locks included, before it cancels it. Nobody waits longer for a
+// page, and a statement without a limit holds its connection, one of ten, and
+// its locks for as long as it likes.
+const StatementTimeout = 15 * time.Second
+
+// BehindOutsideCall is the timeout for a request that may wait for a row which
+// a background job holds while it calls a service outside: longer than such a
+// call mostly takes, and within the server's limit for an answer.
+const BehindOutsideCall = 90 * time.Second
+
+const statementTimeoutSetting = "statement_timeout"
+
+type statementTimeoutKey struct{}
+
+// WithStatementTimeout gives the statements run under ctx d in place of
+// StatementTimeout. It is for background work, and for a request that has to
+// wait for some (BehindOutsideCall). It reaches a statement through the
+// connection the pool hands out for it, so ctx has to be the one that
+// acquires: a transaction keeps the timeout it began with.
+func WithStatementTimeout(ctx context.Context, d time.Duration) context.Context {
+	return context.WithValue(ctx, statementTimeoutKey{}, d)
+}
 
 // Pool wraps pgxpool so callers depend on an interface we control.
 type Pool struct {
@@ -24,7 +49,8 @@ func Open(ctx context.Context, dsn string) (*Pool, error) {
 }
 
 // PoolConfig is the pool configuration Open connects with for dsn: its
-// connection limits and lifetimes on top of what the DSN says.
+// connection limits, its lifetimes and StatementTimeout on top of what the DSN
+// says.
 func PoolConfig(dsn string) (*pgxpool.Config, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
@@ -41,7 +67,33 @@ func PoolConfig(dsn string) (*pgxpool.Config, error) {
 	if _, set := cfg.ConnConfig.RuntimeParams["jit"]; !set {
 		cfg.ConnConfig.RuntimeParams["jit"] = "off"
 	}
+	if _, set := cfg.ConnConfig.RuntimeParams[statementTimeoutSetting]; !set {
+		cfg.ConnConfig.RuntimeParams[statementTimeoutSetting] = strconv.FormatInt(StatementTimeout.Milliseconds(), 10)
+	}
+	cfg.PrepareConn = applyStatementTimeout
 	return cfg, nil
+}
+
+// applyStatementTimeout readies conn for the caller of ctx: with the timeout
+// ctx carries, or else with the one the connection started with. Only a
+// connection that changes hands between the two costs a round trip. One whose
+// setting could not be changed is thrown away, since nobody knows what it holds.
+func applyStatementTimeout(ctx context.Context, conn *pgx.Conn) (bool, error) {
+	state := conn.PgConn().CustomData()
+	held, _ := state[statementTimeoutSetting].(time.Duration)
+	want, _ := ctx.Value(statementTimeoutKey{}).(time.Duration)
+	if held == want {
+		return true, nil
+	}
+	sql := `RESET statement_timeout`
+	if want > 0 {
+		sql = `SET statement_timeout = ` + strconv.FormatInt(want.Milliseconds(), 10)
+	}
+	if _, err := conn.Exec(ctx, sql); err != nil {
+		return false, fmt.Errorf("set the statement timeout: %w", err)
+	}
+	state[statementTimeoutSetting] = want
+	return true, nil
 }
 
 // OpenConfig connects with cfg, a PoolConfig a caller may have added to: the

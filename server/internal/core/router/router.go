@@ -74,8 +74,7 @@ func New(deps Deps, logger *slog.Logger, allowedOrigins []string, clientIPHeader
 				return
 			}
 			logger.Error("handler", "err", err, "request_id", httpx.RequestIDFromContext(r.Context()))
-			httpx.WriteError(w, r, http.StatusInternalServerError, httpx.CodeInternal,
-				httpx.TextFor(r, "Đã xảy ra lỗi. Vui lòng thử lại.", "Something went wrong. Try again."))
+			httpx.WriteInternal(w, r)
 		},
 	})
 
@@ -114,7 +113,8 @@ func New(deps Deps, logger *slog.Logger, allowedOrigins []string, clientIPHeader
 	})
 
 	gated := routedOnly(mux, httpx.Maintenance(deps.Maintenance, deps.Modules.Identity.ClearSessionOnRefusedLogout)(servedMethodOnly(mux, handler, requirements, openRoutes)))
-	return httpx.RequestID(httpx.Logging(logger)(httpx.SecurityHeaders(httpx.CORS(allowedOrigins, landingAccess(deps.LandingOrigins)...)(gated)))), nil
+	answered := httpx.Recover(logger)(httpx.SecurityHeaders(httpx.CORS(allowedOrigins, landingAccess(deps.LandingOrigins)...)(gated)))
+	return httpx.RequestID(httpx.Logging(logger)(answered)), nil
 }
 
 // LandingOperations are the open operations the landing site's pages call

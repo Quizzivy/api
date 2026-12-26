@@ -15,6 +15,7 @@ import (
 	"quizzivy/internal/modules/ai/domain/prompts"
 	"quizzivy/internal/shared/actor"
 	"quizzivy/internal/shared/cqrs"
+	"quizzivy/internal/shared/crash"
 )
 
 const (
@@ -130,6 +131,7 @@ func (r Reader) readAll(parent context.Context, pages []Page, spent *meter) (Res
 		wg      sync.WaitGroup
 		failure sync.Once
 		first   error
+		relay   crash.Relay
 		slots   = make(chan struct{}, concurrency)
 	)
 	for i, page := range pages {
@@ -137,6 +139,7 @@ func (r Reader) readAll(parent context.Context, pages []Page, spent *meter) (Res
 		slots <- struct{}{}
 		go func() {
 			defer func() { <-slots; wg.Done() }()
+			defer relay.Catch(cancel)
 			text, err := r.readPage(ctx, page, len(pages), spent)
 			if err != nil {
 				failure.Do(func() { first = err; cancel() })
@@ -146,6 +149,7 @@ func (r Reader) readAll(parent context.Context, pages []Page, spent *meter) (Res
 		}()
 	}
 	wg.Wait()
+	relay.Raise()
 	if first != nil {
 		if parent.Err() == nil && errors.Is(first, context.DeadlineExceeded) {
 			return Result{}, fmt.Errorf("%w: %w", ErrUnavailable, first)

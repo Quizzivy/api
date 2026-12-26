@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"quizzivy/internal/modules/imports/application/worker"
 	"quizzivy/internal/modules/imports/domain"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -15,6 +17,7 @@ type queue struct {
 	domain.Queue
 	mu                                     sync.Mutex
 	heartbeatErr, completeErr, progressErr error
+	heartbeatPanics                        bool
 	completions                            int
 	failure                                *domain.RunFailure
 }
@@ -23,8 +26,13 @@ func (q *queue) Claim(context.Context, domain.ClaimPolicy) (domain.Run, error) {
 	id := "worker"
 	return domain.Run{ID: "run", ImportID: "import", WorkerID: &id, ClaimToken: 1, SourceRevision: 2, AttemptCount: 1, MaxAttempts: 3}, nil
 }
-func (q *queue) Heartbeat(context.Context, domain.Claim, time.Duration) error { return q.heartbeatErr }
-func (q *queue) Progress(context.Context, domain.Claim, string) error         { return q.progressErr }
+func (q *queue) Heartbeat(context.Context, domain.Claim, time.Duration) error {
+	if q.heartbeatPanics {
+		panic("the lease's query crashed")
+	}
+	return q.heartbeatErr
+}
+func (q *queue) Progress(context.Context, domain.Claim, string) error { return q.progressErr }
 func (q *queue) Complete(_ context.Context, c domain.Claim, outcome domain.Outcome) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -49,6 +57,27 @@ func (p processor) Process(ctx context.Context, r domain.Run, progress func(stri
 }
 func runner(q *queue, p processor) worker.Runner {
 	return worker.Runner{Queue: q, Processor: p, Policy: domain.ClaimPolicy{Lease: time.Second}, HeartbeatEvery: time.Millisecond, Timeout: time.Second, RetryAfter: time.Second}
+}
+
+// Fails when a panic of the lease's own goroutine ends the worker, or lets the run go on without a lease.
+func TestAPanicOfTheLeasesHeartbeatStopsTheRunAndReachesTheCaller(t *testing.T) {
+	q := &queue{heartbeatPanics: true}
+	stopped := false
+	r := runner(q, func(ctx context.Context, _ domain.Run, _ func(string) error) (json.RawMessage, error) {
+		<-ctx.Done()
+		stopped = errors.Is(ctx.Err(), context.Canceled)
+		return nil, ctx.Err()
+	})
+	defer func() {
+		if fault := recover(); fault == nil || !strings.Contains(fmt.Sprint(fault), "the lease's query crashed") {
+			t.Errorf("the caller was handed %v, want the heartbeat's panic", fault)
+		}
+		if !stopped || q.completions != 0 {
+			t.Errorf("the run was stopped %v and completed %d times, want stopped and not completed", stopped, q.completions)
+		}
+	}()
+	_, err := r.RunOne(context.Background())
+	t.Errorf("RunOne returned %v", err)
 }
 
 func TestLeaseLossCancelsProcessingAndCannotCompleteOrFailNewOwner(t *testing.T) {

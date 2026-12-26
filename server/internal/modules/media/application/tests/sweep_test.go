@@ -7,6 +7,7 @@ import (
 	"quizzivy/internal/modules/media/application"
 	"quizzivy/internal/modules/media/application/command"
 	"quizzivy/internal/modules/media/domain"
+	"quizzivy/internal/platform/db"
 	"slices"
 	"testing"
 	"time"
@@ -169,10 +170,11 @@ type deadlineStore struct {
 
 func (s *deadlineStore) Delete(ctx context.Context, key string) error {
 	deadline, ok := ctx.Deadline()
-	s.bounded = ok && time.Until(deadline) > 0
+	s.bounded = ok && time.Until(deadline) > 0 && time.Until(deadline) < db.StatementTimeout
 	return s.recordingStore.Delete(ctx, key)
 }
 
+// Fails when the file's row can be held for longer than a request may wait for it.
 func TestTheSweepDeletesAnObjectUnderABoundedContext(t *testing.T) {
 	store := &deadlineStore{}
 	r := &retentionScript{ids: []string{"a"}}
@@ -184,6 +186,6 @@ func TestTheSweepDeletesAnObjectUnderABoundedContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.Equal(store.deletes, []string{"audio/a.mp3"}) || !store.bounded {
-		t.Errorf("the object was deleted as %v with a bounded context %v, want the one key, bounded", store.deletes, store.bounded)
+		t.Errorf("the object was deleted as %v with a bounded context %v, want the one key, within a request's statement timeout", store.deletes, store.bounded)
 	}
 }

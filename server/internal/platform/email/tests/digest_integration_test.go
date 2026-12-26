@@ -5,6 +5,7 @@ package email_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -20,12 +21,16 @@ import (
 type answering struct {
 	closes time.Time
 	gone   map[string]bool
+	crash  string // the attempt whose notice panics
 	fail   error
 }
 
 func (a *answering) Prepare(_ context.Context, d email.Draft) (email.Params, bool, error) {
 	switch p := d.Params.(type) {
 	case email.ResultReadyParams:
+		if p.AttemptID == a.crash {
+			panic("a nil mark in the result")
+		}
 		p.FullName, p.Title = "An", "Đề "+p.AttemptID
 		return p, !a.gone[p.AttemptID], a.fail
 	case email.AssignmentOpenedParams:
@@ -274,6 +279,38 @@ func TestADigestLeavesOutWhatIsNoLongerTrue(t *testing.T) {
 				t.Errorf("a later batch is %+v, want nothing left", batch)
 			}
 		})
+	}
+}
+
+// TestALineThatPanicsLeavesTheDigestItsOthers fails when one held notice whose
+// code panics keeps the digest from going out, ends the notices beside it, or
+// is logged under the digest's name.
+func TestALineThatPanicsLeavesTheDigestItsOthers(t *testing.T) {
+	noon := time.Date(2031, 5, 12, 12, 0, 0, 0, saigon)
+	d := newDay(t, noon)
+	d.spent(t, noon)
+	before, attemptBefore := d.result(t)
+	crashing, attempt := d.result(t)
+	after, attemptAfter := d.result(t)
+	d.dispatch(t, noon)
+	var logs strings.Builder
+	d.disp.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+	d.answers.crash = attempt
+	if batch := d.dispatch(t, noon.AddDate(0, 0, 1)); batch.Sent != 1 {
+		t.Fatalf("the batch is %+v, want the digest sent", batch)
+	}
+	sent := d.sender.to(d.to)
+	last := sent[len(sent)-1].Text
+	if !strings.Contains(last, attemptBefore) || !strings.Contains(last, attemptAfter) || strings.Contains(last, attempt) {
+		t.Errorf("the digest is\n%s", last)
+	}
+	for id, want := range map[string]string{before: email.DigestedCode, crashing: email.PanickedCode, after: email.DigestedCode} {
+		if r := read(t, d.pool, id); r.failedAt == nil || r.lastError != want || heldBy(t, d.world, id) != "" {
+			t.Errorf("a notice is %+v, held by %q, want it ended as %s", r, heldBy(t, d.world, id), want)
+		}
+	}
+	if want := `"code":"EMAIL_PANICKED","id":"` + crashing + `","template":"result_ready","panic":`; strings.Count(logs.String(), want) != 1 {
+		t.Errorf("the log does not name the notice once:\n%s", logs.String())
 	}
 }
 

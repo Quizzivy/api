@@ -39,10 +39,11 @@ type HeartbeatSchedule struct {
 // Beat logs "worker alive" once per Every until ctx ends, for the watch on the
 // server (Quizzivy/infra, vps/scripts/watch), which tells the operator when the
 // newest line is ten minutes old. A beat is a promise that work is done, so it
-// is withheld, with a warning in its place, while ping fails or one job has run
-// for longer than Stuck. The first comes one Every after the start: a worker
-// that crashes in a loop never beats.
-func Beat(ctx context.Context, logger *slog.Logger, ping func(context.Context) error, pulse *Pulse, s HeartbeatSchedule) {
+// is withheld, with a warning in its place, while ping fails, while one job has
+// run for longer than Stuck, or while failing names a job that only panics
+// (Keeper.Failing), be it another than the pulse's own. The first comes one
+// Every after the start: a worker that crashes in a loop never beats.
+func Beat(ctx context.Context, logger *slog.Logger, ping func(context.Context) error, pulse *Pulse, failing func() string, s HeartbeatSchedule) {
 	ticker := time.NewTicker(s.Every)
 	defer ticker.Stop()
 	for {
@@ -54,6 +55,10 @@ func Beat(ctx context.Context, logger *slog.Logger, ping func(context.Context) e
 		running := pulse.running()
 		if running > s.Stuck {
 			logger.Warn("worker heartbeat withheld", "code", "WORKER_JOB_STUCK", "runningMs", running.Milliseconds())
+			continue
+		}
+		if job := failing(); job != "" {
+			logger.Warn("worker heartbeat withheld", "code", "WORKER_JOB_PANICKED", "job", job)
 			continue
 		}
 		if err := ping(ctx); err != nil {
