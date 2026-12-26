@@ -66,13 +66,13 @@ func TestASearchCanHitOnlyTheSentenceThatWordsTheAction(t *testing.T) {
 		text string
 		want []int64
 	}{
-		{"phát hành bài kiểm tra", []int64{published}},
-		{"PHAT HANH BAI KIEM TRA", []int64{published}},
+		{"phát hành đề thi", []int64{published}},
+		{"PHAT HANH DE THI", []int64{published}},
 		{"published a test", []int64{published}},
 		{"Published A Test", []int64{published}},
 		{"phát hành", []int64{assignment, published}},
 		{"published", []int64{assignment, published}},
-		{"xoá bài kiểm tra", []int64{deleted}},
+		{"xoá đề thi", []int64{deleted}},
 		{"Deleted a test", []int64{deleted}},
 	}
 	for _, c := range cases {
