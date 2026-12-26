@@ -34,8 +34,8 @@ func Recover(logger *slog.Logger) func(http.Handler) http.Handler {
 				if fault == http.ErrAbortHandler {
 					panic(fault)
 				}
-				logger.Error("handler panicked", "code", "HANDLER_PANICKED", "panic", fault,
-					"request_id", RequestIDFromContext(r.Context()), "stack", string(debug.Stack()))
+				logger.Error("handler panicked", "code", "HANDLER_PANICKED", "request_id", RequestIDFromContext(r.Context()),
+					"panic", fault, "stack", string(debug.Stack()))
 				if rec.wroteHeader {
 					rec.WriteHeader(http.StatusInternalServerError)
 					panic(http.ErrAbortHandler)

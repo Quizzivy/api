@@ -65,6 +65,9 @@ func TestAHandlerThatPanicsAnswers500AndIsLoggedUnderTheIDTheClientReads(t *test
 	if got := rec.Header().Get("Content-Length"); got != "" {
 		t.Errorf("the envelope goes out with the Content-Length of another body, %s", got)
 	}
+	if !strings.Contains(logs.String(), `"code":"HANDLER_PANICKED","request_id":"`+body.Error.RequestID+`","panic":`) {
+		t.Errorf("the line does not name the request before the panic's own words:\n%s", logs.String())
+	}
 	lines := linesOf(t, &logs)
 	if len(lines) != 2 {
 		t.Fatalf("logged %d lines, want the panic and the request:\n%s", len(lines), logs.String())

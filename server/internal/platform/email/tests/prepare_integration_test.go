@@ -175,7 +175,7 @@ func TestAMessageThatPanicsSpendsItsOwnAttemptAndNoOther(t *testing.T) {
 			t.Errorf("the message that panicked is %+v, want a retry in a minute", r)
 		}
 	}
-	if n := strings.Count(logs.String(), `"code":"EMAIL_PANICKED"`); n != 2 || !strings.Contains(logs.String(), "fakeSender).Send") || strings.Contains(logs.String(), crashing) {
+	if n := strings.Count(logs.String(), `"code":"EMAIL_PANICKED"`); n != 2 || !strings.Contains(logs.String(), "fakeSender).Send") || !strings.Contains(logs.String(), `"template":"account_invite","panic":`) || strings.Contains(logs.String(), crashing) {
 		t.Errorf("%d panics logged, want both with their stack and no address:\n%s", n, logs.String())
 	}
 }

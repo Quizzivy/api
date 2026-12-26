@@ -13,8 +13,9 @@ import (
 
 func explode() { panic("nil map in the third batch") }
 
-// Fails when a panic ends the process or the job for good, or when the job
-// starts again without its pause.
+// Fails when a panic ends the process or the job for good, when the job starts
+// again without its pause, or when the line does not name the job before the
+// panic's own words, where the watch on the server reads it.
 func TestAJobThatPanicsIsLoggedAndStartsAgainAfterItsPause(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		log := &housekeepingLog{}
@@ -33,7 +34,7 @@ func TestAJobThatPanicsIsLoggedAndStartsAgainAfterItsPause(t *testing.T) {
 		if n := strings.Count(logged, `"code":"JOB_PANICKED"`); n != 2 {
 			t.Errorf("%d panics logged, want 2:\n%s", n, logged)
 		}
-		for _, want := range []string{`"level":"ERROR"`, `"job":"weekly digest"`, "nil map in the third batch", "tests_test.explode"} {
+		for _, want := range []string{`"level":"ERROR"`, `"code":"JOB_PANICKED","job":"weekly digest","panic":`, "nil map in the third batch", "tests_test.explode"} {
 			if !strings.Contains(logged, want) {
 				t.Errorf("the log does not hold %s:\n%s", want, logged)
 			}
