@@ -19,6 +19,7 @@ type gradingSlot struct {
 	rubric   []string
 	criteria map[string]float64
 	ceiling  float64
+	version  int
 	answered bool
 	removed  bool
 }
@@ -27,7 +28,7 @@ type gradingPaper map[string]*gradingSlot
 
 func readGradingPaper(ctx context.Context, tx pgx.Tx, attemptID, versionID string) (gradingPaper, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT q.id::text, q.type, q.points, (aa.attempt_id IS NOT NULL),
+		SELECT q.id::text, q.type, q.points, `+answerVersion("$2::uuid", "q.id")+`, (aa.attempt_id IS NOT NULL),
 		       coalesce(aa.payload = '`+retention.RemovedAnswer+`'::jsonb, false), aa.manual_score, aa.band,
 		       coalesce((SELECT array_agg(c.id::text ORDER BY c.ordinal)
 		                   FROM app.test_version_rubric_criteria c
@@ -46,7 +47,7 @@ func readGradingPaper(ctx context.Context, tx pgx.Tx, attemptID, versionID strin
 	for rows.Next() {
 		var id string
 		sl := gradingSlot{criteria: map[string]float64{}}
-		if err := rows.Scan(&id, &sl.kind, &sl.ceiling, &sl.answered, &sl.removed, &sl.manual, &sl.band, &sl.rubric); err != nil {
+		if err := rows.Scan(&id, &sl.kind, &sl.ceiling, &sl.version, &sl.answered, &sl.removed, &sl.manual, &sl.band, &sl.rubric); err != nil {
 			return nil, fmt.Errorf("review: scan paper: %w", err)
 		}
 		paper[id] = &sl
@@ -82,6 +83,9 @@ func (p gradingPaper) check(items []domain.GradeItem) error {
 	if removed := p.removed(items); len(removed) > 0 {
 		return &domain.AnswerRemovedError{QuestionIDs: removed}
 	}
+	if replaced := p.replaced(items); len(replaced) > 0 {
+		return &domain.AnswerChangedError{QuestionIDs: replaced}
+	}
 	if err := p.misshapen(items); err != nil {
 		return err
 	}
@@ -99,6 +103,17 @@ func (p gradingPaper) removed(items []domain.GradeItem) []string {
 		}
 	}
 	return removed
+}
+
+// replaced is the items given to an answer that a late one has taken the place of.
+func (p gradingPaper) replaced(items []domain.GradeItem) []string {
+	var replaced []string
+	for _, it := range items {
+		if sl, ok := p[it.QuestionID]; ok && it.AnswerVersion != nil && *it.AnswerVersion != sl.version && !slices.Contains(replaced, it.QuestionID) {
+			replaced = append(replaced, it.QuestionID)
+		}
+	}
+	return replaced
 }
 
 func (p gradingPaper) misshapen(items []domain.GradeItem) error {

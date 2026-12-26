@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"quizzivy/internal/modules/attempts/application"
@@ -485,4 +486,186 @@ func TestNothingIsAcceptedThatCannotBe(t *testing.T) {
 		t.Errorf("a voided paper: %v", err)
 	}
 	untouched("a voided paper")
+}
+
+// readVersions is the version of w.essay on attempt in the three places a
+// teacher marks it from; the queue's is 0 once the answer waits for no mark.
+func readVersions(t *testing.T, svc *application.Application, w world, attempt string) [3]int {
+	t.Helper()
+	review, err := svc.Queries.Review.Handle(t.Context(), query.Review{AttemptID: attempt, Scope: everyone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := [3]int{review.Answers[w.essay].Version}
+	byQuestion, err := svc.Queries.AnswersForQuestion.Handle(t.Context(), query.AnswersForQuestion{AssignmentID: w.assignment, QuestionID: w.essay, Scope: everyone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range byQuestion.Items {
+		if item.AttemptID == attempt {
+			out[1] = item.Version
+		}
+	}
+	queue, err := svc.Queries.GradingQueue.Handle(t.Context(), query.GradingQueue{AssignmentID: &w.assignment, Scope: everyone})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range queue.Items {
+		if item.AttemptID == attempt && item.Question.ID == w.essay {
+			out[2] = item.Answer.Version
+		}
+	}
+	return out
+}
+
+func markEssay(ctx context.Context, svc *application.Application, w world, attempt string, points float64, version *int) error {
+	_, err := svc.Commands.Grade.Handle(ctx, command.Grade{AttemptID: attempt, GraderID: w.admin, Scope: everyone,
+		Items: []domain.GradeItem{{QuestionID: w.essay, AnswerVersion: version, Points: pts(points), Comment: comment("Tốt")}}})
+	return err
+}
+
+// lateEssayWorld is a paper with a short essay, and a longer one that came late.
+func lateEssayWorld(t *testing.T) (*pgxpool.Pool, *application.Application, world, string) {
+	t.Helper()
+	pool := newPool(t)
+	w := seedWorld(t, pool, openAssignment())
+	svc := announcing(pool, &told{}, nil)
+	session := startFor(t, svc, w, w.student)
+	saveOne(t, svc, w, session, w.essay, write("Tôi dậy"))
+	expire(t, pool, session.Attempt.ID)
+	sendLate(t, svc, lateInput(w, session, map[string][]byte{w.essay: write("Tôi dậy lúc 6 giờ, rồi chạy bộ.")}))
+	return pool, svc, w, session.Attempt.ID
+}
+
+func essayMark(t *testing.T, pool *pgxpool.Pool, w world, attempt string) *float64 {
+	t.Helper()
+	var mark *float64
+	if err := pool.QueryRow(t.Context(), `SELECT manual_score::float8 FROM app.attempt_answers WHERE attempt_id = $1::uuid AND question_id = $2::uuid`,
+		attempt, w.essay).Scan(&mark); err != nil {
+		t.Fatal(err)
+	}
+	return mark
+}
+
+// TestAMarkCountsOnlyForTheAnswerItWasReadWith fails when a mark given to an
+// answer lands on the late one accepted in its place since, when part of such a
+// save is kept, or when a mark that names no answer is refused.
+func TestAMarkCountsOnlyForTheAnswerItWasReadWith(t *testing.T) {
+	pool, svc, w, attempt := lateEssayWorld(t)
+	closed, accepted := domain.AnswerAsClosed, domain.AnswerAccepted
+
+	if got := readVersions(t, svc, w, attempt); got != [3]int{closed, closed, closed} {
+		t.Errorf("before the acceptance the review, the list and the queue say %v", got)
+	}
+	if err := markEssay(t.Context(), svc, w, attempt, 1, &closed); err != nil {
+		t.Fatalf("a mark for the answer that counts: %v", err)
+	}
+	if _, err := acceptLate(svc, w, attempt, w.essay); err != nil {
+		t.Fatal(err)
+	}
+	if got := readVersions(t, svc, w, attempt); got != [3]int{accepted, accepted, accepted} {
+		t.Errorf("after it they say %v", got)
+	}
+
+	before := count(t, pool, `SELECT count(*) FROM app.audit_log WHERE entity_id = $1::uuid`, attempt)
+	var changed *domain.AnswerChangedError
+	if err := markEssay(t.Context(), svc, w, attempt, 2, &closed); !errors.As(err, &changed) || !slices.Equal(changed.QuestionIDs, []string{w.essay}) {
+		t.Errorf("a mark for the answer that was replaced: %v", err)
+	}
+	if mark := essayMark(t, pool, w, attempt); mark != nil {
+		t.Errorf("the refused mark was kept: %v", *mark)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM app.audit_log WHERE entity_id = $1::uuid`, attempt); n != before {
+		t.Errorf("the refused mark wrote %d entries", n-before)
+	}
+
+	if err := markEssay(t.Context(), svc, w, attempt, 2, &accepted); err != nil {
+		t.Errorf("a mark for the late answer: %v", err)
+	}
+	if err := markEssay(t.Context(), svc, w, attempt, 1.5, nil); err != nil {
+		t.Errorf("a mark that names no answer: %v", err)
+	}
+	if mark := essayMark(t, pool, w, attempt); mark == nil || *mark != 1.5 {
+		t.Errorf("the mark is %v, want 1.5", mark)
+	}
+}
+
+// TestAMarkAndAnAcceptanceAtTheSameMoment fails when either order leaves the
+// mark of one answer on the other: both wait for the paper, and the second to
+// get it finds what the first one did.
+func TestAMarkAndAnAcceptanceAtTheSameMoment(t *testing.T) {
+	closed := domain.AnswerAsClosed
+	for _, tc := range []struct {
+		name        string
+		acceptFirst bool
+	}{
+		{name: "the acceptance is first", acceptFirst: true},
+		{name: "the mark is first"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pool, svc, w, attempt := lateEssayWorld(t)
+			holder, err := pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = holder.Rollback(context.Background()) }()
+			if _, err := holder.Exec(t.Context(), `SELECT 1 FROM app.attempts WHERE id = $1::uuid FOR UPDATE`, attempt); err != nil {
+				t.Fatal(err)
+			}
+
+			marked, accepted := make(chan error, 1), make(chan error, 1)
+			mark := func() { marked <- markEssay(context.Background(), svc, w, attempt, 2, &closed) }
+			accept := func() {
+				_, err := acceptLate(svc, w, attempt, w.essay)
+				accepted <- err
+			}
+			first, second := mark, accept
+			if tc.acceptFirst {
+				first, second = accept, mark
+			}
+			go first()
+			awaitWaiting(t, pool, holder, 1)
+			go second()
+			awaitWaiting(t, pool, holder, 2)
+			if err := holder.Rollback(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := <-accepted; err != nil {
+				t.Errorf("accepting: %v", err)
+			}
+			var changed *domain.AnswerChangedError
+			switch err := <-marked; {
+			case tc.acceptFirst && !errors.As(err, &changed):
+				t.Errorf("the mark that came second: %v, want it refused", err)
+			case !tc.acceptFirst && err != nil:
+				t.Errorf("the mark that came first: %v", err)
+			}
+			if mark := essayMark(t, pool, w, attempt); mark != nil {
+				t.Errorf("the late answer holds a mark nobody gave it: %v", *mark)
+			}
+		})
+	}
+}
+
+// awaitWaiting returns once n sessions wait, one behind the other, for the row
+// that holder has locked.
+func awaitWaiting(t *testing.T, pool *pgxpool.Pool, holder pgx.Tx, n int) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		var waiting int
+		if err := pool.QueryRow(t.Context(), `
+			WITH RECURSIVE behind(pid) AS (
+			  SELECT $1::int UNION
+			  SELECT s.pid FROM pg_stat_activity s JOIN behind b ON b.pid = ANY(pg_blocking_pids(s.pid))
+			) SELECT count(*) - 1 FROM behind`, holder.Conn().PgConn().PID()).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting >= n {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("fewer than %d sessions wait for the paper", n)
 }

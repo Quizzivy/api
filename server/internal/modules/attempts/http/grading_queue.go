@@ -77,7 +77,7 @@ func (h Attempts) toAPIQueueItem(ctx context.Context, item domain.GradingQueueIt
 		AttemptId: httpapi.ParseUUID(item.AttemptID), QuestionId: question.Id,
 		AssignmentId: httpapi.ParseUUID(item.AssignmentID), AssignmentTitle: item.AssignmentTitle,
 		StudentId: httpapi.ParseUUID(item.StudentID), StudentName: item.StudentName, QuestionNumber: item.QuestionNumber,
-		Type: question.Type, Prompt: question.Prompt, PromptContent: question.PromptContent, Answer: answer, Points: question.Points,
+		Type: question.Type, Prompt: question.Prompt, PromptContent: question.PromptContent, Answer: answer, AnswerVersion: item.Answer.Version, Points: question.Points,
 		Score: item.Answer.ManualScore, Comment: item.Answer.GraderComment, Media: question.Media, Audio: question.Audio,
 		Transcript: question.Transcript, Options: question.Options, Blanks: question.Blanks,
 		MaxWords: question.MaxWords, EssayMaxWords: question.EssayMaxWords, Rubric: question.Rubric,

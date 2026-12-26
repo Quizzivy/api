@@ -22,7 +22,9 @@ import (
 // criteria's bands replace the ones a previous grade wrote.
 //
 // It refuses, saving nothing, in this order: an answer removed under the
-// retention policy; a mark that does not fit its question's type, which is
+// retention policy; a mark for an answer that a late one took the place of
+// (AcceptLate locks the paper too, so it is before the mark or after it); a
+// mark that does not fit its question's type, which is
 // known only once the attempt is found (R6C-5); a question off the paper,
 // unanswered, or marked above its points. The audit entry (D-069) holds, per
 // question it changed, the manual score, band and criteria that changed, as

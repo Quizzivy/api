@@ -106,6 +106,7 @@ type ReviewBlank struct {
 // ReviewAnswer is one saved answer and what it has earned so far.
 type ReviewAnswer struct {
 	Payload        []byte
+	Version        int
 	AutoScore      *float64
 	ManualScore    *float64
 	Band           *float64
@@ -167,13 +168,14 @@ type ResultCriterion struct {
 
 // GradeItem is one manual mark: the question, its points or, for an essay,
 // its band or the band of each of its rubric criteria, and a comment the
-// student will read.
+// student will read. AnswerVersion, when given, is the answer the mark is for.
 type GradeItem struct {
-	Points     *float64
-	Band       *float64
-	Comment    *string
-	QuestionID string
-	Criteria   []CriterionBand
+	AnswerVersion *int
+	Points        *float64
+	Band          *float64
+	Comment       *string
+	QuestionID    string
+	Criteria      []CriterionBand
 }
 
 // CriterionBand is the band one rubric criterion of an essay was given.
@@ -197,6 +199,22 @@ type AnswerRemovedError struct{ QuestionIDs []string }
 
 func (e *AnswerRemovedError) Error() string {
 	return "review: answers removed under the retention policy: " + strings.Join(e.QuestionIDs, ", ")
+}
+
+// The versions of an answer. A late answer takes the place of the one the paper
+// closed with once at most, so there is no third.
+const (
+	AnswerAsClosed = 1
+	AnswerAccepted = 2
+)
+
+// AnswerChangedError names the items of a grade given to an answer that no
+// longer counts, because a late one was accepted since it was read. Nothing was
+// saved.
+type AnswerChangedError struct{ QuestionIDs []string }
+
+func (e *AnswerChangedError) Error() string {
+	return "review: a late answer took the place of the one marked: " + strings.Join(e.QuestionIDs, ", ")
 }
 
 // ByQuestion is G-04's read: one question with its place on the paper, the
@@ -225,6 +243,7 @@ type QuestionAnswer struct {
 	StudentID     string
 	StudentName   string
 	AttemptNo     int
+	Version       int
 	Payload       []byte
 	ManualScore   *float64
 	Band          *float64
